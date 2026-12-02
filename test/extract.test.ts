@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { extractSheet, headerField, inlineExamples, pairExamples, sheetLevel, splitGlossExamples } from "../src/extract.ts";
+import { extractSheet, glossLineExamples, glossMentions, headerField, inlineExamples, pairExamples, sheetLevel, splitGlossExamples } from "../src/extract.ts";
+import type { Sheet } from "../src/raw/spreadsheet.ts";
 
 describe("headers", () => {
   it("maps the header variants seen across years", () => {
@@ -38,6 +39,65 @@ describe("gloss and examples", () => {
       { text: "第二句", translation: "第二譯" },
     ]);
     expect(issues).toEqual([]);
+  });
+
+  it("finds wordings with the same meaning named in the gloss", () => {
+    expect(glossMentions("比如，亦可說「比論、比論講、可比」")).toEqual(["比論", "比論講", "可比"]);
+    expect(glossMentions("表事態嚴重，糟糕了！又作「壞哩（吔）」。")).toEqual(["壞哩", "壞吔"]);
+    expect(glossMentions("煩人囉嗦事特別多。也可說「漦鼻極（盡）多」。")).toEqual(["漦鼻極多", "漦鼻盡多"]);
+    expect(glossMentions("迷失了方向，亦有「鬼打牆」一說。")).toEqual(["鬼打牆"]);
+    // Other words or meanings, not the headword's synonyms.
+    expect(glossMentions("裝死；又如「詐睡」為裝睡")).toEqual([]);
+    expect(glossMentions("鑿井。又「頓空仔」即鑿洞。")).toEqual([]);
+    expect(glossMentions("嘲諷、挖苦。亦可用「㸐人」表示用尖酸刻薄的話去挑釁人。")).toEqual([]);
+    expect(glossMentions("常說「豬肚面時時變」，亦有說「春天面時時變」。")).toEqual([]);
+  });
+
+  it("finds examples on extra gloss lines", () => {
+    expect(glossLineExamples("飆車。\n例句：後生人毋好學人飆車，當危險。")).toEqual({ gloss: "飆車。", examples: ["後生人毋好學人飆車，當危險。"] });
+  });
+
+  it("splits one translation line covering several examples", () => {
+    const issues: string[] = [];
+    expect(pairExamples("肚枵咧。\n愛有手路菜。", "肚子好餓。要有拿手菜。", issues).map((x) => x.translation)).toEqual(["肚子好餓。", "要有拿手菜。"]);
+    expect(pairExamples("失電\n無電", "停電、沒電", issues).map((x) => x.translation)).toEqual(["停電", "沒電"]);
+    expect(issues).toEqual([]);
+  });
+
+  it("drops repeated examples", () => {
+    const issues: string[] = [];
+    expect(pairExamples("甲。\n乙。\n甲。", "A.\nB.", issues)).toHaveLength(2);
+    expect(issues).toEqual([]);
+  });
+});
+
+const sheet = (row: string[]): Sheet => ({
+  name: "中高級-四縣",
+  rows: [["編號", "四縣客家語", "四縣客語標音", "四縣華語詞義/例句", "四縣翻譯", "備註", "詞性1", "詞性2", "分類"], row],
+});
+
+describe("extractSheet — example layouts in 115", () => {
+  it("quoted phrases in the gloss come before the example block", () => {
+    const res = extractSheet(115, "x.ods", sheet(["9-13", "飽飽", "bauˋ bauˋ", "滿滿的。例如「肚屎飽飽」、「賺到飽飽」。\n例如：這皮包弓到飽飽。", "肚子飽飽。\n賺得滿滿。\n這皮包塞得爆滿。"]));
+    expect(res.entries[0]!.examples.map((x) => x.text)).toEqual(["肚屎飽飽", "賺到飽飽", "這皮包弓到飽飽。"]);
+    expect(res.issues).toEqual([]);
+  });
+
+  it("an example on the second gloss line", () => {
+    const res = extractSheet(115, "x.ods", sheet(["6-45", "濫膏糜", "lam goˊ moiˇ", "爛泥巴。\n落雨天，滿哪仔係濫膏糜。", "下雨天，到處是爛泥巴。"]));
+    expect(res.entries[0]!.gloss).toBe("爛泥巴。");
+    expect(res.entries[0]!.examples).toEqual([{ text: "落雨天，滿哪仔係濫膏糜。", translation: "下雨天，到處是爛泥巴。" }]);
+  });
+
+  it("a translation that repeats the gloss with no example is ignored", () => {
+    const res = extractSheet(115, "x.ods", sheet(["17-14", "內才", "nui coiˇ", "知識學問。", "知識學問。"]));
+    expect(res.entries[0]!.examples).toEqual([]);
+    expect(res.issues).toEqual([]);
+  });
+
+  it("private-use characters are mapped", () => {
+    const res = extractSheet(115, "x.ods", sheet(["4-157", "嘴擘擘", "zoi bagˋ bagˋ", "嘴巴開開的。\n例如：老弟一\uE459床就嘴擘擘。", "弟弟一起床就嘴巴開開的。"]), { pua: new Map([["\uE459", "䟘"]]) });
+    expect(res.entries[0]!.examples[0]!.text).toBe("老弟一䟘床就嘴擘擘。");
   });
 });
 

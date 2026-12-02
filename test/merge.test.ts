@@ -29,8 +29,28 @@ describe("groupConcepts", () => {
     ]);
     expect(concepts.map((c) => c.key)).toEqual(["115:0:3-45", "115:1:3-45"]);
     expect(concepts[1]!.words).toEqual([
-      { key: "115:1:3-45:落去", hanzi: "落去", dialects: ["sixian", "hailu"] },
-      { key: "115:1:3-45:入去", hanzi: "入去", dialects: ["dabu", "zhaoan"] },
+      { key: "115:1:3-45:落去", hanzi: "落去", dialects: ["sixian", "hailu"], alternates: [], mentionedBy: [] },
+      { key: "115:1:3-45:入去", hanzi: "入去", dialects: ["dabu", "zhaoan"], alternates: [], mentionedBy: [] },
+    ]);
+  });
+
+  it("other wordings and gloss mentions are words too, merged with the same hanzi", () => {
+    const sx: Entry = {
+      ...entry("sixian", 4, "8-375", "屙膿滑血"),
+      forms: [
+        { hanzi: "屙膿滑血", pinyin: "a" },
+        { hanzi: "屙膿合滑血", pinyin: "b", synonym: true },
+      ],
+      mentions: ["屙膿屙血"],
+    };
+    const hl: Entry = { ...entry("hailu", 4, "8-375", "屙膿滑血"), forms: [{ hanzi: "屙膿滑血", pinyin: "c" }, { hanzi: "屙膿合滑血", pinyin: "d", synonym: true }] };
+    const za = entry("zhaoan", 4, "8-375", "屙膿屙血");
+    const rp: Entry = { ...entry("raoping", 4, "8-375", "屙膿滑血"), forms: [{ hanzi: "屙膿滑血", pinyin: "e" }, { hanzi: "屙膿滑痢", pinyin: "f", variety: "卓蘭" }] };
+    expect(groupConcepts([sx, hl, za, rp])[0]!.words).toEqual([
+      { key: "115:4:8-375:屙膿滑血", hanzi: "屙膿滑血", dialects: ["sixian", "hailu", "raoping"], alternates: [], mentionedBy: [] },
+      { key: "115:4:8-375:屙膿屙血", hanzi: "屙膿屙血", dialects: ["zhaoan"], alternates: [], mentionedBy: ["sixian"] },
+      { key: "115:4:8-375:屙膿合滑血", hanzi: "屙膿合滑血", dialects: [], alternates: ["sixian", "hailu"], mentionedBy: [] },
+      { key: "115:4:8-375:屙膿滑痢", hanzi: "屙膿滑痢", dialects: [], alternates: ["raoping"], mentionedBy: [] },
     ]);
   });
 

@@ -27,6 +27,12 @@ interface Bracketed {
   trailing: string;
 }
 
+interface Brackets {
+  main: string;
+  brackets: string[];
+  trailing: string;
+}
+
 const HAN_CHAR = /[\p{Script=Han}\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}ㄤ○〇]/gu;
 
 export function normalizeHanzi(s: string): string {
@@ -35,6 +41,8 @@ export function normalizeHanzi(s: string): string {
 
 export function normalizePinyin(s: string): string {
   return s
+    // A line break between two complete readings separates whole-form alternatives (詔安「鈕子」).
+    .replace(/([^\s/(【])[ \t]*\r?\n[ \t]*(?=[a-z])/gi, "$1\u0000")
     .replace(/[ 　\n\r\t]/g, " ")
     .replace(/ˆ/g, "^")
     .replace(/（/g, "(")
@@ -44,7 +52,10 @@ export function normalizePinyin(s: string): string {
     .replace(/\( +/g, "(")
     .replace(/ +\)/g, ")")
     .replace(/ *([【】、]) */g, "$1")
+    // Tone marks end a syllable: 「samˇdun^」 is two syllables with the space missing.
+    .replace(/([ˊˇˋ^+])(?=[a-z])/gi, "$1 ")
     .replace(/ +/g, " ")
+    .replace(/ *\u0000 */g, " / ")
     .trim();
 }
 
@@ -53,7 +64,7 @@ export function hanziLength(s: string): number {
 }
 
 export function syllableCount(s: string): number {
-  return s.split(/[\s、，,]+/).filter((t) => /[a-z]/i.test(t)).length;
+  return s.split(/[\s、，,…]+|\.{2,}/).filter((t) => /[a-z]/i.test(t)).length;
 }
 
 function splitBracket(s: string): Bracketed {
@@ -64,10 +75,53 @@ function splitBracket(s: string): Bracketed {
   return { main: s.slice(0, open), bracket: s.slice(open + 1, close), trailing: s.slice(close + 1) };
 }
 
+/** Every 【】 group: "a【b】【c】" → main "a", brackets ["b", "c"]. */
+function splitBrackets(s: string): Brackets {
+  const first = splitBracket(s);
+  const brackets: string[] = [];
+  let rest = s.slice(first.main.length);
+  while (rest.startsWith("【")) {
+    const b = splitBracket(rest);
+    brackets.push(b.bracket!);
+    rest = b.trailing;
+  }
+  return { main: first.main, brackets, trailing: rest };
+}
+
+/** Index of the `close` matching the `open` at `i`, or -1. */
+function matchingClose(s: string, i: number, open: string, close: string): number {
+  let depth = 0;
+  for (let k = i; k < s.length; k++) {
+    if (s[k] === open) depth++;
+    else if (s[k] === close && --depth === 0) return k;
+  }
+  return -1;
+}
+
+/** Top-level parenthesised groups: "a (b)(c)" → head "a", groups ["b", "c"]; text after or between groups is `trailing`. */
+function parenGroups(s: string): { head: string; groups: string[]; trailing: string } {
+  const groups: string[] = [];
+  let trailing = "";
+  let i = s.indexOf("(");
+  const head = (i < 0 ? s : s.slice(0, i)).trim();
+  while (i >= 0) {
+    const j = matchingClose(s, i, "(", ")");
+    if (j < 0) {
+      groups.push(s.slice(i + 1).trim());
+      break;
+    }
+    groups.push(s.slice(i + 1, j).trim());
+    const next = s.indexOf("(", j);
+    trailing += next < 0 ? s.slice(j + 1) : s.slice(j + 1, next);
+    i = next;
+  }
+  return { head, groups, trailing: trailing.trim() };
+}
+
 function splitGroup(s: string, open: string, close: string): Group {
   const i = s.indexOf(open);
   if (i < 0) return { head: s.trim(), synonyms: [], trailing: "" };
-  const j = s.indexOf(close, i);
+  const j = matchingClose(s, i, open, close);
   const inner = j < 0 ? s.slice(i + 1) : s.slice(i + 1, j);
   return {
     head: s.slice(0, i).trim(),
@@ -76,27 +130,59 @@ function splitGroup(s: string, open: string, close: string): Group {
   };
 }
 
-const hanziGroup = (s: string) => splitGroup(s, "（", "）");
+/** Headword group. Non-hanzi content in （） is not a synonym: 「八（8）」. */
+function hanziGroup(s: string): Group {
+  const g = splitGroup(s, "（", "）");
+  return { ...g, synonyms: g.synonyms.filter((x) => hanziLength(x) > 0) };
+}
 /**
- * Romanisation group. 饒平 writes a single-syllable alternative reading in
- * parentheses attached to the syllable (「shed(shid) vud」 = 食 shed or shid);
- * those are rewritten to the 「/」 notation until the remaining parenthesised
- * groups match the headword's synonym count.
+ * Romanisation group. Parentheses with no matching headword synonym are
+ * alternative readings and are rewritten to the 「/」 notation, until the
+ * remaining groups match the headword's synonym count:
+ *
+ *   shed(shid) vud            single syllable, attached (饒平)   → shed/shid vud
+ *   ngaiˇ denˊ (nenˊ) tai gaˊ single syllable, not attached    → ngaiˇ denˊ/nenˊ tai gaˊ
+ *   vugˋ haˇ(vugˋ kaˇ)        whole form, when no synonym       → vugˋ haˇ / vugˋ kaˇ
+ *   (giedˋ)                   whole form with no head           → giedˋ
+ *
+ * Nested parentheses inside a synonym are that synonym's alternative readings.
+ * `wholeForms: false` leaves multi-syllable groups alone (only the head is wanted).
  */
-export function pinyinGroup(s: string, expectedSynonyms = 0): Group {
+export function pinyinGroup(s: string, expectedSynonyms = 0, wholeForms = true): Group {
   let text = s;
-  const groups = () => (text.match(/\(/g) ?? []).length;
-  const attached = /([^\s(/])\(([^()\s/]+)\)/;
-  while (groups() > expectedSynonyms) {
-    const next = text.replace(attached, "$1/$2");
+  const count = () => parenGroups(text).groups.length;
+  const attached = /([^\s(/])\(([^()\s/、]+)\)/;
+  const inside = /([^\s(/]) \(([^()\s/、]+)\)/;
+  while (count() > expectedSynonyms) {
+    let next = text.replace(attached, "$1/$2");
+    if (next === text) next = text.replace(inside, "$1/$2");
     if (next === text) break;
     text = next;
   }
-  return splitGroup(text, "(", ")");
+  // 饒平「呸血（嘔血）」puiˋ fiedˋ(euˋ fiedˋ)(puiˋ hiedˋ)(euˋ hiedˋ): a second reading of the head and of each synonym.
+  const k = expectedSynonyms;
+  const all = parenGroups(text);
+  if (k > 0 && wholeForms && all.groups.length > k && (all.groups.length - k) % (k + 1) === 0 && !all.trailing) {
+    const sets = (all.groups.length - k) / (k + 1);
+    const alts = (first: string, offset: number) => [first, ...Array.from({ length: sets }, (_, m) => all.groups[k + m * (k + 1) + offset]!)].join(" / ");
+    return { head: alts(all.head, 0), synonyms: all.groups.slice(0, k).map((s, i) => alts(s, i + 1)), trailing: "" };
+  }
+  if (expectedSynonyms === 0 && wholeForms) {
+    const g = parenGroups(text);
+    if (g.groups.length && !g.trailing && g.groups.every((x) => x && !x.includes("、"))) {
+      text = [g.head, ...g.groups.map((x) => pinyinGroup(x, 0).head)].filter(Boolean).join(" / ");
+    }
+  }
+  const g = splitGroup(text, "(", ")");
+  return { ...g, synonyms: g.synonyms.map((x) => (x.includes("(") ? pinyinGroup(x, 0).head : x)) };
 }
 
-/** True when the romanisation has `n` syllables, allowing whole-form alternatives joined by「/」. */
+/**
+ * True when the romanisation has `n` syllables, allowing whole-form alternatives
+ * joined by「 / 」(ours) or「/」(as published).
+ */
 export function lengthMatches(pinyin: string, n: number): boolean {
+  if (pinyin.includes(" / ")) return pinyin.split(" / ").every((p) => lengthMatches(p, n));
   if (syllableCount(pinyin) === n) return true;
   const parts = pinyin.split("/");
   return parts.length > 1 && parts.every((p) => syllableCount(p) === n);
@@ -117,7 +203,7 @@ export function splitPinyinParts(s: string, lengths: number[]): string[] | undef
     if (pick.length === k - 1) {
       const bounds = [-1, ...pick, s.length];
       const parts = bounds.slice(1).map((b, i) => s.slice(bounds[i]! + 1, b).trim());
-      const ok = parts.every((p, i) => lengths[i] === 0 || lengthMatches(pinyinGroup(p, 0).head, lengths[i]!));
+      const ok = parts.every((p, i) => lengths[i] === 0 || lengthMatches(pinyinGroup(p, 0, false).head, lengths[i]!));
       return ok ? parts : undefined;
     }
     for (let i = start; i < slashes.length; i++) {
@@ -139,12 +225,19 @@ function bracketVarieties(dialect: DialectId, parts: number): string[] {
 }
 
 /** Parse the headword and romanisation cells of one entry into forms. */
-export function parseForms(dialect: DialectId, headwordRaw: string, pinyinRaw: string): ParsedForms {
+export interface ParseOptions {
+  /** Words read as a contraction (合音), with fewer syllables than hanzi: 「幾下」 gia. */
+  contractions?: ReadonlySet<string>;
+}
+
+export function parseForms(dialect: DialectId, headwordRaw: string, pinyinRaw: string, opts: ParseOptions = {}): ParsedForms {
   const issues: string[] = [];
   const hz = splitBracket(normalizeHanzi(headwordRaw));
-  const py = splitBracket(normalizePinyin(pinyinRaw));
+  const pys = splitBrackets(normalizePinyin(pinyinRaw));
+  const py: Bracketed = { main: pys.main, bracket: pys.brackets[0], trailing: pys.trailing };
   if (hz.trailing) issues.push(`headword: text after 】: ${hz.trailing}`);
   if (py.trailing) issues.push(`pinyin: text after 】: ${py.trailing}`);
+  if (pys.brackets.length > 1 && dialect !== "sixian") issues.push(`pinyin: ${pys.brackets.length} 【】 groups`);
   if (hz.bracket !== undefined && dialect !== "sixian" && dialect !== "raoping") issues.push("headword: unexpected 【】 for this dialect");
 
   const forms: Form[] = [];
@@ -152,12 +245,13 @@ export function parseForms(dialect: DialectId, headwordRaw: string, pinyinRaw: s
     if (h.trailing) issues.push(`headword: text after ）: ${h.trailing}`);
     if (p?.trailing) issues.push(`pinyin: text after ): ${p.trailing}`);
     if (h.head) forms.push(withVariety({ hanzi: h.head, pinyin: p?.head ?? "" }, variety));
-    if (p && p.synonyms.length !== h.synonyms.length) {
+    // Synonyms with no reading of their own are variant characters read like the head: 「乳（奶）」 nen.
+    const sameReading = p !== undefined && p.synonyms.length === 0 && h.synonyms.every((x) => hanziLength(x) === hanziLength(h.head));
+    if (p && p.synonyms.length !== h.synonyms.length && !sameReading) {
       issues.push(`synonym count differs: headword ${h.synonyms.length}, pinyin ${p.synonyms.length}`);
     }
     h.synonyms.forEach((syn, i) => {
-      if (hanziLength(syn) === 0) return;
-      const form: Form = { hanzi: syn, pinyin: p?.synonyms[i] ?? "" };
+      const form: Form = { hanzi: syn, pinyin: sameReading ? p.head : (p?.synonyms[i] ?? "") };
       if (synonymVariety) forms.push({ ...form, variety: synonymVariety });
       else forms.push(withVariety({ ...form, synonym: true }, variety));
     });
@@ -169,8 +263,11 @@ export function parseForms(dialect: DialectId, headwordRaw: string, pinyinRaw: s
   if (!mainH.head && !hz.bracket) issues.push("headword: empty");
   addGroup(mainH, mainP, undefined);
 
-  // Local-variety bracket. When only the romanisation has one, the wording is the same as the base form.
-  if (hz.bracket !== undefined || py.bracket !== undefined) {
+  // 四縣 with no 南四縣 wording, or one 【】 per form: match each reading to the form it reads.
+  if (dialect === "sixian" && (pys.brackets.length > 1 || (hz.bracket === undefined && pys.brackets.length === 1))) {
+    addSouthernForms(mainH, mainP, hz.bracket, pys.brackets, forms, issues);
+  } else if (hz.bracket !== undefined || py.bracket !== undefined) {
+    // Local-variety bracket. When only the romanisation has one, the wording is the same as the base form.
     const hParts = (hz.bracket ?? hz.main).split("／").map((x) => x.trim());
     let hGroups = hParts.map(hanziGroup);
     let pParts: string[] | undefined;
@@ -191,7 +288,9 @@ export function parseForms(dialect: DialectId, headwordRaw: string, pinyinRaw: s
     const varieties = bracketVarieties(dialect, hGroups.length);
     const pinyinOnly = hz.bracket === undefined;
     hGroups.forEach((g, i) => {
-      const p = pParts?.[i] !== undefined ? pinyinGroup(pParts[i]!, g.synonyms.length) : undefined;
+      const part = pParts?.[i];
+      let p = part !== undefined ? pinyinGroup(part, g.synonyms.length) : undefined;
+      if (p && pinyinOnly && part!.startsWith("(") && p.synonyms.length === 0) p = { ...p, head: alsoRead(mainP.head, p.head) };
       if (pinyinOnly) {
         // Same wording as the base form, local pronunciation only: keep synonyms only if they were re-romanised.
         const keep = p !== undefined && p.synonyms.length === g.synonyms.length;
@@ -205,12 +304,81 @@ export function parseForms(dialect: DialectId, headwordRaw: string, pinyinRaw: s
   }
 
   for (const f of forms) {
-    if (!f.pinyin) continue;
+    if (!f.pinyin || opts.contractions?.has(f.hanzi)) continue;
     const n = hanziLength(f.hanzi);
     const m = syllableCount(f.pinyin);
     if (!lengthMatches(f.pinyin, n) && !/[a-z]/i.test(f.hanzi)) issues.push(`syllable count: ${f.hanzi}(${n}) ≠ ${f.pinyin}(${m})`);
   }
   return { forms: dedupe(forms), issues };
+}
+
+/** 【(x)】 with the same wording: the local variety also reads it x. */
+function alsoRead(base: string, alt: string): string {
+  if (!base || !alt) return alt || base;
+  // Already among the base reading's alternatives: 「lanˊ/nanˊ【(nanˊ)】」.
+  return base.split("/").map((x) => x.trim()).includes(alt) ? base : `${base} / ${alt}`;
+}
+
+/**
+ * 四縣 南四縣 readings in the romanisation. Besides the 〈編輯說明〉 notation, 115 has:
+ *
+ *   磅血壓（量血壓）     … 【bongˇ hiadˋ abˋ】【liongˇ hiadˋ abˋ】   one 【】 per form
+ *   間肚（間肚項、間項） … 【gianˊ duˋ】【gianˊ duˋ hong、gianˊ hong】  several in one 【】, split by 、
+ *   浴堂（洗身間）       … 【seˋ siinˊ gianˊ】                       only the synonym has a 南四縣 reading
+ *   雞卵糕（卵糕）       … 【(gieˊ nonˋ gauˊ)】                      also read so in the south
+ *   魚脯仔【細魚乾仔】   … 【ngˇ puˋ eˋ】【se ngˇ gonˊ eˋ】          the last 【】 reads the 南四縣 wording
+ *   長間（長透）【（登常、經常）】 … 【congˇ gianˊ】【(denˊ songˇ、ginˊ songˇ)】  … or only its 美濃 synonyms
+ *
+ * Each reading of the base forms goes to the form with the same syllable count
+ * whose northern reading is closest; forms without one are read as in the north.
+ */
+function addSouthernForms(main: Group, mainP: Group, hzBracket: string | undefined, brackets: string[], forms: Form[], issues: string[]): void {
+  const base = [main.head, ...main.synonyms];
+  const baseP = [mainP.head, ...main.synonyms.map((_, i) => mainP.synonyms[i] ?? "")];
+  let rest = brackets;
+  const own: Form[] = [];
+  if (hzBracket !== undefined) {
+    const south = hanziGroup(hzBracket);
+    const last = pinyinGroup(rest.at(-1)!, south.synonyms.length);
+    rest = rest.slice(0, -1);
+    if (south.head) own.push({ hanzi: south.head, pinyin: last.head, variety: "南四縣" });
+    else if (last.head) issues.push(`pinyin: reading ${last.head} for an empty 南四縣 wording`);
+    if (last.synonyms.length !== south.synonyms.length) issues.push(`synonym count differs: 美濃 ${south.synonyms.length}, pinyin ${last.synonyms.length}`);
+    south.synonyms.forEach((syn, i) => own.push({ hanzi: syn, pinyin: last.synonyms[i] ?? "", variety: "美濃" }));
+  }
+
+  const readings: { pinyin: string; also: boolean }[] = [];
+  for (const b of rest) {
+    const items = /、(?![^()]*\))/.test(b) ? b.split("、").map((x) => x.trim()) : [b];
+    for (const item of items) readings.push({ pinyin: pinyinGroup(item, 0).head, also: item.startsWith("(") });
+  }
+  const assigned = new Map<number, string>();
+  for (const r of readings) {
+    const free = base.map((_, i) => i).filter((i) => !assigned.has(i));
+    const fits = free.filter((i) => lengthMatches(r.pinyin, hanziLength(base[i]!)));
+    const pool = fits.length ? fits : free;
+    if (!pool.length) {
+      issues.push(`pinyin: 南四縣 reading ${r.pinyin} has no form left`);
+      continue;
+    }
+    const best = pool.reduce((a, i) => (editDistance(r.pinyin, baseP[i]!) < editDistance(r.pinyin, baseP[a]!) ? i : a));
+    assigned.set(best, r.also ? alsoRead(baseP[best]!, r.pinyin) : r.pinyin);
+  }
+  [...assigned].sort((a, b) => a[0] - b[0]).forEach(([i, pinyin]) => {
+    const f: Form = { hanzi: base[i]!, pinyin, variety: "南四縣" };
+    forms.push(i === 0 ? f : { ...f, synonym: true });
+  });
+  forms.push(...own);
+}
+
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length]!;
 }
 
 function withVariety(f: Form, variety: string | undefined): Form {

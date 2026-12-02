@@ -53,6 +53,11 @@ export interface Entry {
   gloss: string;
   examples: Example[];
   note: string;
+  /**
+   * Other wordings with the same meaning named only in the gloss
+   * (「亦可說「狐疑」」), hanzi only: the source gives no reading. Absent when none.
+   */
+  mentions?: string[];
   /** Headword and romanisation cells as published (bracket notation intact). */
   raw: { headword: string; pinyin: string };
 }

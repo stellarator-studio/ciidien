@@ -4,7 +4,12 @@ import type { IndexWord, SiteIndex } from "../src/site-data.ts";
 
 export interface Indexed {
   w: IndexWord;
+  /** lowest level of the word's concepts for certified words; -1 for synonyms, local wordings and gloss mentions */
   level: number;
+  /** levels of every concept where it is a headword (empty when not certified) */
+  levels: number[];
+  /** dialects having the word in any role */
+  dialects: number[];
   gloss: string;
   glossParts: string[];
   /** [dialect index, " syl syl " (tones removed, one per alternative)] */
@@ -24,6 +29,8 @@ export interface Hit {
  * has `length` syllables, whole forms ("lo sid/lo siid" → "lo sid", "lo siid").
  */
 export function readings(pinyin: string, length: number, limit = 16): string[] {
+  // " / " separates whole-form alternatives written in parentheses in the source.
+  if (pinyin.includes(" / ")) return pinyin.split(" / ").flatMap((p) => readings(p, length, limit)).slice(0, limit);
   const plain = toneless(pinyin).replace(/[、，,]/g, " ");
   const whole = plain.split("/");
   if (whole.length > 1 && whole.every((w) => w.trim().split(/\s+/).length === length)) {
@@ -39,11 +46,17 @@ export function readings(pinyin: string, length: number, limit = 16): string[] {
 
 export function buildIndex(index: SiteIndex): Indexed[] {
   return index.words.map((w) => {
-    const [level, , , gloss] = index.concepts[w[2]]!;
+    const certified = w[5].length > 0;
+    const concepts = [w[2], ...(w[8] ?? []).map(([c]) => c)].map((c) => index.concepts[c]!);
+    const levels = certified ? [...new Set(concepts.map(([l]) => l))] : [];
+    const gloss = [...new Set(concepts.map(([, , , g]) => g))].join("\n");
     const length = hanziLength(w[1]);
     const pinyin: [number, string][] = [];
     for (const [d, p] of w[3]) for (const r of readings(p, length)) pinyin.push([d, r]);
-    return { w, level, gloss, glossParts: gloss.split(/[，、；;。．\s（）()「」]+/).filter(Boolean), pinyin };
+    const dialects = [...new Set([...w[3].map(([d]) => d), ...(w[6] ?? []), ...(w[8] ?? []).flatMap(([, , m]) => m)])];
+    // Only certified words are found by their gloss: the others share it with their headword.
+    const glossText = certified ? gloss : "";
+    return { w, level: certified ? Math.min(...levels) : -1, levels, dialects, gloss: glossText, glossParts: glossText.split(/[，、；;。．\s（）()「」]+/).filter(Boolean), pinyin };
   });
 }
 
@@ -58,8 +71,8 @@ export function search(items: Indexed[], query: string, levels: Set<number>, dia
   const latin = HAS_LATIN.test(q);
   const qp = ` ${toneless(q)}`;
   for (const it of items) {
-    if (levels.size && !levels.has(it.level)) continue;
-    if (dialects.size && !it.w[3].some(([d]) => dialects.has(d))) continue;
+    if (levels.size && !it.levels.some((l) => levels.has(l))) continue;
+    if (dialects.size && !it.dialects.some((d) => dialects.has(d))) continue;
     let score = Infinity;
     let via: Hit["via"] = "headword";
     if (latin) {
@@ -87,6 +100,8 @@ export function search(items: Indexed[], query: string, levels: Set<number>, dia
     }
     if (score < Infinity) hits.push({ word: it.w, level: it.level, score, via });
   }
-  hits.sort((a, b) => a.score - b.score || a.level - b.level || a.word[1].length - b.word[1].length || a.word[0] - b.word[0]);
+  // Certified words first among equal scores; level -1 (not certified) sorts after them.
+  const rank = (l: number) => (l < 0 ? 99 : l);
+  hits.sort((a, b) => a.score - b.score || rank(a.level) - rank(b.level) || a.word[1].length - b.word[1].length || a.word[0] - b.word[0]);
   return { hits: hits.slice(0, limit), total: hits.length };
 }

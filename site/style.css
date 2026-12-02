@@ -275,6 +275,20 @@ button[aria-pressed="true"] {
   font-size: 0.9rem;
 }
 
+.meta.other {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+a.fh {
+  text-decoration: none;
+}
+
+.readings > li.mentioned {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
 .mainrd .fp {
   color: var(--fg);
   font-size: 1.1rem;
@@ -372,8 +386,36 @@ button[aria-pressed="true"] {
   color: var(--muted);
 }
 
+.source details {
+  border-bottom: 1px solid var(--line);
+  padding: 0.3rem 0;
+}
+
 .source summary {
   cursor: pointer;
+}
+
+.glosses {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.glosses > li {
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.glosses .src {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.also-head {
+  margin-top: 1.2rem;
+  color: var(--muted);
+  font-size: 0.9rem;
 }
 
 .raw {
@@ -407,3 +449,10 @@ button[aria-pressed="true"] {
   background: var(--accent-soft);
   border-radius: 0 var(--radius) var(--radius) 0;
 }
+
+.also-gloss {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin: 0 0 0.3rem;
+}
+

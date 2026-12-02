@@ -4,6 +4,11 @@
  *   index.json            search index: concepts and merged words
  *   concepts/<n>.json     entry details, CHUNK concepts per file
  *
+ * Retired word IDs (data/id-aliases.tsv) go into the index so old links still work.
+ * Words listed in data/mapping/same-word.tsv (other wordings, or certified headwords of another
+ * concept) are the same word as a certified headword: they are folded into it and their IDs
+ * become aliases.
+ *
  * Runs in CI from committed data only (no raw files needed).
  */
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -28,6 +33,20 @@ const entries: Entry[] = DIALECTS.flatMap((d) =>
 );
 const sources = JSON.parse(readFileSync(join(SNAP, year, "sources.json"), "utf8")) as SourceFile[];
 const ids = new Map(parseIds(readFileSync(join(ROOT, "data/ids.tsv"), "utf8")).map((r) => [r.key, r.id]));
+const aliases = readFileSync(join(ROOT, "data/id-aliases.tsv"), "utf8")
+  .split("\n")
+  .slice(1)
+  .filter(Boolean)
+  .map((l) => l.split("\t").slice(0, 2).map(Number) as [number, number]);
+
+/** other-wording word ID → the certified word it is folded into */
+const sameWord = new Map(
+  readFileSync(join(ROOT, "data/mapping/same-word.tsv"), "utf8")
+    .split("\n")
+    .slice(1)
+    .filter(Boolean)
+    .map((l) => l.split("\t").slice(0, 2).map(Number) as [number, number]),
+);
 
 const dIdx = new Map(DIALECTS.map((d, i) => [d.id, i]));
 const concepts = groupConcepts(entries);
@@ -46,14 +65,19 @@ concepts.forEach((c, ci) => {
     if (id === undefined) throw new Error(`no ID for ${w.key}; run npm run extract`);
     const readings: [number, string][] = [];
     const alt: [number, string][] = [];
-    for (const e of c.entries.filter((e) => w.dialects.includes(e.dialect))) {
+    for (const e of c.entries) {
       const di = dIdx.get(e.dialect)!;
+      const head = w.dialects.includes(e.dialect);
+      if (!head && !w.alternates.includes(e.dialect)) continue;
       for (const f of e.forms) {
+        if (!head && f.hanzi !== w.hanzi) continue;
         if (f.pinyin && !readings.some(([d, p]) => d === di && p === f.pinyin)) readings.push([di, f.pinyin]);
-        if (f.hanzi !== w.hanzi && !alt.some(([d, h]) => d === di && h === f.hanzi)) alt.push([di, f.hanzi]);
+        if (head && f.hanzi !== w.hanzi && !alt.some(([d, h]) => d === di && h === f.hanzi)) alt.push([di, f.hanzi]);
       }
     }
-    words.push([id, w.hanzi, ci, readings, alt]);
+    const heads = w.dialects.map((d) => dIdx.get(d)!);
+    const mentioned = w.mentionedBy.map((d) => dIdx.get(d)!);
+    words.push(mentioned.length ? [id, w.hanzi, ci, readings, alt, heads, mentioned] : [id, w.hanzi, ci, readings, alt, heads]);
   }
   const detail: DetailEntry[] = c.entries.map((e) => [
     dIdx.get(e.dialect)!,
@@ -68,6 +92,35 @@ concepts.forEach((c, ci) => {
   (chunks[n] ??= []).push(detail);
 });
 
+// Fold words into the certified word they equal (data/mapping/same-word.tsv): other wordings
+// (also in, field 7) and certified headwords of another concept (also headword in, field 8).
+const byId = new Map(words.map((w) => [w[0], w]));
+const finalTarget = (id: number): number => {
+  const seen = new Set<number>();
+  while (sameWord.has(id)) {
+    if (seen.has(id)) throw new Error(`same-word.tsv: cycle at ${id}`);
+    seen.add(id);
+    id = sameWord.get(id)!;
+  }
+  return id;
+};
+for (const from of sameWord.keys()) {
+  const to = finalTarget(from);
+  const src = byId.get(from);
+  const dst = byId.get(to);
+  if (!src || !dst) throw new Error(`same-word.tsv: unknown id ${src ? to : from}`);
+  if (!dst[5].length || src[1] !== dst[1]) throw new Error(`same-word.tsv: ${from} ${src[1]} → ${to} ${dst[1]} must be the same hanzi, into a certified headword`);
+  for (const r of src[3]) if (!dst[3].some(([d, p]) => d === r[0] && p === r[1])) dst[3].push(r);
+  for (const a of src[4]) if (!dst[4].some(([d, h]) => d === a[0] && h === a[1])) dst[4].push(a);
+  dst[6] ??= [];
+  dst[7] ??= [];
+  if (src[5].length) (dst[8] ??= []).push([src[2], src[5], src[6] ?? []]);
+  else dst[7].push(src[2]);
+  aliases.push([from, to]);
+}
+words.splice(0, words.length, ...words.filter((w) => !sameWord.has(w[0])));
+for (const w of words) if (w[7]?.length === 0 && !w[8]) w.length = w[6]?.length ? 7 : 6;
+
 const index: SiteIndex = {
   year: Number(year),
   built: new Date().toISOString().slice(0, 10),
@@ -78,6 +131,7 @@ const index: SiteIndex = {
   sources: sources.map((s) => [dIdx.get(s.dialect)!, s.level, s.file, s.sheet]),
   concepts: indexConcepts,
   words,
+  aliases,
 };
 
 rmSync(OUT, { recursive: true, force: true });
