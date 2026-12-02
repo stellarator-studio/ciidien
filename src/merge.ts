@@ -2,18 +2,29 @@
  * Cross-dialect merging.
  *
  * - Concept: entries of one year with the same (level, code) — the same meaning in every dialect.
- * - Word: within a concept, the dialects whose main headword is written with the same hanzi.
+ * - Word: within a concept, one written form (hanzi) and every dialect that has it:
+ *   as main headword, as another wording of the entry (（）synonym, 【】local wording),
+ *   or named only in the gloss (亦可說「…」). Only main headwords are on the certified
+ *   word list; the other words carry no level or category of their own.
  *
  * Word IDs (data/ids.tsv) are keyed by `wordKey`.
  */
 import { DIALECTS, type DialectId, type Entry, type Level } from "./model.ts";
+import { hanziLength } from "./notation.ts";
 
 export interface Word {
   key: string;
   hanzi: string;
-  /** dialects in DIALECTS order */
+  /** dialects using it as main headword, in DIALECTS order; empty = not on the certified list */
   dialects: DialectId[];
+  /** dialects having it as another wording of their entry (synonym, local variety) */
+  alternates: DialectId[];
+  /** dialects naming it only in the gloss: no reading */
+  mentionedBy: DialectId[];
 }
+
+/** On the certified word list: some dialect uses it as main headword. */
+export const isCertified = (w: Word) => w.dialects.length > 0;
 
 export interface Concept {
   key: string;
@@ -57,14 +68,23 @@ export function groupConcepts(entries: Entry[]): Concept[] {
   for (const [key, list] of byKey) {
     list.sort((a, b) => dialectOrder.get(a.dialect)! - dialectOrder.get(b.dialect)!);
     const words: Word[] = [];
-    for (const e of list) {
-      const hanzi = headHanzi(e);
+    const word = (hanzi: string) => {
       let w = words.find((x) => x.hanzi === hanzi);
       if (!w) {
-        w = { key: wordKey(key, hanzi), hanzi, dialects: [] };
+        w = { key: wordKey(key, hanzi), hanzi, dialects: [], alternates: [], mentionedBy: [] };
         words.push(w);
       }
-      w.dialects.push(e.dialect);
+      return w;
+    };
+    const add = (list: DialectId[], d: DialectId) => list.includes(d) || list.push(d);
+    for (const e of list) add(word(headHanzi(e)).dialects, e.dialect);
+    for (const e of list) {
+      const head = headHanzi(e);
+      for (const f of e.forms) if (f.hanzi !== head && hanziLength(f.hanzi) > 0) add(word(f.hanzi).alternates, e.dialect);
+    }
+    for (const e of list) {
+      const known = new Set(e.forms.map((f) => f.hanzi));
+      for (const hanzi of e.mentions ?? []) if (!known.has(hanzi)) add(word(hanzi).mentionedBy, e.dialect);
     }
     const first = list[0]!;
     concepts.push({ key, year: first.year, level: first.level, code: first.code, entries: list, words });
