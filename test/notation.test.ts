@@ -81,6 +81,99 @@ describe("parseForms — patterns found in the 115 data", () => {
     expect(parseForms("hailu", "一（1）", "rhid").forms).toEqual([{ hanzi: "一", pinyin: "rhid" }]);
   });
 
+  it("tone marks end a syllable even without a space", () => {
+    expect(parseForms("dabu", "照顧", "zheuˋguˋ")).toEqual({ forms: [{ hanzi: "照顧", pinyin: "zheuˋ guˋ" }], issues: [] });
+  });
+
+  it("synonyms without a reading of their own are variant characters", () => {
+    expect(parseForms("sixian", "乳（奶）", "nen")).toEqual({
+      forms: [
+        { hanzi: "乳", pinyin: "nen" },
+        { hanzi: "奶", pinyin: "nen", synonym: true },
+      ],
+      issues: [],
+    });
+  });
+
+  it("parentheses with no headword synonym are alternative readings", () => {
+    expect(parseForms("raoping", "屋下", "vugˋ haˇ(vugˋ kaˇ)").forms).toEqual([{ hanzi: "屋下", pinyin: "vugˋ haˇ / vugˋ kaˇ" }]);
+    expect(parseForms("sixian", "𫣆大家【𠊎等大家】", "enˊ tai gaˊ【ngaiˇ denˊ (nenˊ) tai gaˊ】").forms[1]).toEqual({ hanzi: "𠊎等大家", pinyin: "ngaiˇ denˊ/nenˊ tai gaˊ", variety: "南四縣" });
+    expect(parseForms("raoping", "強強（硬硬）", "kiong kiong(ngangˊ ngangˊ(ngiangˊ ngiangˊ))").forms[1]).toEqual({ hanzi: "硬硬", pinyin: "ngangˊ ngangˊ / ngiangˊ ngiangˊ", synonym: true });
+  });
+
+  it("【(x)】: the 南四縣 also read it x", () => {
+    expect(parseForms("sixian", "國家", "guedˋ gaˊ【(giedˋ gaˊ)】")).toEqual({
+      forms: [
+        { hanzi: "國家", pinyin: "guedˋ gaˊ" },
+        { hanzi: "國家", pinyin: "guedˋ gaˊ / giedˋ gaˊ", variety: "南四縣" },
+      ],
+      issues: [],
+    });
+    expect(parseForms("sixian", "懶", "lanˊ/nanˊ【(nanˊ)】").forms[1]!.pinyin).toBe("lanˊ/nanˊ");
+  });
+
+  describe("四縣 with one 【】 per form", () => {
+    it("a 南四縣 reading for each base form", () => {
+      expect(parseForms("sixian", "間肚（間肚項、間項）", "gienˊ duˋ (gienˊ duˋ hong、gienˊ hong)【gianˊ duˋ】【gianˊ duˋ hong、gianˊ hong】")).toEqual({
+        forms: [
+          { hanzi: "間肚", pinyin: "gienˊ duˋ" },
+          { hanzi: "間肚項", pinyin: "gienˊ duˋ hong", synonym: true },
+          { hanzi: "間項", pinyin: "gienˊ hong", synonym: true },
+          { hanzi: "間肚", pinyin: "gianˊ duˋ", variety: "南四縣" },
+          { hanzi: "間肚項", pinyin: "gianˊ duˋ hong", variety: "南四縣", synonym: true },
+          { hanzi: "間項", pinyin: "gianˊ hong", variety: "南四縣", synonym: true },
+        ],
+        issues: [],
+      });
+    });
+
+    it("a single 【】 goes to the form it reads, not always the head", () => {
+      const south = (h: string, p: string) => parseForms("sixian", h, p).forms.filter((f) => f.variety);
+      expect(south("浴堂（洗身間）", "iog tongˇ (seˋ siinˊ gienˊ)【seˋ siinˊ gianˊ】")).toEqual([{ hanzi: "洗身間", pinyin: "seˋ siinˊ gianˊ", variety: "南四縣", synonym: true }]);
+      expect(south("本來（原本、原來）", "bunˋ loiˇ (ngienˇ bunˋ、ngienˇ loiˇ)【ngianˇ bunˋ、ngianˇ loiˇ】").map((f) => f.hanzi)).toEqual(["原本", "原來"]);
+      expect(south("雞卵糕（卵糕）", "gieˊ lonˋ gauˊ (lonˋ gauˊ)【(gieˊ nonˋ gauˊ)】")).toEqual([{ hanzi: "雞卵糕", pinyin: "gieˊ lonˋ gauˊ / gieˊ nonˋ gauˊ", variety: "南四縣" }]);
+    });
+
+    it("the last 【】 reads the 南四縣 wording", () => {
+      expect(parseForms("sixian", "魚脯仔【細魚乾仔】", "ngˇ puˋ eˇ【ngˇ puˋ eˋ】【se ngˇ gonˊ eˋ】")).toEqual({
+        forms: [
+          { hanzi: "魚脯仔", pinyin: "ngˇ puˋ eˇ" },
+          { hanzi: "魚脯仔", pinyin: "ngˇ puˋ eˋ", variety: "南四縣" },
+          { hanzi: "細魚乾仔", pinyin: "se ngˇ gonˊ eˋ", variety: "南四縣" },
+        ],
+        issues: [],
+      });
+    });
+
+    it("… or only 美濃 synonyms", () => {
+      expect(parseForms("sixian", "長間（長透）【（登常、經常）】", "congˇ gienˊ (congˇ teu)【congˇ gianˊ】【(denˊ songˇ、ginˊ songˇ)】")).toEqual({
+        forms: [
+          { hanzi: "長間", pinyin: "congˇ gienˊ" },
+          { hanzi: "長透", pinyin: "congˇ teu", synonym: true },
+          { hanzi: "長間", pinyin: "congˇ gianˊ", variety: "南四縣" },
+          { hanzi: "登常", pinyin: "denˊ songˇ", variety: "美濃" },
+          { hanzi: "經常", pinyin: "ginˊ songˇ", variety: "美濃" },
+        ],
+        issues: [],
+      });
+    });
+  });
+
+  it("a second reading of the head and of each synonym", () => {
+    expect(parseForms("raoping", "呸血（嘔血）", "puiˋ fiedˋ(euˋ fiedˋ)(puiˋ hiedˋ)(euˋ hiedˋ)").forms).toEqual([
+      { hanzi: "呸血", pinyin: "puiˋ fiedˋ / puiˋ hiedˋ" },
+      { hanzi: "嘔血", pinyin: "euˋ fiedˋ / euˋ hiedˋ", synonym: true },
+    ]);
+  });
+
+  it("a line break between two complete readings", () => {
+    expect(parseForms("zhaoan", "鈕子", "neeu^ zu^/zi^/zii^\nneuˆ zu^/zi^/zii^")).toEqual({ forms: [{ hanzi: "鈕子", pinyin: "neeu^ zu^/zi^/zii^ / neu^ zu^/zi^/zii^" }], issues: [] });
+  });
+
+  it("contractions are exempt from the syllable check", () => {
+    expect(parseForms("sixian", "幾下", "giaˊ", { contractions: new Set(["幾下"]) }).issues).toEqual([]);
+  });
+
   it("reports a syllable mismatch", () => {
     expect(parseForms("raoping", "煙腸", "rhienˇ").issues).toEqual(["syllable count: 煙腸(2) ≠ rhienˇ(1)"]);
   });
