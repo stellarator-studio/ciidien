@@ -1,0 +1,73 @@
+/** Shared data model for extracted vocabulary entries. */
+
+export const DIALECTS = [
+  { id: "sixian", prefix: "si", name: "四縣" },
+  { id: "hailu", prefix: "ha", name: "海陸" },
+  { id: "dabu", prefix: "da", name: "大埔" },
+  { id: "raoping", prefix: "ra", name: "饒平" },
+  { id: "zhaoan", prefix: "zh", name: "詔安" },
+] as const;
+
+export type DialectId = (typeof DIALECTS)[number]["id"];
+
+/** Index = the level digit used in 客委會 codes (編碼「級別-流水碼」). */
+export const LEVELS = ["基礎級", "初級", "中級", "中高級", "高級"] as const;
+export type Level = 0 | 1 | 2 | 3 | 4;
+
+/**
+ * One written form of an entry.
+ * - `variety` absent: the dialect's base variety (四縣 = 北四縣, 饒平 = 新竹).
+ * - `synonym`: an alternative wording given in （）.
+ */
+export interface Form {
+  hanzi: string;
+  pinyin: string;
+  variety?: string;
+  synonym?: boolean;
+}
+
+export interface Example {
+  text: string;
+  translation: string;
+  /** 諺 / 歇 / 山 / 謠 — the source marker at the end of the example. */
+  tag?: string;
+}
+
+/**
+ * One dialect's entry for one concept in one year's word list.
+ * Within a year, (dialect, level, code) is unique, and entries of different
+ * dialects with the same (level, code) are the same concept.
+ */
+export interface Entry {
+  year: number;
+  dialect: DialectId;
+  level: Level;
+  /**
+   * 客委會 code. In 115 it is「分類-流水號」, unique only within a level
+   * (the 編輯說明 describes「級別-流水碼」, which the data does not follow).
+   */
+  code: string;
+  category: string;
+  pos: string[];
+  forms: Form[];
+  gloss: string;
+  examples: Example[];
+  note: string;
+  /** Headword and romanisation cells as published (bracket notation intact). */
+  raw: { headword: string; pinyin: string };
+}
+
+/** Where one (dialect, level) list of a year came from. */
+export interface SourceFile {
+  dialect: DialectId;
+  level: Level;
+  file: string;
+  sheet: string;
+  zipUrl: string;
+}
+
+export interface Issue {
+  where: string;
+  kind: string;
+  detail: string;
+}
