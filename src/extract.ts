@@ -1,6 +1,6 @@
 /** Turn 客委會 vocabulary sheets into normalised entries. */
 import { DIALECTS, LEVELS, type DialectId, type Entry, type Example, type Issue, type Level } from "./model.ts";
-import { parseForms } from "./notation.ts";
+import { hanziLength, parseForms, type ParseOptions } from "./notation.ts";
 import type { Sheet } from "./raw/spreadsheet.ts";
 
 export type Field =
@@ -60,9 +60,55 @@ export function splitGlossExamples(cell: string): { gloss: string; examples: str
  * Used when the translation column has lines but no 例如： example block exists.
  */
 export function inlineExamples(gloss: string): string[] {
-  const m = /(例如|例|如)\s*「/.exec(gloss);
+  const m = /(例如|例|如|有)\s*「/.exec(gloss);
   if (!m) return [];
   return [...gloss.slice(m.index).matchAll(/「([^」]+)」/g)].map((x) => x[1]!.trim());
+}
+
+/**
+ * Example sentences written as extra lines of the gloss cell, with no 例如： marker:
+ * 「飆車。⏎例句：後生人毋好學人飆車，當危險。」
+ */
+export function glossLineExamples(gloss: string): { gloss: string; examples: string[] } {
+  const [first = "", ...rest] = gloss.split("\n");
+  return { gloss: first.trim(), examples: rest.map((l) => l.trim().replace(/^例句[：:]/, "")).filter(Boolean) };
+}
+
+/**
+ * Gloss phrases that introduce another wording with the same meaning. Excluded on
+ * purpose: 又如「詐睡」為裝睡 (other words), 又「頓空仔」即鑿洞 / 亦可用「㸐人」表示…
+ * (other meanings), 亦有說「春天面時時變」 (variant of a quoted saying), 亦叫「一掖」 (a usage).
+ */
+const SAME_MEANING = /(?:亦可說|也可以說|也可說|亦可作|亦可做|也可做|又寫作|也寫做|也叫做|也可稱為|又稱為|也稱|又作|亦作|也有說|也有人用|亦有)\s*「/g;
+
+/** Expand per-character alternatives: 「漦鼻極（盡）多」 → 漦鼻極多, 漦鼻盡多. */
+function expandAlternatives(s: string): string[] {
+  const m = /（([^（）]+)）/.exec(s);
+  if (!m) return [s];
+  const before = s.slice(0, m.index);
+  const after = s.slice(m.index + m[0].length);
+  const alt = m[1]!;
+  const n = [...alt].length;
+  const chars = [...before];
+  const swapped = chars.slice(0, Math.max(0, chars.length - n)).join("") + alt;
+  return [...expandAlternatives(before + after), ...expandAlternatives(swapped + after)];
+}
+
+/** Wordings named in the gloss as having the same meaning: 「懷疑，亦可說「狐疑」」 → ["狐疑"]. */
+export function glossMentions(gloss: string): string[] {
+  const out: string[] = [];
+  for (const m of gloss.matchAll(SAME_MEANING)) {
+    // The quote right after the marker, and any more joined by 、 or 或: 「比論、比論講、可比」, 「A」或「B」.
+    const tail = gloss.slice(m.index + m[0].length - 1);
+    const quotes = /^「([^」]+)」(?:\s*[、或]\s*「([^」]+)」)*/.exec(tail);
+    if (!quotes) continue;
+    for (const q of quotes[0].matchAll(/「([^」]+)」/g)) {
+      for (const part of q[1]!.split("、")) {
+        for (const w of expandAlternatives(part.trim())) if (hanziLength(w) > 0 && !out.includes(w)) out.push(w);
+      }
+    }
+  }
+  return out;
 }
 
 function lines(s: string): string[] {
@@ -73,10 +119,19 @@ function lines(s: string): string[] {
 }
 
 export function pairExamples(examples: string, translations: string, issues: string[]): Example[] {
-  const ex = lines(examples);
-  const tr = lines(translations);
+  const ex = [...new Set(lines(examples))];
+  let tr = lines(translations);
+  // Several examples translated on one line: 「肚子好餓，去廚房弄吃的。要有拿手菜，才能去當廚師。」, 「停電、沒電」.
+  if (tr.length > 0 && tr.length < ex.length) {
+    for (const sep of [/(?<=[。！？])(?=.)/, /、/]) {
+      const split = tr.flatMap((t) => t.split(sep));
+      if (split.length === ex.length) {
+        tr = split;
+        break;
+      }
+    }
+  }
   if (ex.length !== tr.length && tr.length > 0) issues.push(`example count: examples ${ex.length} ≠ translations ${tr.length}`);
-  if (ex.length === 0 && tr.length > 0) issues.push("example count: translation without example");
   return ex.map((text, i) => {
     const t = TAG.exec(text);
     const translation = (tr[i] ?? "").replace(TAG, "").trim();
@@ -88,7 +143,19 @@ export function pairExamples(examples: string, translations: string, issues: str
   });
 }
 
-const clean = (s: string | undefined) => (s ?? "").replace(/ /g, " ").replace(/\r/g, "").trim();
+/** Private-use characters → replacement ("" deletes), from data/mapping/pua.tsv. */
+export type PuaMap = Map<string, string>;
+
+const PUA = /[\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/gu;
+
+function cleaner(pua: PuaMap) {
+  return (s: string | undefined) =>
+    (s ?? "")
+      .replace(/\u00a0/g, " ")
+      .replace(/\r/g, "")
+      .replace(PUA, (ch) => pua.get(ch) ?? ch)
+      .trim();
+}
 
 export interface SheetResult {
   entries: Entry[];
@@ -99,8 +166,13 @@ export interface SheetResult {
 }
 
 /** Extract entries from one sheet. `file` is only used for provenance and fallback level/dialect detection. */
-export function extractSheet(year: number, file: string, sheet: Sheet): SheetResult {
+export interface ExtractOptions extends ParseOptions {
+  pua?: PuaMap;
+}
+
+export function extractSheet(year: number, file: string, sheet: Sheet, opts: ExtractOptions = {}): SheetResult {
   const issues: Issue[] = [];
+  const clean = cleaner(opts.pua ?? new Map());
   const level = sheetLevel(sheet.name) ?? sheetLevel(file);
   const dialect = sheetDialect(sheet.name) ?? sheetDialect(file);
   const headerRow = sheet.rows.findIndex((r) => r.some((c) => headerField(c) === "code"));
@@ -126,7 +198,7 @@ export function extractSheet(year: number, file: string, sheet: Sheet): SheetRes
     if (!code && !get(row, "headword")) continue;
     // Placeholder rows keep codes aligned across dialects: 「此級無此單元」「此腔無此詞條」.
     if (/^此(級|腔)無此/.test(code) || /^此(級|腔)無此/.test(get(row, "headword"))) continue;
-    const where = `${dialect} ${code || `row ${r + 1}`}`;
+    const where = `${dialect} ${LEVELS[level]} ${code || `row ${r + 1}`}`;
     const rowIssues: string[] = [];
     // 115 codes are「分類-流水號」within a level (not「級別-流水碼」as the 編輯說明 says).
     if (!CODE.test(code)) rowIssues.push(`bad code: ${code}`);
@@ -138,16 +210,29 @@ export function extractSheet(year: number, file: string, sheet: Sheet): SheetRes
       gloss = split.gloss;
       examples = split.examples;
     }
-    const translations = get(row, "translations");
-    if (!examples && translations) {
+    let translations = get(row, "translations");
+    const trCount = lines(translations).length;
+    if (trCount > lines(examples).length) {
       const inline = inlineExamples(gloss);
-      if (inline.length === lines(translations).length) examples = inline.join("\n");
+      const fromLines = glossLineExamples(gloss);
+      if (inline.length + lines(examples).length === trCount) {
+        // Short phrases quoted in the gloss come first in the translation column.
+        examples = [...inline, ...lines(examples)].join("\n");
+      } else if (!examples && fromLines.examples.length === trCount) {
+        gloss = fromLines.gloss;
+        examples = fromLines.examples.join("\n");
+      } else if (!examples && translations === gloss) {
+        // The translation column repeats the gloss: there is nothing to translate.
+        translations = "";
+      }
     }
     const headword = get(row, "headword");
     const pinyin = get(row, "pinyin");
-    const parsed = parseForms(dialect, headword, pinyin);
+    const parsed = parseForms(dialect, headword, pinyin, opts);
     rowIssues.push(...parsed.issues);
 
+    const known = new Set(parsed.forms.map((f) => f.hanzi));
+    const mentions = glossMentions(gloss).filter((w) => !known.has(w));
     entries.push({
       year,
       dialect,
@@ -159,6 +244,7 @@ export function extractSheet(year: number, file: string, sheet: Sheet): SheetRes
       gloss,
       examples: pairExamples(examples, translations, rowIssues),
       note: get(row, "note"),
+      ...(mentions.length ? { mentions } : {}),
       raw: { headword, pinyin },
     });
     for (const detail of rowIssues) issues.push({ where, kind: detail.split(":")[0]!, detail });
