@@ -13,9 +13,9 @@
  */
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { groupConcepts, parseIds } from "../src/merge.ts";
-import { DIALECTS, LEVELS, type Entry, type SourceFile } from "../src/model.ts";
-import type { DetailChunk, DetailEntry, IndexConcept, IndexWord, SiteIndex } from "../src/site-data.ts";
+import { groupConcepts, headHanzi, parseIds, wordKey } from "../src/merge.ts";
+import { DIALECTS, LEVELS, VARIETIES, type Entry, type SourceFile, type Variety } from "../src/model.ts";
+import type { DetailChunk, DetailEntry, IndexConcept, IndexWord, SiteIndex, VarietyRow } from "../src/site-data.ts";
 
 const CHUNK = 100;
 const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
@@ -55,11 +55,17 @@ const catIdx = new Map(categories.map((c, i) => [c, i]));
 
 const indexConcepts: IndexConcept[] = [];
 const words: IndexWord[] = [];
+const varietyRows: VarietyRow[] = [];
 const chunks: DetailChunk[] = [];
+
+/** An entry with no base wording, only a local variety's (四縣 高級 10-94「【賭拗蠻】」). */
+const varietyOnly = (e: Entry) => e.forms.length > 0 && !e.forms.some((f) => !f.variety);
 
 concepts.forEach((c, ci) => {
   const first = c.entries[0]!;
   indexConcepts.push([c.level, c.code, catIdx.get(first.category) ?? -1, first.gloss]);
+  // Dialects whose entry has only a variety wording: that variety's headword, not the dialect's.
+  const baseless = new Set(c.entries.filter(varietyOnly).map((e) => e.dialect));
   for (const w of c.words) {
     const id = ids.get(w.key);
     if (id === undefined) throw new Error(`no ID for ${w.key}; run npm run extract`);
@@ -75,9 +81,35 @@ concepts.forEach((c, ci) => {
         if (head && f.hanzi !== w.hanzi && !alt.some(([d, h]) => d === di && h === f.hanzi)) alt.push([di, f.hanzi]);
       }
     }
-    const heads = w.dialects.map((d) => dIdx.get(d)!);
+    const heads = w.dialects.filter((d) => !baseless.has(d)).map((d) => dIdx.get(d)!);
     const mentioned = w.mentionedBy.map((d) => dIdx.get(d)!);
     words.push(mentioned.length ? [id, w.hanzi, ci, readings, alt, heads, mentioned] : [id, w.hanzi, ci, readings, alt, heads]);
+  }
+  // Local varieties: the wordings each one reads in 【】, those differing from the base headword
+  // first. A wording shared by several varieties (饒平「卓蘭、桃園」) is one row. A variety whose
+  // 【】 reads only synonyms (浴堂（洗身間）【seˋ siinˊ gianˊ】) has those synonyms as its wordings.
+  for (const e of c.entries) {
+    const head = headHanzi(e);
+    const own = !varietyOnly(e);
+    const di = dIdx.get(e.dialect)!;
+    const rows: VarietyRow[] = [];
+    (VARIETIES[e.dialect] ?? []).forEach((v, vi) => {
+      if (!vi) return;
+      const mine = e.forms.filter((f) => f.variety && v.forms.includes(f.variety));
+      const words = mine.filter((f) => !f.synonym);
+      const fs = words.length ? words : mine;
+      const seen = new Set<string>();
+      for (const f of [...fs.filter((f) => f.hanzi !== head), ...fs.filter((f) => f.hanzi === head)]) {
+        if (seen.has(f.hanzi)) continue;
+        seen.add(f.hanzi);
+        const id = ids.get(wordKey(c.key, f.hanzi));
+        if (id === undefined) continue;
+        const same = rows.find((r) => r[3] === id && r[4] === f.pinyin);
+        if (same) same[2] |= 1 << vi;
+        else rows.push([ci, di, 1 << vi, id, f.pinyin, own && f.hanzi === head ? 0 : 1]);
+      }
+    });
+    varietyRows.push(...rows);
   }
   const detail: DetailEntry[] = c.entries.map((e) => [
     dIdx.get(e.dialect)!,
@@ -93,7 +125,9 @@ concepts.forEach((c, ci) => {
 });
 
 // Fold words into the certified word they equal (data/mapping/same-word.tsv): other wordings
-// (also in, field 7) and certified headwords of another concept (also headword in, field 8).
+// (also in, field 7) and certified headwords of another concept (also headword in, field 8), a
+// local variety's headword included (with no headword dialects).
+const varietyCertified = new Set(varietyRows.filter((r) => r[5]).map((r) => r[3]));
 const byId = new Map(words.map((w) => [w[0], w]));
 const finalTarget = (id: number): number => {
   const seen = new Set<number>();
@@ -114,11 +148,14 @@ for (const from of sameWord.keys()) {
   for (const a of src[4]) if (!dst[4].some(([d, h]) => d === a[0] && h === a[1])) dst[4].push(a);
   dst[6] ??= [];
   dst[7] ??= [];
-  if (src[5].length) (dst[8] ??= []).push([src[2], src[5], src[6] ?? []]);
+  // Main reading of each headword dialect there: the first of the dialect in the word's own readings.
+  const main = src[5].flatMap((d) => src[3].filter(([x]) => x === d).slice(0, 1));
+  if (src[5].length || varietyCertified.has(from)) (dst[8] ??= []).push([src[2], src[5], src[6] ?? [], main]);
   else dst[7].push(src[2]);
   aliases.push([from, to]);
 }
 words.splice(0, words.length, ...words.filter((w) => !sameWord.has(w[0])));
+for (const r of varietyRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
 for (const w of words) if (w[7]?.length === 0 && !w[8]) w.length = w[6]?.length ? 7 : 6;
 
 const index: SiteIndex = {
@@ -132,6 +169,10 @@ const index: SiteIndex = {
   concepts: indexConcepts,
   words,
   aliases,
+  varieties: Object.fromEntries(
+    DIALECTS.flatMap((d, i) => (VARIETIES[d.id] ? [[i, VARIETIES[d.id]!]] : [])),
+  ) as Record<number, Variety[]>,
+  varietyRows,
 };
 
 rmSync(OUT, { recursive: true, force: true });

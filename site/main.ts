@@ -1,5 +1,5 @@
 import "./style.css";
-import type { DetailChunk, DetailEntry, IndexWord, SiteForm, SiteIndex } from "../src/site-data.ts";
+import type { DetailChunk, DetailEntry, IndexWord, SiteForm, SiteIndex, VarietyRow } from "../src/site-data.ts";
 import { addReadings, splitAlso } from "./also.ts";
 import { analyze, makeLexicon, tokenAt, type Lexicon, type Token } from "./analyze.ts";
 import { buildIndex, search, UNLEVELED, type Indexed } from "./search.ts";
@@ -8,7 +8,7 @@ import { buildIndex, search, UNLEVELED, type Indexed } from "./search.ts";
 
 const LEVEL_SHORT = ["基礎", "初級", "中級", "中高", "高級"];
 const UNLEVELED_NAME = "未分級";
-const UNLEVELED_TITLE = "不在認證詞彙表上的其他說法：同義說法、六堆等地方說法、詞義說明提到的說法";
+const UNLEVELED_TITLE = "不在認證詞彙表上的其他說法：同義說法、地方說法的同義說法、詞義說明提到的說法";
 const DIALECT_STORE = "ciidien.dialects";
 const ANALYZE_STORE = "ciidien.analyze";
 const DOWNLOAD_PAGE = "https://elearning.hakka.gov.tw/hakka/mooc/download.php";
@@ -19,6 +19,10 @@ const wordsById = new Map<number, IndexWord>();
 const wordsByConcept = new Map<number, IndexWord[]>();
 /** "concept index|hanzi" → certified word of another concept that an other wording was folded into */
 const foldedInto = new Map<string, IndexWord>();
+/** word ID → [concept, dialect, variety] where it is a local variety's headword but not the dialect's */
+const varietyHeads = new Map<number, [number, number, number][]>();
+/** "concept|dialect|variety" → the variety's wordings there */
+const varietyRows = new Map<string, VarietyRow[]>();
 const chunkCache = new Map<number, Promise<DetailChunk>>();
 
 function loadChunk(n: number): Promise<DetailChunk> {
@@ -100,9 +104,10 @@ interface Route {
   id?: number;
   q?: string;
   lv?: Set<number>;
-  /** list page: level (or UNLEVELED) and dialect */
+  /** list page: level (or UNLEVELED), dialect and local variety (0 = base) */
   level?: number;
   dialect?: number;
+  variety?: number;
 }
 
 /** Level in URLs: the digit, or "n" for UNLEVELED. */
@@ -117,8 +122,8 @@ function parseRoute(): Route {
   if (path === "/about") return { page: "about" };
   if (path === "/lists") return { page: "lists" };
   if (path === "/analyze") return { page: "analyze" };
-  const m = path!.match(/^\/list\/(\d|n)\/(\d)$/);
-  if (m) return { page: "list", level: parseLv(m[1]!), dialect: Number(m[2]) };
+  const m = path!.match(/^\/list\/(\d|n)\/(\d)(?:\/(\d))?$/);
+  if (m) return { page: "list", level: parseLv(m[1]!), dialect: Number(m[2]), variety: Number(m[3] ?? 0) };
   const lv = new Set((params.get("lv") ?? "").split(",").filter(Boolean).map(parseLv).filter((l) => !Number.isNaN(l)));
   return { page: "search", q: params.get("q") ?? "", lv };
 }
@@ -137,7 +142,7 @@ async function render() {
   if (r.page === "entry") return renderEntry(r.id!);
   if (r.page === "about") return renderAbout();
   if (r.page === "lists") return renderLists();
-  if (r.page === "list") return renderList(r.level!, r.dialect!);
+  if (r.page === "list") return renderList(r.level!, r.dialect!, r.variety ?? 0);
   if (r.page === "analyze") return renderAnalyze();
   document.title = "植碘 ciidien・客語認證詞彙查詢";
   return renderSearch(r.q ?? "", r.lv ?? new Set());
@@ -224,17 +229,38 @@ function renderSearch(q: string, lv: Set<number>) {
 
 // ------------------------------------------------------------ entry page
 
-/** On the certified word list: some dialect uses it as main headword. */
-const certified = (w: IndexWord) => w[5].length > 0;
+/** On the certified word list: some dialect, or local variety, uses it as main headword. */
+const certified = (w: IndexWord) => w[5].length > 0 || varietyHeads.has(w[0]);
 
 /** Concepts where the word is a headword (or, when not certified, its one concept). */
 const conceptsOf = (w: IndexWord) => [w[2], ...(w[8] ?? []).map(([c]) => c)];
 
-/** The word's place in one concept: dialects using it as headword, dialects naming it in the gloss. */
-function roleIn(x: IndexWord, ci: number): { heads: number[]; mentioned: number[] } {
-  if (x[2] === ci) return { heads: x[5], mentioned: x[6] ?? [] };
+/**
+ * The word's place in one concept: dialects using it as headword, dialects naming it in the gloss,
+ * dialects where only a local variety uses it as headword (六堆「鴨胲仔」).
+ */
+function roleIn(x: IndexWord, ci: number): { heads: number[]; mentioned: number[]; varieties: number[] } {
+  const varieties = [...new Set((varietyHeads.get(x[0]) ?? []).filter(([c]) => c === ci).map(([, d]) => d))];
+  if (x[2] === ci) return { heads: x[5], mentioned: x[6] ?? [], varieties };
   const r = x[8]?.find(([c]) => c === ci);
-  return r ? { heads: r[1], mentioned: r[2] } : { heads: [], mentioned: [] };
+  return r ? { heads: r[1], mentioned: r[2], varieties } : { heads: [], mentioned: [], varieties };
+}
+
+/** Dialects whose word list has the word in the concept, as headword of the dialect or of a local variety. */
+const listedIn = (x: IndexWord, ci: number) => {
+  const r = roleIn(x, ci);
+  return [...new Set([...r.heads, ...r.varieties])];
+};
+
+const varietyName = (d: number, v: number) => idx.varieties[d]?.[v]?.name ?? "";
+
+/** Wordings of a local variety in a concept, else of the variety it falls back to; undefined for the base. */
+function varietyWordings(ci: number, d: number, v: number): VarietyRow[] | undefined {
+  for (let k = v, n = 0; k && n < 5; k = idx.varieties[d]?.[k]?.fallback ?? 0, n++) {
+    const rows = varietyRows.get(`${ci}|${d}|${k}`);
+    if (rows) return rows;
+  }
+  return undefined;
 }
 
 /** Every dialect that has the word: as headword, other wording, or gloss mention. */
@@ -266,7 +292,7 @@ function mergeForms(lists: SiteForm[][]): SiteForm[] {
 
 const SEP = `<span class="sep">・</span>`;
 
-/** A reading; some wordings have none in the source (四縣 六堆「肚笥」). */
+/** A reading; a wording may have none in the source. */
 const pinyinHtml = (p: string) => (p ? `<span class="fp">${esc(p)}</span>` : `<span class="fp none">原資料未標音</span>`);
 
 /** Readings of one dialect: main line plus synonyms and local varieties. */
@@ -275,14 +301,16 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
   const showHanzi = (f: SiteForm) => f[0] !== wordHanzi;
   const mainHtml = (f: SiteForm) => `${showHanzi(f) ? `${formHanzi(cis, f[0], wordHanzi)} ` : ""}${pinyinHtml(f[1])}`;
   // Other wordings with a page of their own are just linked; their readings are on that page.
-  const formHtml = (f: SiteForm) => {
+  const formHtml = (f: SiteForm, syn = !!f[3]) => {
     const own = showHanzi(f) ? conceptWord(cis, f[0]) : undefined;
     const body = own
       ? `<a class="fh" href="#/w/${own[0]}">${esc(f[0])}</a>`
       : `${showHanzi(f) || f[3] ? `${formHanzi(cis, f[0], wordHanzi)} ` : ""}${pinyinHtml(f[1])}`;
-    return `<span class="form${f[3] ? " syn" : ""}">${body}</span>`;
+    return `<span class="form${syn ? " syn" : ""}">${body}</span>`;
   };
-  const formList = (fs: SiteForm[]) => [...new Set(fs.map(formHtml))].join(SEP);
+  const formList = (fs: SiteForm[]) => [...new Set(fs.map((f) => formHtml(f)))].join(SEP);
+  // A local variety's line with only synonyms (美濃 「塞等」 of 椊等（塞等）): the variety tag says enough, no 「又」.
+  const varietyList = (fs: SiteForm[]) => (fs.some((f) => !f[3]) ? formList(fs) : [...new Set(fs.map((f) => formHtml(f, false)))].join(SEP));
   const synonyms = forms.filter((f) => !f[2] && f[3]);
   const varieties = new Map<string, SiteForm[]>();
   for (const f of forms) if (f[2]) (varieties.get(f[2]) ?? varieties.set(f[2], []).get(f[2])!).push(f);
@@ -290,7 +318,7 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
   const base = baseVariety(d, forms);
   const sub = [
     ...(synonyms.length && !base ? [`<div class="sub">${formList(synonyms)}</div>`] : []),
-    ...[...varieties].map(([v, fs]) => `<div class="sub">${varietyTag(v)}${formList(fs)}</div>`),
+    ...[...varieties].map(([v, fs]) => `<div class="sub">${varietyTag(v)}${varietyList(fs)}</div>`),
   ];
   const main = mains.length ? [...new Set(mains.map(mainHtml))].join(SEP) : `<span class="fp">${esc(rawPinyin)}</span>`;
   const mainLine = base ? `${varietyTag(base)}${[main, ...(synonyms.length ? [formList(synonyms)] : [])].join(SEP)}` : main;
@@ -436,9 +464,11 @@ async function renderEntry(id: number) {
       levels.add(level);
       if (cat >= 0) cats.add(categoryName(idx.categories[cat] ?? ""));
       const byDialect = new Map(details[k]!.map((e) => [e[0], e]));
-      for (const d of roleIn(w, ci).heads) for (const p of byDialect.get(d)?.[4] ?? []) pos.add(p);
+      for (const d of listedIn(w, ci)) for (const p of byDialect.get(d)?.[4] ?? []) pos.add(p);
     });
+    const vs = [...new Set((varietyHeads.get(id) ?? []).map(([, d, v]) => `${dialectName(d)}${varietyName(d, v)}`))];
     meta = `<p class="meta">${[...levels].map(levelBadge).join("")}
+      ${vs.map((v) => `<span class="badge variety-head" title="地方說法，列在${esc(v)}詞表">${esc(v)}</span>`).join("")}
       ${[...cats].map((c) => `<span class="badge">${esc(c)}</span>`).join("")}
       ${[...pos].map((p) => `<span class="badge pos">${esc(p)}</span>`).join("")}</p>`;
   } else {
@@ -501,22 +531,30 @@ async function renderEntry(id: number) {
         .join("")}</ul>`
     : "";
 
-  // Examples: one tab per dialect that has any, every source merged.
+  // Examples: one tab per dialect of the word's concepts, every source merged. A dialect whose entry
+  // has another wording (必線縫 in 詔安, 暴線縫 elsewhere) keeps only the examples that use the word;
+  // with none left its tab is disabled.
   const examples = new Map<number, [string, string, string][]>();
   details.forEach((detail) =>
     detail.forEach((e) => {
       const list = examples.get(e[0]) ?? examples.set(e[0], []).get(e[0])!;
-      for (const x of e[3]) if (!list.some((y) => y[0] === x[0])) list.push(x);
+      const hasWord = e[1].some((f) => f[0] === w[1]);
+      for (const x of e[3]) if ((hasWord || x[0].includes(w[1])) && !list.some((y) => y[0] === x[0])) list.push(x);
     }),
   );
-  const exDialects = [...examples].filter(([, l]) => l.length).map(([d]) => d).sort((a, b) => a - b);
+  const tabDialects = [...examples.keys()].sort((a, b) => a - b);
+  const exDialects = tabDialects.filter((d) => examples.get(d)!.length);
   const ds = selectedDialects();
-  const mine = [...cis.flatMap((ci) => roleIn(w, ci).heads), ...dialectsOf(w)];
+  const mine = [...cis.flatMap((ci) => listedIn(w, ci)), ...dialectsOf(w)];
   const firstTab = exDialects.find((d) => ds.has(d) && mine.includes(d)) ?? exDialects.find((d) => mine.includes(d)) ?? exDialects[0];
   const examplesHtml = exDialects.length
     ? `<section><h2>例句</h2>
-        <div class="tabs" role="tablist">${exDialects
-          .map((d) => `<button type="button" role="tab" data-tab="${d}" aria-selected="${d === firstTab}">${esc(dialectName(d))}</button>`)
+        <div class="tabs" role="tablist">${tabDialects
+          .map((d) =>
+            exDialects.includes(d)
+              ? `<button type="button" role="tab" data-tab="${d}" aria-selected="${d === firstTab}">${esc(dialectName(d))}</button>`
+              : `<button type="button" role="tab" aria-selected="false" disabled title="${esc(dialectName(d))}的例句沒有用到這個詞">${esc(dialectName(d))}</button>`,
+          )
           .join("")}</div>
         ${exDialects
           .map(
@@ -600,7 +638,16 @@ const headwordOf = (ci: number, d: number) => (wordsByConcept.get(ci) ?? []).fin
 /** First reading of the word in dialect `d` (the main one for headword dialects). */
 const readingIn = (w: IndexWord, d: number) => w[3].find(([x]) => x === d)?.[1] ?? "";
 
-const listHash = (l: number, d: number) => `#/list/${lvParam(l)}/${d}`;
+/**
+ * Main reading of the word in dialect `d` in concept `ci`: for a concept merged in from elsewhere
+ * (field 8) that concept's own, not the first one of the merged word (中高級「攪」gauˋ, 初級 giauˊ).
+ */
+function mainReadingIn(w: IndexWord, ci: number, d: number): string {
+  const r = w[2] === ci ? undefined : w[8]?.find(([c]) => c === ci)?.[3]?.find(([x]) => x === d);
+  return r ? r[1] : readingIn(w, d);
+}
+
+const listHash = (l: number, d: number, v = 0) => `#/list/${lvParam(l)}/${d}${v ? `/${v}` : ""}`;
 const levelName = (l: number) => (l === UNLEVELED ? UNLEVELED_NAME : (idx.levels[l] ?? "?"));
 
 /** Overview: entries of every (level, dialect) list of the year, and the words without a level. */
@@ -612,7 +659,8 @@ function renderLists() {
   const concepts = new Array<number>(nl).fill(0);
   const everyDialect = new Array<number>(nl).fill(0);
   idx.concepts.forEach(([l], ci) => {
-    const ds = new Set((wordsByConcept.get(ci) ?? []).flatMap((w) => roleIn(w, ci).heads));
+    // As on the 客委會 sheet: an entry with only a local variety's wording (四縣「【賭拗蠻】」) counts.
+    const ds = new Set((wordsByConcept.get(ci) ?? []).flatMap((w) => listedIn(w, ci)));
     concepts[l]!++;
     if (ds.size === nd) everyDialect[l]!++;
     for (const d of ds) count[l]![d]!++;
@@ -663,14 +711,19 @@ function renderLists() {
   window.scrollTo(0, 0);
 }
 
-/** One (level, dialect) word list in code order, by category; or a dialect's words without a level. */
-function renderList(level: number, d: number) {
+/**
+ * One (level, dialect) word list in code order, by category; or a dialect's words without a level.
+ * A local variety's list (`v` > 0) has its own wordings and readings where 【】 gives them.
+ */
+function renderList(level: number, d: number, v: number) {
+  const varieties = idx.varieties[d] ?? [];
+  if (level === UNLEVELED || v >= varieties.length) v = 0;
   const valid = d < idx.dialects.length && (level === UNLEVELED || level < idx.levels.length);
   if (!valid) {
     app().innerHTML = `<p class="status">找不到這份詞表。<a href="#/lists">看全部詞表</a></p>`;
     return;
   }
-  const title = `${levelName(level)}・${dialectName(d)}`;
+  const title = `${levelName(level)}・${dialectName(d)}${v ? `（${varietyName(d, v)}）` : ""}`;
   document.title = `${title}詞表・植碘 ciidien`;
   const code = (ci: number) => `<span class="code">${esc(idx.concepts[ci]![1])}</span>`;
   const gloss = (ci: number) => `<span class="gl">${esc(idx.concepts[ci]![3])}</span>`;
@@ -703,10 +756,16 @@ function renderList(level: number, d: number) {
   } else {
     idx.concepts.forEach(([l, , cat], ci) => {
       if (l !== level) return;
+      // An entry with only a variety's wording (四縣「【賭拗蠻】」) is on that variety's list alone.
       const w = headwordOf(ci, d);
-      if (!w) return;
+      const local = v ? varietyWordings(ci, d, v) : undefined;
+      if (!w && !local) return;
       startSection(categoryName(idx.categories[cat] ?? "") || "未分類");
-      rows.push(`<li>${code(ci)}<div><a class="hw" href="#/w/${w[0]}">${esc(w[1])}</a>${pinyinHtml(readingIn(w, d))}</div>${gloss(ci)}</li>`);
+      const heads: [IndexWord, string][] = local
+        ? local.flatMap(([, , , id, p]) => (wordsById.has(id) ? [[wordsById.get(id)!, p] as [IndexWord, string]] : []))
+        : [[w!, mainReadingIn(w!, ci, d)]];
+      const hw = heads.map(([x, p]) => `<a class="hw" href="#/w/${x[0]}">${esc(x[1])}</a>${pinyinHtml(p)}`).join(SEP);
+      rows.push(`<li>${code(ci)}<div>${hw}</div>${gloss(ci)}</li>`);
       n++;
     });
   }
@@ -718,8 +777,13 @@ function renderList(level: number, d: number) {
       <a class="back" href="#/lists">← 各級各腔詞表</a>
       <h1>${esc(title)}</h1>
       <nav class="chips" aria-label="腔">${idx.dialects.map((x, i) => chip(listHash(level, i), x.name, i === d)).join("")}</nav>
+      ${
+        varieties.length && level !== UNLEVELED
+          ? `<nav class="chips small" aria-label="地方">${varieties.map((x, i) => chip(listHash(level, d, i), x.name, i === v)).join("")}</nav>`
+          : ""
+      }
       <nav class="chips small" aria-label="級別">${idx.levels
-        .map((name, l) => chip(listHash(l, d), LEVEL_SHORT[l]!, l === level, name))
+        .map((name, l) => chip(listHash(l, d, v), LEVEL_SHORT[l]!, l === level, name))
         .join("")}${chip(listHash(UNLEVELED, d), UNLEVELED_NAME, level === UNLEVELED, UNLEVELED_TITLE)}</nav>
       <p class="status">${idx.year} 年度・${n} ${level === UNLEVELED ? "個詞" : "個詞條"}</p>
       ${sections.join("") || `<p class="status">沒有這份詞表。</p>`}
@@ -743,7 +807,7 @@ let analyzeListeners: AbortController | undefined;
 function levelIn(w: IndexWord, ds: Set<number>): number | undefined {
   const ok = (d: number) => ds.size === 0 || ds.has(d);
   const levels = conceptsOf(w)
-    .filter((ci) => roleIn(w, ci).heads.some(ok))
+    .filter((ci) => listedIn(w, ci).some(ok))
     .map((ci) => idx.concepts[ci]![0]);
   if (levels.length) return Math.min(...levels);
   return dialectsOf(w).some(ok) ? UNLEVELED : undefined;
@@ -751,7 +815,7 @@ function levelIn(w: IndexWord, ds: Set<number>): number | undefined {
 
 /** Levels of every concept where the word is a headword of the dialects. */
 const levelsIn = (w: IndexWord, ds: Set<number>) =>
-  [...new Set(conceptsOf(w).filter((ci) => roleIn(w, ci).heads.some((d) => ds.size === 0 || ds.has(d))).map((ci) => idx.concepts[ci]![0]))].sort();
+  [...new Set(conceptsOf(w).filter((ci) => listedIn(w, ci).some((d) => ds.size === 0 || ds.has(d))).map((ci) => idx.concepts[ci]![0]))].sort();
 
 function lexiconFor(ds: Set<number>): Lexicon {
   const key = [...ds].sort().join(",");
@@ -1015,6 +1079,15 @@ async function boot() {
     wordsById.set(w[0], w);
     for (const ci of conceptsOf(w)) (wordsByConcept.get(ci) ?? wordsByConcept.set(ci, []).get(ci)!).push(w);
     for (const ci of w[7] ?? []) foldedInto.set(`${ci}|${w[1]}`, w);
+  }
+  for (const r of idx.varietyRows ?? []) {
+    const [ci, d, mask, id, , head] = r;
+    for (let v = 1; 1 << v <= mask; v++) {
+      if (!(mask & (1 << v))) continue;
+      const k = `${ci}|${d}|${v}`;
+      (varietyRows.get(k) ?? varietyRows.set(k, []).get(k)!).push(r);
+      if (head) (varietyHeads.get(id) ?? varietyHeads.set(id, []).get(id)!).push([ci, d, v]);
+    }
   }
   items = buildIndex(idx);
   window.addEventListener("hashchange", () => void render());

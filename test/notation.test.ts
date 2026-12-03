@@ -97,19 +97,57 @@ describe("parseForms — patterns found in the 115 data", () => {
 
   it("parentheses with no headword synonym are alternative readings", () => {
     expect(parseForms("raoping", "屋下", "vugˋ haˇ(vugˋ kaˇ)").forms).toEqual([{ hanzi: "屋下", pinyin: "vugˋ haˇ / vugˋ kaˇ" }]);
-    expect(parseForms("sixian", "𫣆大家【𠊎等大家】", "enˊ tai gaˊ【ngaiˇ denˊ (nenˊ) tai gaˊ】").forms[1]).toEqual({ hanzi: "𠊎等大家", pinyin: "ngaiˇ denˊ/nenˊ tai gaˊ", variety: "南四縣" });
     expect(parseForms("raoping", "強強（硬硬）", "kiong kiong(ngangˊ ngangˊ(ngiangˊ ngiangˊ))").forms[1]).toEqual({ hanzi: "硬硬", pinyin: "ngangˊ ngangˊ / ngiangˊ ngiangˊ", synonym: true });
   });
 
-  it("【(x)】: the 南四縣 also read it x", () => {
-    expect(parseForms("sixian", "國家", "guedˋ gaˊ【(giedˋ gaˊ)】")).toEqual({
-      forms: [
-        { hanzi: "國家", pinyin: "guedˋ gaˊ" },
-        { hanzi: "國家", pinyin: "guedˋ gaˊ / giedˋ gaˊ", variety: "南四縣" },
-      ],
-      issues: [],
+  describe("四縣 (x) inside 【】 is 美濃", () => {
+    it("【(x)】: 美濃 reading only", () => {
+      expect(parseForms("sixian", "國家", "guedˋ gaˊ【(giedˋ gaˊ)】")).toEqual({
+        forms: [
+          { hanzi: "國家", pinyin: "guedˋ gaˊ" },
+          { hanzi: "國家", pinyin: "giedˋ gaˊ", variety: "美濃" },
+        ],
+        issues: [],
+      });
+      expect(parseForms("sixian", "椊等（塞等）", "zud denˋ (sedˋ denˋ)【(sedˋ nenˋ)】").forms[2]).toEqual({ hanzi: "塞等", pinyin: "sedˋ nenˋ", variety: "美濃", synonym: true });
     });
-    expect(parseForms("sixian", "懶", "lanˊ/nanˊ【(nanˊ)】").forms[1]!.pinyin).toBe("lanˊ/nanˊ");
+
+    it("【a (b)】: 南四縣 a, 美濃 b", () => {
+      expect(parseForms("sixian", "滷卵", "lo lonˋ【luˊ lonˋ (luˊ nonˋ)】").forms).toEqual([
+        { hanzi: "滷卵", pinyin: "lo lonˋ" },
+        { hanzi: "滷卵", pinyin: "luˊ lonˋ", variety: "南四縣" },
+        { hanzi: "滷卵", pinyin: "luˊ nonˋ", variety: "美濃" },
+      ]);
+    });
+
+    it("(x) after one syllable replaces that syllable", () => {
+      expect(parseForms("sixian", "𫣆大家【𠊎等大家】", "enˊ tai gaˊ【ngaiˇ denˊ (nenˊ) tai gaˊ】")).toEqual({
+        forms: [
+          { hanzi: "𫣆大家", pinyin: "enˊ tai gaˊ" },
+          { hanzi: "𠊎等大家", pinyin: "ngaiˇ denˊ tai gaˊ", variety: "南四縣" },
+          { hanzi: "𠊎等大家", pinyin: "ngaiˇ nenˊ tai gaˊ", variety: "美濃" },
+        ],
+        issues: [],
+      });
+      expect(parseForms("sixian", "𫣆兜【𠊎等】", "enˊ deuˊ【ngaiˇ denˊ(nenˊ)】").forms.slice(1).map((f) => f.pinyin)).toEqual(["ngaiˇ denˊ", "ngaiˇ nenˊ"]);
+      expect(parseForms("sixian", "…兜【…等】", "...deuˊ 【...denˊ(nenˊ)】").forms.slice(1).map((f) => f.pinyin)).toEqual(["...denˊ", "...nenˊ"]);
+    });
+
+    it("【（B）】 with a reading for the base form too", () => {
+      expect(parseForms("sixian", "裌仔【（掛裌仔）】", "gabˋ eˇ【gabˋ eˋ (gua gabˋ eˋ)】")).toEqual({
+        forms: [
+          { hanzi: "裌仔", pinyin: "gabˋ eˇ" },
+          { hanzi: "裌仔", pinyin: "gabˋ eˋ", variety: "南四縣" },
+          { hanzi: "掛裌仔", pinyin: "gua gabˋ eˋ", variety: "美濃" },
+        ],
+        issues: [],
+      });
+      const f = parseForms("sixian", "波螺皺風（龍捲風、扭揪風、皺螺風）【（皺波螺風）】", "boˊ loˇ jiu fungˊ (liungˇ gienˋ fungˊ、ngiuˋ jiuˋ fungˊ、jiu loˇ fungˊ)【liungˇ gianˋ fungˊ (jiu boˊ loˇ fungˊ)】").forms;
+      expect(f.filter((x) => x.variety)).toEqual([
+        { hanzi: "龍捲風", pinyin: "liungˇ gianˋ fungˊ", variety: "南四縣", synonym: true },
+        { hanzi: "皺波螺風", pinyin: "jiu boˊ loˇ fungˊ", variety: "美濃" },
+      ]);
+    });
   });
 
   it("四縣【A、B】: several 南四縣 wordings", () => {
@@ -144,7 +182,7 @@ describe("parseForms — patterns found in the 115 data", () => {
       const south = (h: string, p: string) => parseForms("sixian", h, p).forms.filter((f) => f.variety);
       expect(south("浴堂（洗身間）", "iog tongˇ (seˋ siinˊ gienˊ)【seˋ siinˊ gianˊ】")).toEqual([{ hanzi: "洗身間", pinyin: "seˋ siinˊ gianˊ", variety: "南四縣", synonym: true }]);
       expect(south("本來（原本、原來）", "bunˋ loiˇ (ngienˇ bunˋ、ngienˇ loiˇ)【ngianˇ bunˋ、ngianˇ loiˇ】").map((f) => f.hanzi)).toEqual(["原本", "原來"]);
-      expect(south("雞卵糕（卵糕）", "gieˊ lonˋ gauˊ (lonˋ gauˊ)【(gieˊ nonˋ gauˊ)】")).toEqual([{ hanzi: "雞卵糕", pinyin: "gieˊ lonˋ gauˊ / gieˊ nonˋ gauˊ", variety: "南四縣" }]);
+      expect(south("雞卵糕（卵糕）", "gieˊ lonˋ gauˊ (lonˋ gauˊ)【(gieˊ nonˋ gauˊ)】")).toEqual([{ hanzi: "雞卵糕", pinyin: "gieˊ nonˋ gauˊ", variety: "美濃" }]);
     });
 
     it("the last 【】 reads the 南四縣 wording", () => {

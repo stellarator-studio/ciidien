@@ -7,3 +7,5 @@ year	dialect	level	code	field	from	to	reason
 115	zhaoan	4	8-322	pos1		形容詞	詞性缺漏；他腔 8-322 皆為形容詞
 115	raoping	3	1-83	examples	灼傷皮膚，例如：「分蟲仔蜒著」。	灼傷皮膚，如「分蟲仔蜒著」。	「例如：」後的引號句是詞義中的短語；改為他腔的「，如「…」」寫法
 115	dabu	3	4-154	examples	包起或捲起，\n例如	包起或捲起。\n例如	詞義結尾為逗號；饒平 4-154 為句號
+115	sixian	0	1-23	pinyin	duˋ siiˋ	duˋ siiˋ【duˋ siiˋ】	六堆「肚笥」未標音；照「肚屎」讀音
+115	sixian	1	1-16	pinyin	tai duˋ siiˋ	tai duˋ siiˋ【tai duˋ siiˋ】	六堆「大肚笥」未標音；照「大肚屎」讀音

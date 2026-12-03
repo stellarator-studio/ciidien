@@ -25,6 +25,8 @@ describe("level filter", () => {
       [2, "發熱", 0, [[0, "fad ngiadˋ"]], [], []],
     ],
     aliases: [],
+    varieties: {},
+    varietyRows: [],
   } as SiteIndex;
   const items = buildIndex(index);
   const found = (lv: number[]) => search(items, "發", new Set(lv), new Set()).hits.map((h) => h.word[1]);
@@ -34,5 +36,11 @@ describe("level filter", () => {
     expect(found([1])).toEqual(["發燒"]);
     expect(found([UNLEVELED])).toEqual(["發熱"]);
     expect(found([0, UNLEVELED])).toEqual(["發熱"]);
+  });
+
+  it("a local variety's headword has the concept's level", () => {
+    const withVariety = { ...index, varietyRows: [[0, 0, 2, 2, "fad ngiad", 1]] } as SiteIndex;
+    const hits = search(buildIndex(withVariety), "發", new Set([1]), new Set()).hits.map((h) => h.word[1]);
+    expect(hits).toEqual(["發燒", "發熱"]);
   });
 });

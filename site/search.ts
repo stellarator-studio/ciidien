@@ -45,8 +45,10 @@ export function readings(pinyin: string, length: number, limit = 16): string[] {
 }
 
 export function buildIndex(index: SiteIndex): Indexed[] {
+  // Headwords of a local variety only (六堆「鴨胲仔」) are on the certified list too.
+  const varietyHeads = new Set((index.varietyRows ?? []).filter((r) => r[5]).map((r) => r[3]));
   return index.words.map((w) => {
-    const certified = w[5].length > 0;
+    const certified = w[5].length > 0 || varietyHeads.has(w[0]);
     const concepts = [w[2], ...(w[8] ?? []).map(([c]) => c)].map((c) => index.concepts[c]!);
     const levels = certified ? [...new Set(concepts.map(([l]) => l))] : [];
     const gloss = [...new Set(concepts.map(([, , , g]) => g))].join("\n");
