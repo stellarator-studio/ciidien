@@ -165,4 +165,15 @@ describe("extractSheet", () => {
       },
     ]);
   });
+
+  it("a part of speech repeated in both columns is kept once", () => {
+    const res = extractSheet(115, "x.ods", {
+      name: "初級-四縣",
+      rows: [
+        ["編號", "四縣客家語", "四縣客語標音", "四縣華語詞義", "四縣例句", "四縣翻譯", "備註", "詞性1", "詞性2", "分類"],
+        ["5-75", "水紅色", "suiˋ fungˇ sedˋ", "粉紅色", "水紅色个果汁。", "粉紅色的果汁。", "", "名詞", "名詞", "5抽象概念與形容"],
+      ],
+    });
+    expect(res.entries[0]!.pos).toEqual(["名詞"]);
+  });
 });

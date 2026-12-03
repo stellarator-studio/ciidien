@@ -349,7 +349,8 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
       level,
       code,
       category: get(row, "category"),
-      pos: [get(row, "pos1"), get(row, "pos2")].filter(Boolean).map((p) => POS_NAMES[p] ?? p),
+      // Some rows repeat the first part of speech in the second column (初級 5-75 名詞、名詞).
+      pos: [...new Set([get(row, "pos1"), get(row, "pos2")].filter(Boolean).map((p) => POS_NAMES[p] ?? p))],
       forms: parsed.forms,
       gloss: joinLines(gloss),
       examples: pairExamples(examples, translations, rowIssues),
