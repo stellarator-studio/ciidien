@@ -11,6 +11,7 @@
   "scripts": {
     "fetch-raw": "python3 -I scripts/fetch-raw.py",
     "extract": "tsx scripts/extract.ts",
+    "font": "tsx scripts/build-font.ts",
     "site-data": "tsx scripts/build-site-data.ts",
     "dev": "npm run site-data && vite site",
     "build": "npm run site-data && vite build site",

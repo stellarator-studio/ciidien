@@ -15,6 +15,8 @@
 - **詞條頁**：各腔對照（含同義說法，以及六堆、美濃、饒平卓蘭和桃園等地方說法）、華語詞義、各腔例句與翻譯（只列有用到這個詞的例句，沒有例句的腔調分頁不能點選）
 - **文章分析**：輸入或貼上客語漢字，依認證詞彙斷詞（最少詞數，「越…越…」這類句型也認得），文字直接以顏色標示每個詞的級別；點文中的詞看讀音和詞義，下方列出各級別用到的詞、未收錄的字和各類字數比例。可以只算所選腔調的詞彙
 
+- **罕用字**：擴充 A 區、擴充 B 區以後的漢字（如「𠊎」）在裝置缺字時，以全字庫正宋體的子集顯示
+
 規劃中：歷年版本的修改歷史、逐年異動清單、例句斷詞（連到詞條）、離線使用。
 
 ## 資料來源與授權
@@ -34,6 +36,11 @@
 
 - **程式碼**：[MIT License](LICENSE)
 - **`data/` 內的詞彙資料**：依政府資料開放授權條款第 1 版利用。再利用時請保留上方的顯名聲明。
+- **`site/public/fonts/` 內的字型**：全字庫正宋體的子集，依政府資料開放授權條款第 1 版利用。
+
+  全字庫正宋體　國家發展委員會<br>
+  此開放資料依政府資料開放授權條款（Open Government Data License）進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。<br>
+  來源：[CNS11643 中文標準交換碼全字庫](https://www.cns11643.gov.tw/)
 
 ## 開發
 
@@ -52,6 +59,7 @@ npm run typecheck
 客委會原始檔（.work/raw，不進 git）
   └─ npm run fetch-raw   下載詞表文件（用 HTTP Range 只取 ods/xlsx/pdf，不下載音檔）
   └─ npm run extract     試算表 → data/snapshots/<年度>/<腔>.jsonl，並為合併後的詞配發 data/ids.tsv
+  └─ npm run font        data/ 用到的罕用字 → site/public/fonts（全字庫正宋體子集，見下）
   └─ npm run build       data/ → site/public/data → site/dist
 ```
 
@@ -67,5 +75,12 @@ npm run typecheck
 - `data/mapping/same-word.tsv`：同形同義、分在不同詞義編號的詞，併成一個詞，舊 ID 自動轉址；附兩邊的華語詞義供檢查。兩種情況：其他說法（括號同義詞、地方說法、詞義說明提到的說法）和另一個認證詞目相同，詞目頁列出「也是其他詞目的說法」；同一個認證詞目在不同級別或編號重複收錄（如「額頭」基礎級 1-12、中級 1-50），詞目頁把各來源的詞義、例句、各腔對照合在一起，資料來源逐條列出
 - 標示符號的解析規則依各年度〈編輯說明〉的「標示體例」，以及原始資料中實際出現的寫法，見 `src/notation.ts`
   - 標音中沒有對應同義詞的（）視為又讀：單一音節寫成 `a/b`，整個說法寫成 `a b / c d`
+
+### 罕用字字型
+
+`site/public/fonts/han-ext-a.woff`（擴充 A 區）、`han-ext-b.woff`（擴充 B 區以後）是全字庫正宋體的子集，只含 `data/` 用到的字；`han-ext.json` 列出收錄的字和全字庫也沒有的字。`npm run build` 會檢查 `data/` 的罕用字都在其中，新的年度帶進新字時建置會失敗，這時要重新產生：
+
+1. 下載 <https://www.cns11643.gov.tw/opendata/Fonts_Sung.zip>，把 `TW-Sung-98_1.ttf`、`TW-Sung-Ext-B-98_1.ttf` 解壓到 `.work/fonts/src/`
+2. `npm run font`（`scripts/build-font.ts`，自帶的 TrueType 子集化，不需另裝工具）
 
 GitHub Pages 由 `.github/workflows/pages.yml` 在推送到 `main` 時自動建置，只使用已提交的 `data/`。

@@ -1062,6 +1062,11 @@ function renderAbout() {
       政府資料開放授權條款：<a href="https://data.gov.tw/license">https://data.gov.tw/license</a></p>
       <p>資料集：<a href="https://data.gov.tw/dataset/176002">客家委員會各年度認證教材詞彙及音檔</a>；原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a>。</p>
       <p>本站資料經程式整理（拆分欄位、解析標示符號、配對例句與翻譯、跨腔合併），內容可能與原始檔案有出入，亦不代表客家委員會立場。請以原始檔案為準。</p>
+      <h2>字型</h2>
+      <p>罕用漢字（如「𠊎」）在裝置缺字時，以全字庫正宋體顯示。</p>
+      <p class="attribution">全字庫正宋體　國家發展委員會<br>
+      此開放資料依政府資料開放授權條款（Open Government Data License）進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。<br>
+      來源：<a href="https://www.cns11643.gov.tw/">CNS11643 中文標準交換碼全字庫</a></p>
       <p>資料建置日期：${esc(idx.built)}</p>
     </article>`;
 }

@@ -1,3 +1,18 @@
+/* Fallback for CJK Ext-A and Ext-B+ characters phones often lack (𠊎); only downloaded when needed. */
+@font-face {
+  font-family: "Han Ext";
+  src: url("/fonts/han-ext-a.woff") format("woff");
+  unicode-range: U+3400-4DBF;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Han Ext";
+  src: url("/fonts/han-ext-b.woff") format("woff");
+  unicode-range: U+20000-3FFFF;
+  font-display: swap;
+}
+
 :root {
   --fg: #1d2420;
   --muted: #5d6b63;
@@ -7,7 +22,8 @@
   --accent: #2f6b4f;
   --accent-soft: #e4efe8;
   --radius: 10px;
-  --han: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", system-ui, sans-serif;
+  /* Han Ext: 全字庫正宋體 subset for the rare hanzi in the data (scripts/build-font.ts). */
+  --han: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", "Han Ext", system-ui, sans-serif;
   color-scheme: light dark;
 }
 

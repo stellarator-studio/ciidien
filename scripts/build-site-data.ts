@@ -9,11 +9,14 @@
  * concept) are the same word as a certified headword: they are folded into it and their IDs
  * become aliases.
  *
+ * Checks that the fallback font (site/public/fonts, npm run font) has every rare hanzi of data/.
+ *
  * Runs in CI from committed data only (no raw files needed).
  */
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { groupConcepts, headHanzi, parseIds, wordKey } from "../src/merge.ts";
+import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
 import { DIALECTS, LEVELS, VARIETIES, type Entry, type SourceFile, type Variety } from "../src/model.ts";
 import type { DetailChunk, DetailEntry, IndexConcept, IndexWord, SiteIndex, VarietyRow } from "../src/site-data.ts";
 
@@ -21,9 +24,18 @@ const CHUNK = 100;
 const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
 const SNAP = join(ROOT, "data/snapshots");
 const OUT = join(ROOT, "site/public/data");
+const FONT_COVERAGE = join(ROOT, "site/public/fonts/han-ext.json");
 
 const year = readdirSync(SNAP).filter((y) => /^\d{3}$/.test(y)).sort().at(-1);
 if (!year) throw new Error("no snapshots in data/snapshots");
+
+// Every rare hanzi of data/ must be in the fallback font, or known to be missing from 全字庫.
+{
+  const font = JSON.parse(readFileSync(FONT_COVERAGE, "utf8")) as FontCoverage;
+  const known = new Set([...font.covered, ...font.missing]);
+  const lacking = [...rareHanIn(join(ROOT, "data"))].map((c) => String.fromCodePoint(c)).filter((c) => !known.has(c));
+  if (lacking.length) throw new Error(`fallback font lacks ${lacking.join("")}; run npm run font (needs .work/fonts/src, see scripts/build-font.ts)`);
+}
 
 const entries: Entry[] = DIALECTS.flatMap((d) =>
   readFileSync(join(SNAP, year, `${d.id}.jsonl`), "utf8")
