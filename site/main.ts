@@ -199,9 +199,9 @@ function renderSearch(q: string, lv: Set<number>) {
       const tag =
         via === "variant" ? `<span class="via">其他說法符合</span>` : certified(w) ? "" : `<span class="via">${w[3].length ? "其他說法" : "見於詞義說明"}</span>`;
       return `<li><a href="#/w/${w[0]}">
-        <span class="hw">${esc(w[1])}</span>${certified(w) ? levels.map(levelBadge).join("") : ""}
+        <span class="hw">${esc(w[1])}</span>${certified(w) ? levels.map(levelBadge).join("") : ""}${tag}
         <span class="rds">${rd}</span>
-        <span class="gl">${tag}${esc(gloss)}</span></a></li>`;
+        <span class="gl">${esc(gloss)}</span></a></li>`;
     })
     .join("");
 }
@@ -428,9 +428,16 @@ async function renderEntry(id: number) {
     meta = `<p class="meta other">${parents.map((x) => `「<a href="#/w/${x[0]}">${esc(x[1])}</a>」`).join("")}的${w[3].length ? "其他說法" : "詞義說明提到的說法"}，不是認證詞彙表上的詞目。</p>`;
   }
 
-  // Readings: the word first, then the other headwords of its concepts; other wordings are linked from their rows.
+  // Readings: the word first, then the other headwords of its concepts, the wordings only named in
+  // their glosses (no reading, so not in any row), then the headwords of the other concepts where
+  // the word is another wording. Other wordings with readings are linked from their rows.
   // Each word shows the readings of all its own concepts, the same as on its own page.
-  const words = [w, ...new Set(cis.flatMap((ci) => (wordsByConcept.get(ci) ?? []).filter((x) => x !== w && roleIn(x, ci).heads.length)))];
+  const inConcepts = (keep: (x: IndexWord, ci: number) => boolean) =>
+    cis.flatMap((ci) => (wordsByConcept.get(ci) ?? []).filter((x) => x !== w && keep(x, ci)));
+  const glossOnly = (x: IndexWord, ci: number) =>
+    !roleIn(x, ci).heads.length && roleIn(x, ci).mentioned.length > 0 && !details[cis.indexOf(ci)]!.some((e) => e[1].some((f) => f[0] === x[1]));
+  const alsoHeads = also.flatMap((ci, i) => headsUsing(ci, w[1], alsoDetails[i]!));
+  const words = [w, ...new Set([...inConcepts((x, ci) => roleIn(x, ci).heads.length > 0), ...inConcepts(glossOnly), ...alsoHeads])];
   const detailOf = new Map(cis.map((ci, k) => [ci, details[k]!]));
   const more = [...new Set(words.flatMap(conceptsOf))].filter((ci) => !detailOf.has(ci));
   (await Promise.all(more.map(conceptDetail))).forEach((d, i) => detailOf.set(more[i]!, d));
