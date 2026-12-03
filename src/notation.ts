@@ -6,6 +6,7 @@
  *   【】       四縣: 南四縣（六堆）wording and pronunciation    電球仔【鴨胲仔】
  *   【（）】   四縣: 美濃 wording inside the 南四縣 bracket      寄雨【庰雨（救雨）】
  *   【A／B】   饒平: A = 苗栗卓蘭, B = 桃園                      妹仔【妹子／妹仔】
+ *   【A、B】   四縣: several 南四縣 wordings (115 data)          吂【毋曾、還無】
  *   /          romanisation only: regional alternative readings  qi/cii/qidˋ gaˊ
  */
 import type { DialectId, Form } from "./model.ts";
@@ -52,6 +53,8 @@ export function normalizePinyin(s: string): string {
     .replace(/\( +/g, "(")
     .replace(/ +\)/g, ")")
     .replace(/ *([【】、]) */g, "$1")
+    // A tone mark set apart from its syllable: 「hi ˋ vugˋ」.
+    .replace(/([a-z]) +([ˊˇˋ^+])(?![a-z])/gi, "$1$2")
     // Tone marks end a syllable: 「samˇdun^」 is two syllables with the space missing.
     .replace(/([ˊˇˋ^+])(?=[a-z])/gi, "$1 ")
     .replace(/ +/g, " ")
@@ -217,6 +220,23 @@ export function splitPinyinParts(s: string, lengths: number[]): string[] | undef
   return tryFrom(0);
 }
 
+/** Split at `sep` outside （）/ (): 「庰人尋、揞目庰窟」, but not 「庰雨（救雨、落雨）」. */
+export function splitTopLevel(s: string, sep: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (const ch of s) {
+    if (ch === "（" || ch === "(") depth++;
+    else if (ch === "）" || ch === ")") depth = Math.max(0, depth - 1);
+    if (ch === sep && depth === 0) {
+      out.push(cur.trim());
+      cur = "";
+    } else cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+
 /** Varieties named by the bracket parts of a dialect. */
 function bracketVarieties(dialect: DialectId, parts: number): string[] {
   if (dialect === "sixian") return Array(parts).fill("南四縣");
@@ -268,11 +288,19 @@ export function parseForms(dialect: DialectId, headwordRaw: string, pinyinRaw: s
     addSouthernForms(mainH, mainP, hz.bracket, pys.brackets, forms, issues);
   } else if (hz.bracket !== undefined || py.bracket !== undefined) {
     // Local-variety bracket. When only the romanisation has one, the wording is the same as the base form.
-    const hParts = (hz.bracket ?? hz.main).split("／").map((x) => x.trim());
+    // 四縣【A、B】: several 南四縣 wordings, read in the same order.
+    const southList = dialect === "sixian" && hz.bracket !== undefined && splitTopLevel(hz.bracket, "、").length > 1;
+    const hParts = southList ? splitTopLevel(hz.bracket!, "、") : (hz.bracket ?? hz.main).split("／").map((x) => x.trim());
     let hGroups = hParts.map(hanziGroup);
     let pParts: string[] | undefined;
     if (py.bracket === undefined) {
       pParts = undefined;
+    } else if (southList) {
+      pParts = splitTopLevel(py.bracket, "、");
+      if (pParts.length !== hParts.length) {
+        issues.push(`pinyin: 【${py.bracket}】 has ${pParts.length} readings for ${hParts.length} 南四縣 wordings`);
+        pParts = undefined;
+      }
     } else {
       // 饒平 with one wording but two readings (【a/b】): 卓蘭 a, 桃園 b.
       const len = hanziLength(hGroups[0]!.head);
