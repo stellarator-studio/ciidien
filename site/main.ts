@@ -292,7 +292,7 @@ function mergeForms(lists: SiteForm[][]): SiteForm[] {
 
 const SEP = `<span class="sep">・</span>`;
 
-/** A reading; some wordings have none in the source (四縣 六堆「肚笥」). */
+/** A reading; a wording may have none in the source. */
 const pinyinHtml = (p: string) => (p ? `<span class="fp">${esc(p)}</span>` : `<span class="fp none">原資料未標音</span>`);
 
 /** Readings of one dialect: main line plus synonyms and local varieties. */
@@ -638,6 +638,15 @@ const headwordOf = (ci: number, d: number) => (wordsByConcept.get(ci) ?? []).fin
 /** First reading of the word in dialect `d` (the main one for headword dialects). */
 const readingIn = (w: IndexWord, d: number) => w[3].find(([x]) => x === d)?.[1] ?? "";
 
+/**
+ * Main reading of the word in dialect `d` in concept `ci`: for a concept merged in from elsewhere
+ * (field 8) that concept's own, not the first one of the merged word (中高級「攪」gauˋ, 初級 giauˊ).
+ */
+function mainReadingIn(w: IndexWord, ci: number, d: number): string {
+  const r = w[2] === ci ? undefined : w[8]?.find(([c]) => c === ci)?.[3]?.find(([x]) => x === d);
+  return r ? r[1] : readingIn(w, d);
+}
+
 const listHash = (l: number, d: number, v = 0) => `#/list/${lvParam(l)}/${d}${v ? `/${v}` : ""}`;
 const levelName = (l: number) => (l === UNLEVELED ? UNLEVELED_NAME : (idx.levels[l] ?? "?"));
 
@@ -650,7 +659,8 @@ function renderLists() {
   const concepts = new Array<number>(nl).fill(0);
   const everyDialect = new Array<number>(nl).fill(0);
   idx.concepts.forEach(([l], ci) => {
-    const ds = new Set((wordsByConcept.get(ci) ?? []).flatMap((w) => roleIn(w, ci).heads));
+    // As on the 客委會 sheet: an entry with only a local variety's wording (四縣「【賭拗蠻】」) counts.
+    const ds = new Set((wordsByConcept.get(ci) ?? []).flatMap((w) => listedIn(w, ci)));
     concepts[l]!++;
     if (ds.size === nd) everyDialect[l]!++;
     for (const d of ds) count[l]![d]!++;
@@ -746,13 +756,14 @@ function renderList(level: number, d: number, v: number) {
   } else {
     idx.concepts.forEach(([l, , cat], ci) => {
       if (l !== level) return;
+      // An entry with only a variety's wording (四縣「【賭拗蠻】」) is on that variety's list alone.
       const w = headwordOf(ci, d);
-      if (!w) return;
-      startSection(categoryName(idx.categories[cat] ?? "") || "未分類");
       const local = v ? varietyWordings(ci, d, v) : undefined;
+      if (!w && !local) return;
+      startSection(categoryName(idx.categories[cat] ?? "") || "未分類");
       const heads: [IndexWord, string][] = local
         ? local.flatMap(([, , , id, p]) => (wordsById.has(id) ? [[wordsById.get(id)!, p] as [IndexWord, string]] : []))
-        : [[w, readingIn(w, d)]];
+        : [[w!, mainReadingIn(w!, ci, d)]];
       const hw = heads.map(([x, p]) => `<a class="hw" href="#/w/${x[0]}">${esc(x[1])}</a>${pinyinHtml(p)}`).join(SEP);
       rows.push(`<li>${code(ci)}<div>${hw}</div>${gloss(ci)}</li>`);
       n++;

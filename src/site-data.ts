@@ -23,7 +23,8 @@ export type IndexConcept = [number, string, number, string];
  *   the same meaning (data/mapping/same-word.tsv); their readings are added to `readings`
  * - also headword in: other concepts where it is a certified headword with the same meaning
  *   (the same word listed again at another level or code): [concept index, headword dialects,
- *   mentioned by]; readings and alternative hanzi of those concepts are merged in as well
+ *   mentioned by, main readings [dialect index, pinyin] there]; readings and alternative hanzi of
+ *   those concepts are merged in as well
  */
 export type IndexWord = [
   number,
@@ -34,16 +35,18 @@ export type IndexWord = [
   number[],
   number[]?,
   number[]?,
-  [number, number[], number[]][]?,
+  [number, number[], number[], [number, string][]?][]?,
 ];
 
 /**
  * A local variety's entry of one concept (四縣 六堆・美濃, 饒平 卓蘭・桃園):
  * [concept index, dialect index, varieties (bit 1 << variety index), word ID, pinyin, certified (1/0)]
- * - one row per wording of the variety (forms in 【】 that are not synonyms), wordings that differ
- *   from the base headword first; a (concept, dialect, variety) with no row reads as its fallback
+ * - one row per wording of the variety (forms in 【】 that are not synonyms; the synonyms when 【】
+ *   reads only those, 浴堂（洗身間）【seˋ siinˊ gianˊ】), wordings that differ from the base headword
+ *   first; a (concept, dialect, variety) with no row reads as its fallback
  * - certified: the word is not the dialect's base headword there, but on the word list of the
- *   variety, with the concept's level and code (六堆「鴨胲仔」 for 四縣「電球仔」)
+ *   variety, with the concept's level and code (六堆「鴨胲仔」 for 四縣「電球仔」); an entry with
+ *   only 【】 (四縣「【賭拗蠻】」) has no base headword, so all its rows are certified
  */
 export type VarietyRow = [number, number, number, number, string, number];
 
