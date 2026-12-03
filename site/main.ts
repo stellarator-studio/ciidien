@@ -1,6 +1,7 @@
 import "./style.css";
 import type { DetailChunk, DetailEntry, IndexWord, SiteForm, SiteIndex } from "../src/site-data.ts";
 import { addReadings, splitAlso } from "./also.ts";
+import { analyze, makeLexicon, tokenAt, type Lexicon, type Token } from "./analyze.ts";
 import { buildIndex, search, UNLEVELED, type Indexed } from "./search.ts";
 
 // ------------------------------------------------------------ data
@@ -9,6 +10,7 @@ const LEVEL_SHORT = ["基礎", "初級", "中級", "中高", "高級"];
 const UNLEVELED_NAME = "未分級";
 const UNLEVELED_TITLE = "不在認證詞彙表上的其他說法：同義說法、六堆等地方說法、詞義說明提到的說法";
 const DIALECT_STORE = "ciidien.dialects";
+const ANALYZE_STORE = "ciidien.analyze";
 const DOWNLOAD_PAGE = "https://elearning.hakka.gov.tw/hakka/mooc/download.php";
 
 let idx: SiteIndex;
@@ -94,7 +96,7 @@ function mainReadings(w: IndexWord): [number, string][] {
 // ------------------------------------------------------------ routing
 
 interface Route {
-  page: "search" | "entry" | "about" | "lists" | "list";
+  page: "search" | "entry" | "about" | "lists" | "list" | "analyze";
   id?: number;
   q?: string;
   lv?: Set<number>;
@@ -114,6 +116,7 @@ function parseRoute(): Route {
   if (path!.startsWith("/w/")) return { page: "entry", id: Number(path!.slice(3)) };
   if (path === "/about") return { page: "about" };
   if (path === "/lists") return { page: "lists" };
+  if (path === "/analyze") return { page: "analyze" };
   const m = path!.match(/^\/list\/(\d|n)\/(\d)$/);
   if (m) return { page: "list", level: parseLv(m[1]!), dialect: Number(m[2]) };
   const lv = new Set((params.get("lv") ?? "").split(",").filter(Boolean).map(parseLv).filter((l) => !Number.isNaN(l)));
@@ -135,6 +138,7 @@ async function render() {
   if (r.page === "about") return renderAbout();
   if (r.page === "lists") return renderLists();
   if (r.page === "list") return renderList(r.level!, r.dialect!);
+  if (r.page === "analyze") return renderAnalyze();
   document.title = "植碘 ciidien・客語認證詞彙查詢";
   return renderSearch(r.q ?? "", r.lv ?? new Set());
 }
@@ -150,9 +154,7 @@ function renderSearch(q: string, lv: Set<number>) {
         <input id="q" type="search" inputmode="search" autocomplete="off" autocapitalize="off" spellcheck="false"
           placeholder="漢字、拼音（免聲調）或華語" aria-label="搜尋" />
       </form>
-      <nav class="dialects" aria-label="腔調篩選">${idx.dialects
-        .map((x, i) => `<button type="button" data-d="${i}">${esc(x.name)}</button>`)
-        .join("")}</nav>
+      ${dialectButtons()}
       <nav class="levels" aria-label="級別篩選">${idx.levels
         .map((name, i) => `<button type="button" data-lv="${i}" title="${esc(name)}">${LEVEL_SHORT[i]}</button>`)
         .join("")}<button type="button" data-lv="${UNLEVELED}" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</button></nav>
@@ -722,6 +724,253 @@ function renderList(level: number, d: number) {
       <p class="status">${idx.year} 年度・${n} ${level === UNLEVELED ? "個詞" : "個詞條"}</p>
       ${sections.join("") || `<p class="status">沒有這份詞表。</p>`}
     </article>`;
+  window.scrollTo(0, 0);
+}
+
+// ------------------------------------------------------------ text analysis
+
+/** Sentences from the 115 四縣 examples (alternatives in parentheses left out), for the 範例 button. */
+const SAMPLE_TEXT = "先生開个藥仔，愛記得照時間食。在這企等等，𠊎等下來載你。佢還細時節識分狗仔咬著，故所當驚狗仔。外背當涼，做得去禾埕坐尞。";
+
+const lexicons = new Map<string, Lexicon>();
+/** Removes the listeners the analysis page put on `document` when it is drawn again. */
+let analyzeListeners: AbortController | undefined;
+
+/**
+ * Lowest level of the word as a headword of the dialects (empty = every dialect); UNLEVELED when
+ * those dialects have it only as another wording; undefined when they do not have it.
+ */
+function levelIn(w: IndexWord, ds: Set<number>): number | undefined {
+  const ok = (d: number) => ds.size === 0 || ds.has(d);
+  const levels = conceptsOf(w)
+    .filter((ci) => roleIn(w, ci).heads.some(ok))
+    .map((ci) => idx.concepts[ci]![0]);
+  if (levels.length) return Math.min(...levels);
+  return dialectsOf(w).some(ok) ? UNLEVELED : undefined;
+}
+
+/** Levels of every concept where the word is a headword of the dialects. */
+const levelsIn = (w: IndexWord, ds: Set<number>) =>
+  [...new Set(conceptsOf(w).filter((ci) => roleIn(w, ci).heads.some((d) => ds.size === 0 || ds.has(d))).map((ci) => idx.concepts[ci]![0]))].sort();
+
+function lexiconFor(ds: Set<number>): Lexicon {
+  const key = [...ds].sort().join(",");
+  let lex = lexicons.get(key);
+  if (!lex) {
+    const words = idx.words.flatMap((w) => {
+      const level = levelIn(w, ds);
+      return level === undefined ? [] : [{ id: w[0], hanzi: w[1], level }];
+    });
+    lex = makeLexicon(words);
+    lexicons.set(key, lex);
+  }
+  return lex;
+}
+
+/** CSS class of a level: lv0…lv4, or lvn for words without a level. */
+const levelClass = (l: number) => (l === UNLEVELED ? "lvn" : `lv${l}`);
+const levelChip = (l: number) =>
+  l === UNLEVELED ? `<span class="badge lvn" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</span>` : levelBadge(l);
+
+/** The text again, each word marked with its level; drawn under the transparent-background textarea. */
+function backdropHtml(tokens: Token[], cur: number): string {
+  const html = tokens
+    .map((t, i) => {
+      if (t.kind === "text") return esc(t.text);
+      const cls = t.kind === "word" ? levelClass(t.level) : "unk";
+      return `<mark class="${cls}${i === cur ? " cur" : ""}" data-i="${i}">${esc(t.text)}</mark>`;
+    })
+    .join("");
+  // A trailing line break needs something after it to take up its line.
+  return `${html}​`;
+}
+
+/** The word under the caret: every word written that way, with level, readings and gloss. */
+function tokenCard(t: Token | undefined, ds: Set<number>): string {
+  if (!t) return `<p class="hint">點文中的詞，這裡會顯示它的級別、讀音和詞義。</p>`;
+  if (t.kind === "unknown") {
+    return `<p><span class="hw">${esc(t.text)}</span><span class="badge unk">未收錄</span>這個字不在認證詞彙裡（也不屬於任何詞）。<a href="${searchHash(t.text, new Set())}">搜尋含「${esc(t.text)}」的詞</a></p>`;
+  }
+  if (t.kind !== "word") return "";
+  return t.words
+    .map((lw) => {
+      const w = wordsById.get(lw.id)!;
+      const levels = levelsIn(w, ds);
+      const tags = levels.length ? levels.map(levelBadge).join("") : levelChip(UNLEVELED);
+      const rd = mainReadings(w)
+        .filter(([d]) => ds.size === 0 || ds.has(d))
+        .map(([d, p]) => `<span class="rd"><span class="dn">${esc(dialectName(d))}</span>${esc(p)}</span>`)
+        .join("");
+      return `<div class="cand"><a class="hw" href="#/w/${w[0]}">${esc(w[1])}</a>${tags}
+        ${rd ? `<span class="rds">${rd}</span>` : ""}<span class="gl">${esc(idx.concepts[w[2]]![3])}</span></div>`;
+    })
+    .join("");
+}
+
+/** Share of the Han characters, rounded. */
+const pct = (n: number, total: number) => `${Math.round((n / total) * 100)}%`;
+
+/** Counts by level and the words of each level, in order of first appearance. */
+function summaryHtml(tokens: Token[]): string {
+  const levelOrder = [...idx.levels.map((_, l) => l), UNLEVELED];
+  const groups = new Map<number, Map<string, { text: string; ids: number[]; n: number }>>(levelOrder.map((l) => [l, new Map()]));
+  const unknown = new Map<string, number>();
+  const chars = new Map<number, number>();
+  let total = 0;
+  for (const t of tokens) {
+    if (t.kind === "text") continue;
+    const len = [...t.text].length;
+    total += len;
+    if (t.kind === "unknown") {
+      unknown.set(t.text, (unknown.get(t.text) ?? 0) + 1);
+      continue;
+    }
+    chars.set(t.level, (chars.get(t.level) ?? 0) + len);
+    // A pattern (越…越…) is listed under its own name and counted once per occurrence.
+    if (t.part !== undefined && t.part > 0) continue;
+    const text = t.part !== undefined ? t.words[0]!.hanzi : t.text;
+    const ids = t.words.map((w) => w.id);
+    const g = groups.get(t.level)!;
+    const key = `${text}|${ids.join(",")}`;
+    const item = g.get(key) ?? g.set(key, { text, ids, n: 0 }).get(key)!;
+    item.n++;
+  }
+  if (!total) return "";
+  const certifiedChars = idx.levels.reduce((a, _, l) => a + (chars.get(l) ?? 0), 0);
+  const unknownChars = [...unknown.values()].reduce((a, b) => a + b, 0);
+  const top = Math.max(-1, ...idx.levels.map((_, l) => l).filter((l) => groups.get(l)!.size));
+  const topWords = top >= 0 ? [...groups.get(top)!.values()].map((x) => `「${esc(x.text)}」`).join("") : "";
+  const head = `<p class="stats">共 ${total} 字：認證詞彙 ${pct(certifiedChars, total)}・其他說法 ${pct(chars.get(UNLEVELED) ?? 0, total)}・未收錄 ${pct(unknownChars, total)}${
+    top >= 0 ? `<br>最高級別：${levelBadge(top)}${topWords}` : ""
+  }</p>`;
+  const sections = levelOrder
+    .filter((l) => groups.get(l)!.size)
+    .map((l) => {
+      const items = [...groups.get(l)!.values()].map(({ text, ids, n }) => {
+        const words = ids.map((id) => wordsById.get(id)!);
+        const more = words.length > 1 ? words.slice(1).map((w, k) => `<a class="alt" href="#/w/${w[0]}" title="${esc(idx.concepts[w[2]]![3])}">${k + 2}</a>`).join("") : "";
+        const gloss = [...new Set(words.map((w) => idx.concepts[w[2]]![3]))].join("／");
+        return `<li><a class="hw" href="#/w/${words[0]![0]}" title="${esc(gloss)}">${esc(text)}</a>${more}${n > 1 ? `<span class="n">×${n}</span>` : ""}<span class="gl">${esc(gloss)}</span></li>`;
+      });
+      const name = l === UNLEVELED ? UNLEVELED_NAME : idx.levels[l]!;
+      return `<section class="lvgroup"><h2><span class="swatch ${levelClass(l)}"></span>${esc(name)}<span class="count">${items.length} 詞</span></h2><ol class="vocab">${items.join("")}</ol></section>`;
+    });
+  if (unknown.size) {
+    sections.push(`<section class="lvgroup"><h2><span class="swatch unk"></span>未收錄的字<span class="count">${unknown.size} 字</span></h2>
+      <p class="unknown-chars">${[...unknown]
+        .map(([c, n]) => `<a href="${searchHash(c, new Set())}" title="搜尋含「${esc(c)}」的詞">${esc(c)}</a>${n > 1 ? `<span class="n">×${n}</span>` : ""}`)
+        .join("")}</p></section>`);
+  }
+  return head + sections.join("");
+}
+
+function dialectButtons(): string {
+  return `<nav class="dialects" aria-label="腔調篩選">${idx.dialects.map((x, i) => `<button type="button" data-d="${i}">${esc(x.name)}</button>`).join("")}</nav>`;
+}
+
+function renderAnalyze() {
+  document.title = "文章分析・植碘 ciidien";
+  const legend = [...idx.levels.map((_, l) => l), UNLEVELED]
+    .map((l) => `<button type="button" data-focus="${l}" title="${esc(l === UNLEVELED ? UNLEVELED_TITLE : idx.levels[l]!)}"><span class="swatch ${levelClass(l)}"></span>${l === UNLEVELED ? UNLEVELED_NAME : LEVEL_SHORT[l]}</button>`)
+    .join("");
+  app().innerHTML = `
+    <article class="analyze">
+      <h1>文章分析</h1>
+      <p class="status">輸入或貼上客語漢字，依 ${idx.year} 年度認證詞彙斷詞，以顏色標示每個詞的級別；點文中的詞看詞義。只算所選腔調的詞彙（不選＝各腔）。</p>
+      ${dialectButtons()}
+      <nav class="legend" aria-label="只標示一個級別">${legend}<button type="button" data-focus="unk" title="不在認證詞彙裡的字"><span class="swatch unk"></span>未收錄</button></nav>
+      <div class="editor">
+        <div class="backdrop" aria-hidden="true"></div>
+        <textarea id="text" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="要分析的文字"
+          placeholder="例如：先生開个藥仔，愛記得照時間食。"></textarea>
+      </div>
+      <p class="tools"><button type="button" data-act="sample">範例</button><button type="button" data-act="clear">清除</button></p>
+      <div id="card" class="word-card" aria-live="polite"></div>
+      <div id="summary"></div>
+    </article>`;
+  const ta = $<HTMLTextAreaElement>("#text");
+  const editor = $(".analyze .editor");
+  const backdrop = $(".analyze .backdrop");
+  const card = $("#card");
+  const summary = $("#summary");
+  ta.value = localStorage.getItem(ANALYZE_STORE) ?? "";
+  let tokens: Token[] = [];
+  let cur = -1;
+  let summaryTimer: number | undefined;
+
+  const caretToken = () => {
+    const t = tokenAt(tokens, ta.selectionStart);
+    return t ? tokens.indexOf(t) : -1;
+  };
+  const showCaret = () => {
+    const i = document.activeElement === ta ? caretToken() : cur;
+    if (i === cur && card.innerHTML) return;
+    backdrop.querySelector(".cur")?.classList.remove("cur");
+    if (i >= 0) backdrop.querySelector(`[data-i="${i}"]`)?.classList.add("cur");
+    cur = i;
+    card.innerHTML = tokenCard(tokens[i], selectedDialects());
+  };
+  const update = () => {
+    const ds = selectedDialects();
+    tokens = analyze(ta.value, lexiconFor(ds));
+    cur = -1;
+    backdrop.innerHTML = backdropHtml(tokens, cur);
+    ta.scrollTop = 0;
+    card.innerHTML = "";
+    showCaret();
+    clearTimeout(summaryTimer);
+    summaryTimer = window.setTimeout(() => (summary.innerHTML = summaryHtml(tokens)), 120);
+    try {
+      localStorage.setItem(ANALYZE_STORE, ta.value);
+    } catch {
+      // Storage full or disabled: the text just is not kept.
+    }
+  };
+  const pressDialects = () => {
+    const ds = selectedDialects();
+    app().querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) => b.setAttribute("aria-pressed", String(ds.has(Number(b.dataset.d)))));
+  };
+
+  ta.addEventListener("input", update);
+  for (const ev of ["keyup", "click", "select", "focus"]) ta.addEventListener(ev, showCaret);
+  analyzeListeners?.abort();
+  analyzeListeners = new AbortController();
+  document.addEventListener(
+    "selectionchange",
+    () => {
+      if (document.activeElement === ta) showCaret();
+    },
+    { signal: analyzeListeners.signal },
+  );
+  app().querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) =>
+    b.addEventListener("click", () => {
+      const s = selectedDialects();
+      const d = Number(b.dataset.d);
+      s.has(d) ? s.delete(d) : s.add(d);
+      saveDialects(s);
+      pressDialects();
+      update();
+    }),
+  );
+  app().querySelectorAll<HTMLButtonElement>(".legend button").forEach((b) =>
+    b.addEventListener("click", () => {
+      const on = editor.dataset.focus !== b.dataset.focus;
+      if (on) editor.dataset.focus = b.dataset.focus!;
+      else delete editor.dataset.focus;
+      app().querySelectorAll<HTMLButtonElement>(".legend button").forEach((x) => x.setAttribute("aria-pressed", String(on && x === b)));
+    }),
+  );
+  app().querySelector<HTMLButtonElement>('[data-act="sample"]')!.addEventListener("click", () => {
+    ta.value = SAMPLE_TEXT;
+    update();
+  });
+  app().querySelector<HTMLButtonElement>('[data-act="clear"]')!.addEventListener("click", () => {
+    ta.value = "";
+    update();
+    ta.focus();
+  });
+  pressDialects();
+  update();
   window.scrollTo(0, 0);
 }
 
