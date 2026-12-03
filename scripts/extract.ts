@@ -164,8 +164,8 @@ function main(): void {
     const byKey = new Map(ids.map((r) => [r.key, r.id]));
     const aliased = new Set(aliases.map((a) => Number(a.id)));
     const fixKey = (key: string) => [...key].map((ch) => pua.get(ch) ?? ch).join("");
-    // 「A、B」 parsed as one wording before 四縣【A、B】 was split: now the word A.
-    const splitKey = (key: string) => key.replace(/^((?:[^:]*:){3}[^、]*)、.*$/, "$1");
+    // 「A、B」 or 「A／B」 parsed as one wording before it was split (四縣【A、B】, 「毋好䀴相（毋好看相／毋好䀴相）」): now the word A.
+    const splitKey = (key: string) => key.replace(/^((?:[^:]*:){3}[^、／]*)[、／].*$/, "$1");
     for (const r of ids) {
       if (!r.key.startsWith(`${year}:`) || current.has(r.key) || aliased.has(r.id)) continue;
       const fix = [

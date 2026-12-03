@@ -1,0 +1,194 @@
+/**
+ * Text analysis: split Hakka text written in hanzi into words of the certified word list.
+ *
+ * Every run of Han characters is segmented with the fewest tokens (dynamic programming); a
+ * character no word covers costs more than a word, so the segmentation covering the most text
+ * wins, and words on the certified list win ties against other wordings. Patterns written with
+ * 「…」 (「…兜」, 「越…越…」) match their fixed parts: a single part as a word, several parts
+ * in order within the same run of Han characters, each gap one to MAX_GAP characters.
+ */
+
+import { UNLEVELED } from "./search.ts";
+
+export interface LexWord {
+  id: number;
+  /** as written in the list, 「…」 included */
+  hanzi: string;
+  /** lowest certified level, or UNLEVELED */
+  level: number;
+}
+
+export interface Lexicon {
+  byForm: Map<string, LexWord[]>;
+  /** longest form, in characters */
+  maxLen: number;
+  /** words with two or more fixed parts, longest first */
+  patterns: { parts: string[][]; word: LexWord }[];
+}
+
+export type Token =
+  /** non-Han text: punctuation, spaces, Latin letters */
+  | { kind: "text"; start: number; end: number; text: string }
+  /** a Han character no word covers */
+  | { kind: "unknown"; start: number; end: number; text: string }
+  /**
+   * one or more words written the same (homographs); `level` is the lowest of them.
+   * `part`: for a pattern, which of its fixed parts (0 = first, counted once per occurrence)
+   */
+  | { kind: "word"; start: number; end: number; text: string; words: LexWord[]; level: number; part?: number };
+
+const HAN = /\p{Script=Han}/u;
+const ELLIPSIS = "…";
+const MAX_GAP = 12;
+const UNKNOWN_COST = 1.5;
+const UNLEVELED_COST = 0.01;
+
+const chars = (s: string) => [...s];
+
+export function makeLexicon(words: LexWord[]): Lexicon {
+  const byForm = new Map<string, LexWord[]>();
+  const patterns: Lexicon["patterns"] = [];
+  let maxLen = 1;
+  for (const w of words) {
+    const parts = w.hanzi.split(ELLIPSIS).filter(Boolean);
+    if (!parts.length || !parts.every((p) => chars(p).every((c) => HAN.test(c)))) continue;
+    if (parts.length > 1) {
+      patterns.push({ parts: parts.map(chars), word: w });
+      continue;
+    }
+    const form = parts[0]!;
+    (byForm.get(form) ?? byForm.set(form, []).get(form)!).push(w);
+    maxLen = Math.max(maxLen, chars(form).length);
+  }
+  patterns.sort((a, b) => b.parts.flat().length - a.parts.flat().length);
+  return { byForm, maxLen, patterns };
+}
+
+/** Lowest certified level of the words, or UNLEVELED when none is certified. */
+export function lowestLevel(words: LexWord[]): number {
+  const certified = words.map((w) => w.level).filter((l) => l >= 0);
+  return certified.length ? Math.min(...certified) : UNLEVELED;
+}
+
+/** Position of `part` in `cs` at or after `from`, or -1. */
+function find(cs: string[], part: string[], from: number, taken: boolean[]): number {
+  outer: for (let i = from; i + part.length <= cs.length; i++) {
+    for (let k = 0; k < part.length; k++) if (cs[i + k] !== part[k] || taken[i + k]) continue outer;
+    return i;
+  }
+  return -1;
+}
+
+/** Spans [start, end, word, part] of pattern words in one run of Han characters (code point indices). */
+function patternSpans(cs: string[], lex: Lexicon): [number, number, LexWord, number][] {
+  const taken = new Array<boolean>(cs.length).fill(false);
+  const spans: [number, number, LexWord, number][] = [];
+  for (const { parts, word } of lex.patterns) {
+    let from = 0;
+    for (;;) {
+      const at: number[] = [];
+      let i = find(cs, parts[0]!, from, taken);
+      if (i < 0) break;
+      at.push(i);
+      for (let k = 1; k < parts.length; k++) {
+        const prevEnd = at[k - 1]! + parts[k - 1]!.length;
+        const j = find(cs, parts[k]!, prevEnd + 1, taken);
+        if (j < 0 || j - prevEnd > MAX_GAP) break;
+        at.push(j);
+      }
+      if (at.length < parts.length) {
+        from = i + 1;
+        continue;
+      }
+      at.forEach((s, k) => {
+        for (let x = s; x < s + parts[k]!.length; x++) taken[x] = true;
+        spans.push([s, s + parts[k]!.length, word, k]);
+      });
+      from = at[at.length - 1]! + parts[parts.length - 1]!.length;
+    }
+  }
+  return spans;
+}
+
+/** Tokens of one run of Han characters; `offsets[i]` is the UTF-16 offset of character i (and of the end). */
+function segmentRun(cs: string[], offsets: number[], text: string, lex: Lexicon): Token[] {
+  const n = cs.length;
+  const forced = new Map<number, [number, LexWord, number]>();
+  const blocked = new Array<boolean>(n).fill(false);
+  for (const [s, e, w, part] of patternSpans(cs, lex)) {
+    forced.set(s, [e, w, part]);
+    for (let x = s; x < e; x++) blocked[x] = true;
+  }
+  // best[i]: lowest cost of tokens covering cs[i..]; step[i]: length of the first of them.
+  const best = new Array<number>(n + 1).fill(Infinity);
+  const step = new Array<number>(n + 1).fill(1);
+  best[n] = 0;
+  for (let i = n - 1; i >= 0; i--) {
+    const f = forced.get(i);
+    if (f) {
+      best[i] = 1 + best[f[0]]!;
+      step[i] = f[0] - i;
+      continue;
+    }
+    if (blocked[i]) continue;
+    // Longest first, and only a strictly lower cost replaces it: ties go to longer words.
+    for (let len = Math.min(lex.maxLen, n - i); len >= 1; len--) {
+      if (blocked.slice(i, i + len).some(Boolean)) continue;
+      const ws = lex.byForm.get(cs.slice(i, i + len).join(""));
+      const cost = ws ? 1 + (lowestLevel(ws) === UNLEVELED ? UNLEVELED_COST : 0) : len === 1 ? UNKNOWN_COST : Infinity;
+      if (cost + best[i + len]! < best[i]!) {
+        best[i] = cost + best[i + len]!;
+        step[i] = len;
+      }
+    }
+  }
+  const out: Token[] = [];
+  for (let i = 0; i < n; ) {
+    const len = step[i]!;
+    const [start, end] = [offsets[i]!, offsets[i + len]!];
+    const t = text.slice(start, end);
+    const f = forced.get(i);
+    const ws = f ? [f[1]] : lex.byForm.get(t);
+    if (ws) out.push({ kind: "word", start, end, text: t, words: ws, level: lowestLevel(ws), ...(f ? { part: f[2] } : {}) });
+    else out.push({ kind: "unknown", start, end, text: t });
+    i += len;
+  }
+  return out;
+}
+
+/** Tokens covering the whole text, in order; offsets are UTF-16 indices into `text`. */
+export function analyze(text: string, lex: Lexicon): Token[] {
+  const out: Token[] = [];
+  let run: string[] = [];
+  let offsets: number[] = [];
+  let other = -1;
+  const flushRun = (end: number) => {
+    if (run.length) out.push(...segmentRun(run, [...offsets, end], text, lex));
+    run = [];
+    offsets = [];
+  };
+  const flushOther = (end: number) => {
+    if (other >= 0) out.push({ kind: "text", start: other, end, text: text.slice(other, end) });
+    other = -1;
+  };
+  let pos = 0;
+  for (const c of text) {
+    if (HAN.test(c)) {
+      flushOther(pos);
+      run.push(c);
+      offsets.push(pos);
+    } else {
+      flushRun(pos);
+      if (other < 0) other = pos;
+    }
+    pos += c.length;
+  }
+  flushRun(pos);
+  flushOther(pos);
+  return out;
+}
+
+/** The token at a caret position: the one containing it, else the word ending right before it. */
+export function tokenAt(tokens: Token[], pos: number): Token | undefined {
+  return tokens.find((t) => t.start <= pos && pos < t.end && t.kind !== "text") ?? tokens.find((t) => t.end === pos && t.kind !== "text");
+}
