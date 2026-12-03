@@ -301,14 +301,16 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
   const showHanzi = (f: SiteForm) => f[0] !== wordHanzi;
   const mainHtml = (f: SiteForm) => `${showHanzi(f) ? `${formHanzi(cis, f[0], wordHanzi)} ` : ""}${pinyinHtml(f[1])}`;
   // Other wordings with a page of their own are just linked; their readings are on that page.
-  const formHtml = (f: SiteForm) => {
+  const formHtml = (f: SiteForm, syn = !!f[3]) => {
     const own = showHanzi(f) ? conceptWord(cis, f[0]) : undefined;
     const body = own
       ? `<a class="fh" href="#/w/${own[0]}">${esc(f[0])}</a>`
       : `${showHanzi(f) || f[3] ? `${formHanzi(cis, f[0], wordHanzi)} ` : ""}${pinyinHtml(f[1])}`;
-    return `<span class="form${f[3] ? " syn" : ""}">${body}</span>`;
+    return `<span class="form${syn ? " syn" : ""}">${body}</span>`;
   };
-  const formList = (fs: SiteForm[]) => [...new Set(fs.map(formHtml))].join(SEP);
+  const formList = (fs: SiteForm[]) => [...new Set(fs.map((f) => formHtml(f)))].join(SEP);
+  // A local variety's line with only synonyms (美濃 「塞等」 of 椊等（塞等）): the variety tag says enough, no 「又」.
+  const varietyList = (fs: SiteForm[]) => (fs.some((f) => !f[3]) ? formList(fs) : [...new Set(fs.map((f) => formHtml(f, false)))].join(SEP));
   const synonyms = forms.filter((f) => !f[2] && f[3]);
   const varieties = new Map<string, SiteForm[]>();
   for (const f of forms) if (f[2]) (varieties.get(f[2]) ?? varieties.set(f[2], []).get(f[2])!).push(f);
@@ -316,7 +318,7 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
   const base = baseVariety(d, forms);
   const sub = [
     ...(synonyms.length && !base ? [`<div class="sub">${formList(synonyms)}</div>`] : []),
-    ...[...varieties].map(([v, fs]) => `<div class="sub">${varietyTag(v)}${formList(fs)}</div>`),
+    ...[...varieties].map(([v, fs]) => `<div class="sub">${varietyTag(v)}${varietyList(fs)}</div>`),
   ];
   const main = mains.length ? [...new Set(mains.map(mainHtml))].join(SEP) : `<span class="fp">${esc(rawPinyin)}</span>`;
   const mainLine = base ? `${varietyTag(base)}${[main, ...(synonyms.length ? [formList(synonyms)] : [])].join(SEP)}` : main;
