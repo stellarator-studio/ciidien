@@ -63,6 +63,7 @@ header.site {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 1rem;
   padding: 0.6rem 1rem;
   padding-top: max(0.6rem, env(safe-area-inset-top));
   background: var(--bg);
@@ -144,6 +145,133 @@ main {
 }
 
 /* ---------------------------------------------------------------- search */
+
+/* Wide screens: the search box sits in the header between the brand and the links. */
+header.site .searchbar {
+  flex: 1;
+  max-width: 28rem;
+}
+header.site .searchbar input {
+  font-size: 1rem;
+  padding: 0.45rem 0.8rem;
+}
+
+/* Filters of the search page ride with the search box, so they never scroll away. */
+.filters,
+.filter-toggle {
+  display: none;
+}
+.filters .dialects,
+.filters .levels {
+  gap: 0.3rem;
+}
+.filters .dialects button {
+  font-size: 0.9rem;
+  padding: 0.2rem 0.5rem;
+}
+.filters .levels {
+  margin-top: 0.4rem;
+}
+
+/* Wide screens: a 「篩選」 button beside the box opens the filters as a dropdown. */
+@media (min-width: 40.01rem) {
+  header.site .searchbar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  body[data-page="search"] .filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex: none;
+    max-width: 12rem;
+    font: inherit;
+    font-size: 0.85rem;
+    padding: 0.45rem 0.7rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--card);
+    color: var(--fg);
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .filter-toggle::after {
+    content: "▾";
+    color: var(--muted);
+  }
+  body[data-page="search"] .filter-toggle.active {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  body[data-page="search"] .searchbar.open .filters {
+    display: block;
+    position: absolute;
+    top: calc(100% + 0.4rem);
+    right: 0;
+    z-index: 20;
+    padding: 0.75rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+  }
+  .filters .filter-label {
+    margin: 0 0 0.3rem;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+  .filters .filter-label + .levels {
+    margin-top: 0;
+  }
+  .filters .dialects + .filter-label {
+    margin-top: 0.6rem;
+  }
+}
+.filters .levels button {
+  font-size: 0.8rem;
+  padding: 0.1rem 0.4rem;
+}
+
+/* Phones: a bar fixed at the bottom of the screen, within thumb reach, on every page. */
+@media (max-width: 40rem) {
+  header.site .searchbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-width: none;
+    padding: 0.5rem 0.75rem;
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    background: var(--bg);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -2px 8px rgb(0 0 0 / 0.06);
+  }
+  header.site .searchbar {
+    display: flex;
+    flex-direction: column;
+  }
+  header.site .searchbar input {
+    font-size: 1.05rem; /* ≥ 16px: iOS does not zoom in on focus */
+    padding: 0.55rem 0.9rem;
+  }
+  /* Filters above the box: the box stays at the very bottom, nearest the thumb. */
+  body[data-page="search"] .filters {
+    display: block;
+    order: -1;
+    margin-bottom: 0.5rem;
+  }
+  .filters .filter-label {
+    display: none;
+  }
+  main {
+    /* --bottom-bar: the bar's height, kept up to date by main.ts */
+    padding-bottom: calc(var(--bottom-bar, 4.5rem) + 1.5rem);
+  }
+}
 
 .searchbar input {
   width: 100%;

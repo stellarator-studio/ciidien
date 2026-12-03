@@ -143,6 +143,7 @@ function searchHash(q: string, lv: Set<number>) {
 async function render() {
   const r = parseRoute();
   document.body.dataset.page = r.page;
+  syncSearchBox(r);
   if (r.page === "entry") return renderEntry(r.id!);
   if (r.page === "about") return renderAbout();
   if (r.page === "lists") return renderLists();
@@ -157,52 +158,118 @@ async function render() {
 
 let searchTimer: number | undefined;
 
+/**
+ * The search box in the header (bottom bar on phones) works on every page: typing on another
+ * page opens the search page (one history entry), further typing updates it in place.
+ */
+function setupSearchBox() {
+  const form = $<HTMLFormElement>("form.searchbar");
+  const input = $<HTMLInputElement>("#q");
+  const go = () => {
+    clearTimeout(searchTimer);
+    const r = parseRoute();
+    if (r.page === "search") {
+      history.replaceState(null, "", searchHash(input.value, r.lv ?? new Set()));
+      void render();
+    } else if (input.value.trim()) {
+      location.hash = searchHash(input.value, new Set());
+    }
+  };
+  input.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(go, 150);
+  });
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    go();
+    // Hide the phone keyboard so the results show.
+    input.blur();
+  });
+}
+
+/** Keep the search box in step with the page: the query on the search page, emptied on pages unrelated to it. */
+function syncSearchBox(r: Route) {
+  const input = $<HTMLInputElement>("#q");
+  if (r.page === "search") {
+    if (input.value !== r.q) input.value = r.q ?? "";
+  } else if (r.page !== "entry" && document.activeElement !== input) {
+    input.value = "";
+  }
+}
+
+/**
+ * Dialect and level filters of the search page, inside the search box's form so they stay in
+ * view: under the box in the header on wide screens, above it in the bottom bar on phones.
+ */
+function setupFilters() {
+  const box = $("#filters");
+  const form = $<HTMLFormElement>("form.searchbar");
+  const toggle = $<HTMLButtonElement>(".filter-toggle");
+  box.innerHTML = `<p class="filter-label">腔調（不選＝各腔）</p>${dialectButtons()}
+    <p class="filter-label">級別（不選＝全部）</p><nav class="levels" aria-label="級別篩選">${idx.levels
+      .map((name, i) => `<button type="button" data-lv="${i}" title="${esc(name)}">${LEVEL_SHORT[i]}</button>`)
+      .join("")}<button type="button" data-lv="${UNLEVELED}" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</button></nav>`;
+  box.querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) =>
+    b.addEventListener("click", () => {
+      const s = selectedDialects();
+      const d = Number(b.dataset.d);
+      s.has(d) ? s.delete(d) : s.add(d);
+      saveDialects(s);
+      void render();
+    }),
+  );
+  box.querySelectorAll<HTMLButtonElement>(".levels button").forEach((b) =>
+    b.addEventListener("click", () => {
+      const r = parseRoute();
+      const set = new Set(r.lv);
+      const n = Number(b.dataset.lv);
+      set.has(n) ? set.delete(n) : set.add(n);
+      history.replaceState(null, "", searchHash(r.q ?? "", set));
+      void render();
+    }),
+  );
+  // Wide screens: the dropdown opens from the button, closes on Escape or a click elsewhere.
+  const setOpen = (open: boolean) => {
+    form.classList.toggle("open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+  };
+  toggle.addEventListener("click", () => setOpen(!form.classList.contains("open")));
+  document.addEventListener("click", (ev) => {
+    if (!form.contains(ev.target as Node)) setOpen(false);
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && form.classList.contains("open")) {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+  window.addEventListener("hashchange", () => setOpen(false));
+}
+
+/** The dropdown button's label: the filters in force (「篩選」 when none). */
+function filterLabel(ds: Set<number>, lv: Set<number>) {
+  const toggle = $<HTMLButtonElement>(".filter-toggle");
+  const levelLabel = (l: number) => (l === UNLEVELED ? UNLEVELED_NAME : LEVEL_SHORT[l]!);
+  const parts = [
+    [...ds].sort((a, b) => a - b).map(dialectName).join("、"),
+    [...lv].sort((a, b) => a - b).map(levelLabel).join("、"),
+  ].filter(Boolean);
+  toggle.textContent = parts.length ? parts.join("・") : "篩選";
+  toggle.title = parts.length ? `篩選：${parts.join("・")}` : "依腔調、級別篩選";
+  toggle.classList.toggle("active", parts.length > 0);
+}
+
 function renderSearch(q: string, lv: Set<number>) {
-  if (!document.querySelector("#q")) {
+  if (!document.querySelector("#results")) {
     app().innerHTML = `
-      <form class="searchbar" role="search" onsubmit="return false">
-        <input id="q" type="search" inputmode="search" autocomplete="off" autocapitalize="off" spellcheck="false"
-          placeholder="漢字、拼音（免聲調）或華語" aria-label="搜尋" />
-      </form>
-      ${dialectButtons()}
-      <nav class="levels" aria-label="級別篩選">${idx.levels
-        .map((name, i) => `<button type="button" data-lv="${i}" title="${esc(name)}">${LEVEL_SHORT[i]}</button>`)
-        .join("")}<button type="button" data-lv="${UNLEVELED}" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</button></nav>
       <p id="status" class="status" aria-live="polite"></p>
       <ol id="results" class="results"></ol>`;
-    const input = $<HTMLInputElement>("#q");
-    input.addEventListener("input", () => {
-      clearTimeout(searchTimer);
-      searchTimer = window.setTimeout(() => {
-        history.replaceState(null, "", searchHash(input.value, parseRoute().lv ?? new Set()));
-        void render();
-      }, 150);
-    });
-    app().querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) =>
-      b.addEventListener("click", () => {
-        const s = selectedDialects();
-        const d = Number(b.dataset.d);
-        s.has(d) ? s.delete(d) : s.add(d);
-        saveDialects(s);
-        void render();
-      }),
-    );
-    app().querySelectorAll<HTMLButtonElement>(".levels button").forEach((b) =>
-      b.addEventListener("click", () => {
-        const r = parseRoute();
-        const set = new Set(r.lv);
-        const n = Number(b.dataset.lv);
-        set.has(n) ? set.delete(n) : set.add(n);
-        history.replaceState(null, "", searchHash(r.q ?? "", set));
-        void render();
-      }),
-    );
   }
   const ds = selectedDialects();
-  const input = $<HTMLInputElement>("#q");
-  if (input.value !== q) input.value = q;
-  app().querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) => b.setAttribute("aria-pressed", String(ds.has(Number(b.dataset.d)))));
-  app().querySelectorAll<HTMLButtonElement>(".levels button").forEach((b) => b.setAttribute("aria-pressed", String(lv.has(Number(b.dataset.lv)))));
+  const box = $("#filters");
+  box.querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) => b.setAttribute("aria-pressed", String(ds.has(Number(b.dataset.d)))));
+  box.querySelectorAll<HTMLButtonElement>(".levels button").forEach((b) => b.setAttribute("aria-pressed", String(lv.has(Number(b.dataset.lv)))));
+  filterLabel(ds, lv);
 
   const status = $("#status");
   const list = $("#results");
@@ -1255,6 +1322,18 @@ function renderVersion() {
   ver.title = `植碘 ciidien ${versionText()}・${idx.year} 年度資料`;
 }
 
+/** Height of the bottom search bar on phones (filters included), for the page's bottom padding. */
+function trackSearchBarHeight() {
+  const form = $("form.searchbar");
+  const set = () => {
+    const fixed = getComputedStyle(form).position === "fixed";
+    document.documentElement.style.setProperty("--bottom-bar", fixed ? `${form.offsetHeight}px` : "0px");
+  };
+  new ResizeObserver(set).observe(form);
+  window.addEventListener("resize", set);
+  set();
+}
+
 async function boot() {
   try {
     idx = await fetch("data/index.json").then((r) => r.json());
@@ -1278,6 +1357,9 @@ async function boot() {
   }
   items = buildIndex(idx);
   renderVersion();
+  setupSearchBox();
+  setupFilters();
+  trackSearchBarHeight();
   window.addEventListener("hashchange", () => void render());
   await render();
 }
