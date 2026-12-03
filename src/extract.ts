@@ -152,6 +152,9 @@ function cleaner(pua: PuaMap) {
   return (s: string | undefined) =>
     (s ?? "")
       .replace(/\u00a0/g, " ")
+      // Halfwidth corner brackets: 「學校舉辦｢嗙雞胲」比賽」.
+      .replace(/\uff62/g, "「")
+      .replace(/\uff63/g, "」")
       .replace(/\r/g, "")
       .replace(PUA, (ch) => pua.get(ch) ?? ch)
       .trim();
@@ -165,9 +168,38 @@ export interface SheetResult {
   dialect?: DialectId;
 }
 
+/**
+ * One fix of a source cell (data/mapping/corrections.tsv): in the `field` cell of the entry
+ * (dialect, level, code), replace `from` with `to`; an empty `from` means the cell must be empty.
+ * `examples` also matches the combined 華語詞義/例句 cell of 中高級 and 高級.
+ */
+export interface Correction {
+  dialect: DialectId;
+  level: Level;
+  code: string;
+  field: Field;
+  from: string;
+  to: string;
+}
+
+/** Apply the corrections of one cell; those whose `from` is not there are reported. */
+export function applyCorrections(cell: string, list: Correction[], issues: string[]): string {
+  let out = cell;
+  for (const c of list) {
+    if (c.from === "" ? out !== "" : !out.includes(c.from)) {
+      issues.push(`correction not applied: ${c.field} ${JSON.stringify(c.from)} not found`);
+      continue;
+    }
+    out = c.from === "" ? c.to : out.replace(c.from, c.to);
+  }
+  return out;
+}
+
 /** Extract entries from one sheet. `file` is only used for provenance and fallback level/dialect detection. */
 export interface ExtractOptions extends ParseOptions {
   pua?: PuaMap;
+  /** this year's corrections */
+  corrections?: Correction[];
 }
 
 export function extractSheet(year: number, file: string, sheet: Sheet, opts: ExtractOptions = {}): SheetResult {
@@ -191,15 +223,26 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
   }
 
   const entries: Entry[] = [];
-  const get = (row: string[], f: Field) => clean(col.has(f) ? row[col.get(f)!] : "");
+  const mine = (opts.corrections ?? []).filter((c) => c.dialect === dialect && c.level === level);
+  const pending = new Set(mine);
+  let fixes: Correction[] = [];
+  let rowIssues: string[] = [];
+  const get = (row: string[], f: Field) => {
+    const cell = clean(col.has(f) ? row[col.get(f)!] : "");
+    const list = fixes.filter((c) => (c.field === f && col.has(f)) || (c.field === "examples" && f === "glossExamples"));
+    list.forEach((c) => pending.delete(c));
+    return list.length ? applyCorrections(cell, list, rowIssues) : cell;
+  };
   for (let r = headerRow + 1; r < sheet.rows.length; r++) {
     const row = sheet.rows[r]!;
+    fixes = [];
+    rowIssues = [];
     const code = get(row, "code");
+    fixes = mine.filter((c) => c.code === code);
     if (!code && !get(row, "headword")) continue;
     // Placeholder rows keep codes aligned across dialects: 「此級無此單元」「此腔無此詞條」.
     if (/^此(級|腔)無此/.test(code) || /^此(級|腔)無此/.test(get(row, "headword"))) continue;
     const where = `${dialect} ${LEVELS[level]} ${code || `row ${r + 1}`}`;
-    const rowIssues: string[] = [];
     // 115 codes are「分類-流水號」within a level (not「級別-流水碼」as the 編輯說明 says).
     if (!CODE.test(code)) rowIssues.push(`bad code: ${code}`);
 
@@ -247,8 +290,9 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
       ...(mentions.length ? { mentions } : {}),
       raw: { headword, pinyin },
     });
-    for (const detail of rowIssues) issues.push({ where, kind: detail.split(":")[0]!, detail });
+    for (const detail of new Set(rowIssues)) issues.push({ where, kind: detail.split(":")[0]!, detail });
   }
+  for (const c of pending) issues.push({ where: `${dialect} ${LEVELS[level]} ${c.code}`, kind: "correction not applied", detail: `no such entry (${c.field})` });
   return { entries, issues, level, dialect };
 }
 
