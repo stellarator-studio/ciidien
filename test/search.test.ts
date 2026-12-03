@@ -25,6 +25,8 @@ describe("level filter", () => {
       [2, "發熱", 0, [[0, "fad ngiadˋ"]], [], []],
     ],
     aliases: [],
+    varieties: {},
+    varietyRows: [],
   } as SiteIndex;
   const items = buildIndex(index);
   const found = (lv: number[]) => search(items, "發", new Set(lv), new Set()).hits.map((h) => h.word[1]);

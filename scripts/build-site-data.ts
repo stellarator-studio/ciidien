@@ -13,9 +13,9 @@
  */
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { groupConcepts, parseIds } from "../src/merge.ts";
-import { DIALECTS, LEVELS, type Entry, type SourceFile } from "../src/model.ts";
-import type { DetailChunk, DetailEntry, IndexConcept, IndexWord, SiteIndex } from "../src/site-data.ts";
+import { groupConcepts, headHanzi, parseIds, wordKey } from "../src/merge.ts";
+import { DIALECTS, LEVELS, VARIETIES, type Entry, type SourceFile, type Variety } from "../src/model.ts";
+import type { DetailChunk, DetailEntry, IndexConcept, IndexWord, SiteIndex, VarietyRow } from "../src/site-data.ts";
 
 const CHUNK = 100;
 const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
@@ -55,6 +55,7 @@ const catIdx = new Map(categories.map((c, i) => [c, i]));
 
 const indexConcepts: IndexConcept[] = [];
 const words: IndexWord[] = [];
+const varietyRows: VarietyRow[] = [];
 const chunks: DetailChunk[] = [];
 
 concepts.forEach((c, ci) => {
@@ -79,6 +80,28 @@ concepts.forEach((c, ci) => {
     const mentioned = w.mentionedBy.map((d) => dIdx.get(d)!);
     words.push(mentioned.length ? [id, w.hanzi, ci, readings, alt, heads, mentioned] : [id, w.hanzi, ci, readings, alt, heads]);
   }
+  // Local varieties: the wordings each one reads in 【】, those differing from the base headword
+  // first. A wording shared by several varieties (饒平「卓蘭、桃園」) is one row.
+  for (const e of c.entries) {
+    const head = headHanzi(e);
+    const di = dIdx.get(e.dialect)!;
+    const rows: VarietyRow[] = [];
+    (VARIETIES[e.dialect] ?? []).forEach((v, vi) => {
+      if (!vi) return;
+      const fs = e.forms.filter((f) => !f.synonym && f.variety && v.forms.includes(f.variety));
+      const seen = new Set<string>();
+      for (const f of [...fs.filter((f) => f.hanzi !== head), ...fs.filter((f) => f.hanzi === head)]) {
+        if (seen.has(f.hanzi)) continue;
+        seen.add(f.hanzi);
+        const id = ids.get(wordKey(c.key, f.hanzi));
+        if (id === undefined) continue;
+        const same = rows.find((r) => r[3] === id && r[4] === f.pinyin);
+        if (same) same[2] |= 1 << vi;
+        else rows.push([ci, di, 1 << vi, id, f.pinyin, f.hanzi === head ? 0 : 1]);
+      }
+    });
+    varietyRows.push(...rows);
+  }
   const detail: DetailEntry[] = c.entries.map((e) => [
     dIdx.get(e.dialect)!,
     e.forms.map((f) => [f.hanzi, f.pinyin, f.variety ?? "", f.synonym ? 1 : 0]),
@@ -93,7 +116,9 @@ concepts.forEach((c, ci) => {
 });
 
 // Fold words into the certified word they equal (data/mapping/same-word.tsv): other wordings
-// (also in, field 7) and certified headwords of another concept (also headword in, field 8).
+// (also in, field 7) and certified headwords of another concept (also headword in, field 8), a
+// local variety's headword included (with no headword dialects).
+const varietyCertified = new Set(varietyRows.filter((r) => r[5]).map((r) => r[3]));
 const byId = new Map(words.map((w) => [w[0], w]));
 const finalTarget = (id: number): number => {
   const seen = new Set<number>();
@@ -114,11 +139,12 @@ for (const from of sameWord.keys()) {
   for (const a of src[4]) if (!dst[4].some(([d, h]) => d === a[0] && h === a[1])) dst[4].push(a);
   dst[6] ??= [];
   dst[7] ??= [];
-  if (src[5].length) (dst[8] ??= []).push([src[2], src[5], src[6] ?? []]);
+  if (src[5].length || varietyCertified.has(from)) (dst[8] ??= []).push([src[2], src[5], src[6] ?? []]);
   else dst[7].push(src[2]);
   aliases.push([from, to]);
 }
 words.splice(0, words.length, ...words.filter((w) => !sameWord.has(w[0])));
+for (const r of varietyRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
 for (const w of words) if (w[7]?.length === 0 && !w[8]) w.length = w[6]?.length ? 7 : 6;
 
 const index: SiteIndex = {
@@ -132,6 +158,10 @@ const index: SiteIndex = {
   concepts: indexConcepts,
   words,
   aliases,
+  varieties: Object.fromEntries(
+    DIALECTS.flatMap((d, i) => (VARIETIES[d.id] ? [[i, VARIETIES[d.id]!]] : [])),
+  ) as Record<number, Variety[]>,
+  varietyRows,
 };
 
 rmSync(OUT, { recursive: true, force: true });

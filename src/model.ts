@@ -10,6 +10,30 @@ export const DIALECTS = [
 
 export type DialectId = (typeof DIALECTS)[number]["id"];
 
+/**
+ * Local varieties with word lists of their own, the base variety first. A variety reads the forms
+ * whose `Form.variety` is in `forms`; where it has none it reads as its `fallback` variety
+ * (美濃 → 六堆 → 苗栗).
+ */
+export interface Variety {
+  name: string;
+  forms: string[];
+  fallback: number;
+}
+
+export const VARIETIES: Partial<Record<DialectId, Variety[]>> = {
+  sixian: [
+    { name: "苗栗", forms: [], fallback: 0 },
+    { name: "六堆", forms: ["南四縣"], fallback: 0 },
+    { name: "美濃", forms: ["美濃"], fallback: 1 },
+  ],
+  raoping: [
+    { name: "新竹", forms: [], fallback: 0 },
+    { name: "卓蘭", forms: ["卓蘭", "卓蘭、桃園"], fallback: 0 },
+    { name: "桃園", forms: ["桃園", "卓蘭、桃園"], fallback: 0 },
+  ],
+};
+
 /** Index = the level digit used in 客委會 codes (編碼「級別-流水碼」). */
 export const LEVELS = ["基礎級", "初級", "中級", "中高級", "高級"] as const;
 export type Level = 0 | 1 | 2 | 3 | 4;
