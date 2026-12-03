@@ -1237,11 +1237,23 @@ function renderAbout() {
       <p class="attribution">全字庫正宋體　國家發展委員會<br>
       此開放資料依政府資料開放授權條款（Open Government Data License）進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。<br>
       來源：<a href="https://www.cns11643.gov.tw/">CNS11643 中文標準交換碼全字庫</a></p>
-      <p>資料建置日期：${esc(idx.built)}</p>
+      <h2>版本</h2>
+      <p>${esc(versionText())}・資料建置日期 ${esc(idx.built)}<br>
+      原始碼：<a href="https://github.com/stellarator-studio/ciidien">GitHub</a></p>
     </article>`;
 }
 
 // ------------------------------------------------------------ boot
+
+/** 「v0.1.0（abc1234）」 */
+const versionText = () => `v${__APP_VERSION__}${__APP_COMMIT__ ? `（${__APP_COMMIT__}）` : ""}`;
+
+/** Version and commit beside the logo. */
+function renderVersion() {
+  const ver = $<HTMLAnchorElement>("header .ver");
+  ver.textContent = versionText();
+  ver.title = `植碘 ciidien ${versionText()}・${idx.year} 年度資料`;
+}
 
 async function boot() {
   try {
@@ -1265,6 +1277,7 @@ async function boot() {
     }
   }
   items = buildIndex(idx);
+  renderVersion();
   window.addEventListener("hashchange", () => void render());
   await render();
 }
