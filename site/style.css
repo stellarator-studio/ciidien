@@ -155,6 +155,20 @@ header.site .searchbar input {
   font-size: 1rem;
   padding: 0.45rem 0.8rem;
 }
+/*
+ * No search box on the 分析, 詞表 (勘誤表 and 異動紀錄 included) and 關於 pages. Wide screens keep
+ * its room in the header, so the header is as tall as on the other pages.
+ */
+@media (min-width: 40.01rem) {
+  body:is([data-page="analyze"], [data-page="lists"], [data-page="list"], [data-page="errata"], [data-page="changes"], [data-page="about"]) header.site .searchbar {
+    visibility: hidden;
+  }
+}
+@media (max-width: 40rem) {
+  body:is([data-page="analyze"], [data-page="lists"], [data-page="list"], [data-page="errata"], [data-page="changes"], [data-page="about"]) header.site .searchbar {
+    display: none;
+  }
+}
 
 /* Filters of the search page ride with the search box, so they never scroll away. */
 .filters,
