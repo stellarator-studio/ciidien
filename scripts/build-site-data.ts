@@ -3,6 +3,7 @@
  *
  *   index.json            search index: concepts and merged words
  *   concepts/<n>.json     entry details, CHUNK concepts per file
+ *   errata/<year>.json    the source fixes of each year with data/snapshots/<year>/errata.tsv
  *
  * Retired word IDs (data/id-aliases.tsv) go into the index so old links still work.
  * Words listed in data/mapping/same-word.tsv (other wordings, or certified headwords of another
@@ -13,12 +14,13 @@
  *
  * Runs in CI from committed data only (no raw files needed).
  */
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
 import { groupConcepts, headHanzi, parseIds, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
 import { DIALECTS, LEVELS, VARIETIES, type Entry, type SourceFile, type Variety } from "../src/model.ts";
-import type { DetailChunk, DetailEntry, IndexConcept, IndexWord, SiteIndex, VarietyRow } from "../src/site-data.ts";
+import type { DetailChunk, DetailEntry, IndexConcept, IndexWord, SiteErratum, SiteIndex, VarietyRow } from "../src/site-data.ts";
 
 const CHUNK = 100;
 const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
@@ -26,7 +28,8 @@ const SNAP = join(ROOT, "data/snapshots");
 const OUT = join(ROOT, "site/public/data");
 const FONT_COVERAGE = join(ROOT, "site/public/fonts/han-ext.json");
 
-const year = readdirSync(SNAP).filter((y) => /^\d{3}$/.test(y)).sort().at(-1);
+const years = readdirSync(SNAP).filter((y) => /^\d{3}$/.test(y)).sort();
+const year = years.at(-1);
 if (!year) throw new Error("no snapshots in data/snapshots");
 
 // Every rare hanzi of data/ must be in the fallback font, or known to be missing from 全字庫.
@@ -136,6 +139,26 @@ concepts.forEach((c, ci) => {
   (chunks[n] ??= []).push(detail);
 });
 
+// Errata of every year; for the latest year, each linked to the word the entry has as headword.
+const conceptAt = new Map(concepts.map((c, ci) => [`${c.level}|${c.code}`, ci]));
+const errataYears: number[] = [];
+const errata = new Map<string, SiteErratum[]>();
+for (const y of years) {
+  const path = join(SNAP, y, "errata.tsv");
+  if (!existsSync(path)) continue;
+  errataYears.push(Number(y));
+  errata.set(
+    y,
+    parseErrata(readFileSync(path, "utf8")).map((e) => {
+      const d = dIdx.get(e.dialect)!;
+      const ci = y === year ? conceptAt.get(`${e.level}|${e.code}`) : undefined;
+      const inConcept = ci === undefined ? [] : words.filter((w) => w[2] === ci);
+      const w = inConcept.find((x) => x[5].includes(d)) ?? inConcept.find((x) => x[3].some(([xd]) => xd === d)) ?? inConcept[0];
+      return [ERRATUM_KINDS.indexOf(e.kind), d, e.level, e.code, e.headword, e.field, e.from, e.to, e.reason, w?.[0] ?? 0];
+    }),
+  );
+}
+
 // Fold words into the certified word they equal (data/mapping/same-word.tsv): other wordings
 // (also in, field 7) and certified headwords of another concept (also headword in, field 8), a
 // local variety's headword included (with no headword dialects).
@@ -169,6 +192,7 @@ for (const from of sameWord.keys()) {
 words.splice(0, words.length, ...words.filter((w) => !sameWord.has(w[0])));
 for (const r of varietyRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
 for (const w of words) if (w[7]?.length === 0 && !w[8]) w.length = w[6]?.length ? 7 : 6;
+for (const list of errata.values()) for (const e of list) if (e[9]) e[9] = finalTarget(e[9]);
 
 const index: SiteIndex = {
   year: Number(year),
@@ -185,10 +209,13 @@ const index: SiteIndex = {
     DIALECTS.flatMap((d, i) => (VARIETIES[d.id] ? [[i, VARIETIES[d.id]!]] : [])),
   ) as Record<number, Variety[]>,
   varietyRows,
+  errataYears,
 };
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, "concepts"), { recursive: true });
+mkdirSync(join(OUT, "errata"), { recursive: true });
 writeFileSync(join(OUT, "index.json"), JSON.stringify(index));
+for (const [y, list] of errata) writeFileSync(join(OUT, "errata", `${y}.json`), JSON.stringify(list));
 chunks.forEach((chunk, n) => writeFileSync(join(OUT, "concepts", `${n}.json`), JSON.stringify(chunk)));
 console.log(`site data for ${year}: ${concepts.length} concepts, ${words.length} words, ${chunks.length} detail chunks`);

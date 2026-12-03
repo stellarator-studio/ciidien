@@ -67,7 +67,16 @@ export interface SiteIndex {
   /** local varieties by dialect index (see model.ts VARIETIES); dialects without any are absent */
   varieties: Record<number, Variety[]>;
   varietyRows: VarietyRow[];
+  /** years with errata (errata/<year>.json) */
+  errataYears: number[];
 }
+
+/**
+ * One fix of a source cell (src/errata.ts), in errata/<year>.json:
+ * [kind (index into ERRATUM_KINDS), dialect index, level, code, headword, field, from, to, reason,
+ *  word ID of the entry's headword (latest year only; 0 = none)]
+ */
+export type SiteErratum = [number, number, number, string, string, string, string, string, string, number];
 
 /** [dialect index, forms, gloss, examples [text, translation, tag], pos, note, raw [headword, pinyin]] */
 export type DetailEntry = [number, SiteForm[], string, [string, string, string][], string[], string, [string, string]];

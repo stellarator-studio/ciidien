@@ -989,3 +989,76 @@ a.fh {
 .unknown-chars a {
   text-decoration: none;
 }
+
+/* ---------------------------------------------------------------- errata */
+
+.errata-page .what {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin: 0.25rem 0 0.5rem;
+}
+.errata-group summary {
+  cursor: pointer;
+}
+.errata-group summary h2 {
+  display: inline;
+}
+ol.errata {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+ol.errata li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+ol.errata .where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+  font-size: 0.9rem;
+}
+ol.errata .dn,
+ol.errata .code,
+ol.errata .field {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+ol.errata .field::before {
+  content: "・";
+}
+ol.errata .hw {
+  font-weight: 600;
+}
+ol.errata .fix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+  margin-top: 0.15rem;
+}
+ol.errata .from {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+ol.errata .from code {
+  text-decoration: none;
+}
+ol.errata .arrow {
+  color: var(--muted);
+}
+ol.errata .empty {
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+ol.errata .why {
+  margin: 0.15rem 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.errata-link {
+  margin-top: 1rem;
+  font-size: 0.9rem;
+}

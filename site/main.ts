@@ -1,5 +1,5 @@
 import "./style.css";
-import type { DetailChunk, DetailEntry, IndexWord, SiteForm, SiteIndex, VarietyRow } from "../src/site-data.ts";
+import type { DetailChunk, DetailEntry, IndexWord, SiteErratum, SiteForm, SiteIndex, VarietyRow } from "../src/site-data.ts";
 import { addReadings, splitAlso } from "./also.ts";
 import { analyze, makeLexicon, tokenAt, type Lexicon, type Token } from "./analyze.ts";
 import { buildIndex, search, UNLEVELED, type Indexed } from "./search.ts";
@@ -100,8 +100,10 @@ function mainReadings(w: IndexWord): [number, string][] {
 // ------------------------------------------------------------ routing
 
 interface Route {
-  page: "search" | "entry" | "about" | "lists" | "list" | "analyze";
+  page: "search" | "entry" | "about" | "lists" | "list" | "analyze" | "errata";
   id?: number;
+  /** errata page: year (undefined = the latest with errata) */
+  year?: number;
   q?: string;
   lv?: Set<number>;
   /** list page: level (or UNLEVELED), dialect and local variety (0 = base) */
@@ -122,6 +124,8 @@ function parseRoute(): Route {
   if (path === "/about") return { page: "about" };
   if (path === "/lists") return { page: "lists" };
   if (path === "/analyze") return { page: "analyze" };
+  const e = path!.match(/^\/errata(?:\/(\d{3}))?$/);
+  if (e) return { page: "errata", year: e[1] ? Number(e[1]) : undefined };
   const m = path!.match(/^\/list\/(\d|n)\/(\d)(?:\/(\d))?$/);
   if (m) return { page: "list", level: parseLv(m[1]!), dialect: Number(m[2]), variety: Number(m[3] ?? 0) };
   const lv = new Set((params.get("lv") ?? "").split(",").filter(Boolean).map(parseLv).filter((l) => !Number.isNaN(l)));
@@ -144,6 +148,7 @@ async function render() {
   if (r.page === "lists") return renderLists();
   if (r.page === "list") return renderList(r.level!, r.dialect!, r.variety ?? 0);
   if (r.page === "analyze") return renderAnalyze();
+  if (r.page === "errata") return renderErrata(r.year);
   document.title = "植碘 ciidien・客語認證詞彙查詢";
   return renderSearch(r.q ?? "", r.lv ?? new Set());
 }
@@ -707,6 +712,11 @@ function renderLists() {
         </table>
         <p>原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a></p>
       </details>
+      ${
+        idx.errataYears?.length
+          ? `<p class="errata-link"><a href="#/errata">勘誤表</a>：整理 ${idx.year} 年度原始檔時對錯字、缺漏、分類、詞性和造字所做的更正，逐筆列出。</p>`
+          : ""
+      }
     </article>`;
   window.scrollTo(0, 0);
 }
@@ -1038,6 +1048,114 @@ function renderAnalyze() {
   window.scrollTo(0, 0);
 }
 
+// ------------------------------------------------------------ errata
+
+/** Kinds in ERRATUM_KINDS order (src/errata.ts): heading, and what the section's fixes are. */
+const ERRATUM_INFO: [string, string][] = [
+  ["個別更正", "原始檔個別儲存格的錯字、缺漏與誤植，逐筆判斷後更正（data/mapping/corrections.tsv）。"],
+  ["分類", "分類欄的編號和詞目編號（分類-流水號）不一致時，以編號為準，改用同級別該編號的分類。"],
+  ["詞性", "詞性欄大量錯誤的詞表（不是整欄錯位），在其他四腔都收錄且詞性一致時，改用四腔的詞性。"],
+  ["造字", "原始檔中的造字（私用區字元）改為 Unicode 漢字；「刪除」是詞目或例句多出的造字。"],
+];
+/** Display order of the kinds: the long part-of-speech list last. */
+const ERRATUM_ORDER = [0, 1, 3, 2];
+const FIELD_NAME: Record<string, string> = {
+  code: "編號",
+  headword: "詞目",
+  pinyin: "標音",
+  gloss: "華語詞義",
+  glossExamples: "華語詞義／例句",
+  examples: "例句",
+  translations: "翻譯",
+  note: "備註",
+  pos: "詞性",
+  pos1: "詞性",
+  pos2: "詞性",
+  category: "分類",
+};
+
+/** 中高級 and 高級 sheets have one 華語詞義/例句 column, which corrections of `examples` also match. */
+const fieldName = (e: SiteErratum) => (e[5] === "examples" && e[2] >= 3 ? FIELD_NAME.glossExamples! : (FIELD_NAME[e[5]] ?? e[5]));
+
+const errataCache = new Map<number, Promise<SiteErratum[]>>();
+function loadErrata(year: number): Promise<SiteErratum[]> {
+  if (!errataCache.has(year)) {
+    errataCache.set(
+      year,
+      fetch(`data/errata/${year}.json`).then((r) => {
+        if (!r.ok) throw new Error(`${r.status} errata/${year}.json`);
+        return r.json() as Promise<SiteErratum[]>;
+      }),
+    );
+  }
+  return errataCache.get(year)!;
+}
+
+/** Fixes npm run extract made to one year's source files, by kind. */
+async function renderErrata(year?: number) {
+  const years = idx.errataYears ?? [];
+  const y = year ?? years.at(-1);
+  document.title = "勘誤表・植碘 ciidien";
+  if (y === undefined || !years.includes(y)) {
+    app().innerHTML = `<p class="status">沒有${y ? ` ${y} 年度的` : ""}勘誤表。<a href="#/errata">看勘誤表</a></p>`;
+    return;
+  }
+  document.title = `${y} 年度勘誤表・植碘 ciidien`;
+  let rows: SiteErratum[];
+  try {
+    rows = await loadErrata(y);
+  } catch {
+    app().innerHTML = `<p class="status">勘誤表載入失敗，請重新整理。</p>`;
+    return;
+  }
+  if (parseRoute().page !== "errata") return;
+  const value = (s: string, empty: string) => (s ? esc(s).replace(/\n/g, "<br>") : `<span class="empty">${empty}</span>`);
+  const where = (e: SiteErratum) => {
+    const hw = e[9] ? `<a href="#/w/${e[9]}">${esc(e[4])}</a>` : esc(e[4]);
+    return `<span class="dn">${esc(dialectName(e[1]))}</span>${levelBadge(e[2])}<span class="code">${esc(e[3])}</span><span class="hw">${hw}</span>`;
+  };
+  const sections = ERRATUM_ORDER.map((k) => {
+    const list = rows.filter((e) => e[0] === k);
+    if (!list.length) return "";
+    const [title, what] = ERRATUM_INFO[k]!;
+    // Every fix of a kind may give the same reason; then it is said once, above the list.
+    const reasons = new Set(list.map((e) => e[8]));
+    const shared = reasons.size === 1;
+    const items = list
+      .map((e) => {
+        const from = k === 3 ? `<code>${esc(e[6])}</code>` : value(e[6], "（空白）");
+        const to = value(e[7], k === 3 ? "（刪除）" : "（空白）");
+        return `<li><div class="where">${where(e)}<span class="field">${esc(fieldName(e))}</span></div>
+          <div class="fix"><span class="from">${from}</span><span class="arrow" aria-label="改為">→</span><span class="to">${to}</span></div>
+          ${shared || !e[8] ? "" : `<p class="why">${esc(e[8])}</p>`}</li>`;
+      })
+      .join("");
+    const body = `<p class="what">${esc(what)}${shared && list[0]![8] && k !== 1 && k !== 2 ? `<br>${esc(list[0]![8])}` : ""}</p><ol class="errata">${items}</ol>`;
+    // The long lists start folded.
+    return list.length > 50
+      ? `<details class="errata-group"><summary><h2>${esc(title)}（${list.length}）</h2></summary>${body}</details>`
+      : `<section class="errata-group"><h2>${esc(title)}（${list.length}）</h2>${body}</section>`;
+  }).join("");
+  const counts = ERRATUM_ORDER.map((k) => [k, rows.filter((e) => e[0] === k).length] as const)
+    .filter(([, n]) => n)
+    .map(([k, n]) => `${ERRATUM_INFO[k]![0]} ${n}`)
+    .join("、");
+  const chips =
+    years.length > 1
+      ? `<nav class="chips" aria-label="年度">${years.map((x) => `<a href="#/errata/${x}"${x === y ? ` aria-current="page"` : ""}>${x}</a>`).join("")}</nav>`
+      : "";
+  app().innerHTML = `
+    <article class="lists errata-page">
+      <a class="back" href="#/lists">← 各級各腔詞表</a>
+      <h1>${y} 年度勘誤表</h1>
+      ${chips}
+      <p class="status">本站整理 ${y} 年度原始檔時所做的更正，共 ${rows.length} 筆：${counts}。詞目是原始檔的寫法${y === idx.year ? "，點選看詞條" : ""}。</p>
+      <p class="note">以下不逐筆列出的一般整理：全形與半形標點、多餘的空白與換行、相容漢字與零寬字元、歇後語破折號統一為「——」、例句和翻譯其中一句以句號結尾時兩句都補上句號、詞性1 和詞性2 相同時只留一個。原始資料仍以<a href="${DOWNLOAD_PAGE}" rel="noopener">客家委員會公布的檔案</a>為準。</p>
+      ${sections}
+    </article>`;
+  window.scrollTo(0, 0);
+}
+
 // ------------------------------------------------------------ about page
 
 function renderAbout() {
@@ -1061,7 +1179,9 @@ function renderAbout() {
       此開放資料依政府資料開放授權條款（Open Government Data License）進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。<br>
       政府資料開放授權條款：<a href="https://data.gov.tw/license">https://data.gov.tw/license</a></p>
       <p>資料集：<a href="https://data.gov.tw/dataset/176002">客家委員會各年度認證教材詞彙及音檔</a>；原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a>。</p>
-      <p>本站資料經程式整理（拆分欄位、解析標示符號、配對例句與翻譯、跨腔合併），內容可能與原始檔案有出入，亦不代表客家委員會立場。請以原始檔案為準。</p>
+      <p>本站資料經程式整理（拆分欄位、解析標示符號、配對例句與翻譯、跨腔合併），內容可能與原始檔案有出入，亦不代表客家委員會立場。請以原始檔案為準。${
+        idx.errataYears?.length ? `本站對原始檔所做的更正列在<a href="#/errata">勘誤表</a>。` : ""
+      }</p>
       <h2>字型</h2>
       <p>罕用漢字（如「𠊎」）在裝置缺字時，以全字庫正宋體顯示。</p>
       <p class="attribution">全字庫正宋體　國家發展委員會<br>
