@@ -1,8 +1,8 @@
 import "./style.css";
-import type { DetailChunk, DetailEntry, IndexWord, SiteForm, SiteIndex, VarietyRow } from "../src/site-data.ts";
+import type { DetailChunk, DetailEntry, IndexWord, SiteErratum, SiteForm, SiteIndex, VarietyRow } from "../src/site-data.ts";
 import { addReadings, splitAlso } from "./also.ts";
 import { analyze, makeLexicon, tokenAt, type Lexicon, type Token } from "./analyze.ts";
-import { buildIndex, search, UNLEVELED, type Indexed } from "./search.ts";
+import { indexBatches, Searcher, UNLEVELED, type Hit, type Indexed } from "./search.ts";
 
 // ------------------------------------------------------------ data
 
@@ -14,7 +14,45 @@ const ANALYZE_STORE = "ciidien.analyze";
 const DOWNLOAD_PAGE = "https://elearning.hakka.gov.tw/hakka/mooc/download.php";
 
 let idx: SiteIndex;
-let items: Indexed[];
+/**
+ * The search index is built in small batches while the browser is idle after start-up (all at once
+ * it takes about half a second on a phone); a search before it is done builds the rest at once.
+ */
+let searcher: Searcher | undefined;
+let indexing: { batches: Generator<Indexed[]>; items: Indexed[] } | undefined;
+function getSearcher(): Searcher {
+  if (!searcher) {
+    indexing ??= { batches: indexBatches(idx), items: [] };
+    for (const batch of indexing.batches) indexing.items.push(...batch);
+    searcher = new Searcher(indexing.items);
+  }
+  return searcher;
+}
+
+function buildIndexWhenIdle() {
+  indexing = { batches: indexBatches(idx), items: [] };
+  const step = (deadline?: IdleDeadline) => {
+    if (searcher || !indexing) return;
+    const until = performance.now() + 8;
+    do {
+      const r = indexing.batches.next();
+      if (r.done) return void getSearcher();
+      indexing.items.push(...r.value);
+    } while ((deadline ? deadline.timeRemaining() > 1 : false) || performance.now() < until);
+    later(step);
+  };
+  later(step);
+}
+
+/** requestIdleCallback, or a short timeout where there is none (Safari). */
+function later(f: (deadline?: IdleDeadline) => void) {
+  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(f);
+  else setTimeout(f, 50);
+}
+/** Results drawn per batch; the next batch is drawn when the list's end scrolls into view. */
+const RESULT_BATCH = 50;
+/** Most results listed for one query. */
+const RESULT_LIMIT = 200;
 const wordsById = new Map<number, IndexWord>();
 const wordsByConcept = new Map<number, IndexWord[]>();
 /** "concept index|hanzi" → certified word of another concept that an other wording was folded into */
@@ -100,8 +138,10 @@ function mainReadings(w: IndexWord): [number, string][] {
 // ------------------------------------------------------------ routing
 
 interface Route {
-  page: "search" | "entry" | "about" | "lists" | "list" | "analyze";
+  page: "search" | "entry" | "about" | "lists" | "list" | "analyze" | "errata";
   id?: number;
+  /** errata page: year (undefined = the latest with errata) */
+  year?: number;
   q?: string;
   lv?: Set<number>;
   /** list page: level (or UNLEVELED), dialect and local variety (0 = base) */
@@ -122,6 +162,8 @@ function parseRoute(): Route {
   if (path === "/about") return { page: "about" };
   if (path === "/lists") return { page: "lists" };
   if (path === "/analyze") return { page: "analyze" };
+  const e = path!.match(/^\/errata(?:\/(\d{3}))?$/);
+  if (e) return { page: "errata", year: e[1] ? Number(e[1]) : undefined };
   const m = path!.match(/^\/list\/(\d|n)\/(\d)(?:\/(\d))?$/);
   if (m) return { page: "list", level: parseLv(m[1]!), dialect: Number(m[2]), variety: Number(m[3] ?? 0) };
   const lv = new Set((params.get("lv") ?? "").split(",").filter(Boolean).map(parseLv).filter((l) => !Number.isNaN(l)));
@@ -139,11 +181,13 @@ function searchHash(q: string, lv: Set<number>) {
 async function render() {
   const r = parseRoute();
   document.body.dataset.page = r.page;
+  syncSearchBox(r);
   if (r.page === "entry") return renderEntry(r.id!);
   if (r.page === "about") return renderAbout();
   if (r.page === "lists") return renderLists();
   if (r.page === "list") return renderList(r.level!, r.dialect!, r.variety ?? 0);
   if (r.page === "analyze") return renderAnalyze();
+  if (r.page === "errata") return renderErrata(r.year);
   document.title = "植碘 ciidien・客語認證詞彙查詢";
   return renderSearch(r.q ?? "", r.lv ?? new Set());
 }
@@ -152,52 +196,123 @@ async function render() {
 
 let searchTimer: number | undefined;
 
+/**
+ * The search box in the header (bottom bar on phones) works on every page: typing on another
+ * page opens the search page (one history entry), further typing updates it in place.
+ */
+function setupSearchBox() {
+  const form = $<HTMLFormElement>("form.searchbar");
+  const input = $<HTMLInputElement>("#q");
+  const go = () => {
+    clearTimeout(searchTimer);
+    const r = parseRoute();
+    if (r.page === "search") {
+      history.replaceState(null, "", searchHash(input.value, r.lv ?? new Set()));
+      void render();
+    } else if (input.value.trim()) {
+      location.hash = searchHash(input.value, new Set());
+    }
+  };
+  const schedule = () => {
+    clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(go, 80);
+  };
+  // While an input method is composing (注音, 倉頡…) the text is not final: search once it is.
+  input.addEventListener("input", (ev) => {
+    if (!(ev as InputEvent).isComposing) schedule();
+  });
+  input.addEventListener("compositionend", schedule);
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    go();
+    // Hide the phone keyboard so the results show.
+    input.blur();
+  });
+}
+
+/** Keep the search box in step with the page: the query on the search page, emptied on pages unrelated to it. */
+function syncSearchBox(r: Route) {
+  const input = $<HTMLInputElement>("#q");
+  if (r.page === "search") {
+    if (input.value !== r.q) input.value = r.q ?? "";
+  } else if (r.page !== "entry" && document.activeElement !== input) {
+    input.value = "";
+  }
+}
+
+/**
+ * Dialect and level filters of the search page, inside the search box's form so they stay in
+ * view: under the box in the header on wide screens, above it in the bottom bar on phones.
+ */
+function setupFilters() {
+  const box = $("#filters");
+  const form = $<HTMLFormElement>("form.searchbar");
+  const toggle = $<HTMLButtonElement>(".filter-toggle");
+  box.innerHTML = `<p class="filter-label">腔調（不選＝各腔）</p>${dialectButtons()}
+    <p class="filter-label">級別（不選＝全部）</p><nav class="levels" aria-label="級別篩選">${idx.levels
+      .map((name, i) => `<button type="button" data-lv="${i}" title="${esc(name)}">${LEVEL_SHORT[i]}</button>`)
+      .join("")}<button type="button" data-lv="${UNLEVELED}" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</button></nav>`;
+  box.querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) =>
+    b.addEventListener("click", () => {
+      const s = selectedDialects();
+      const d = Number(b.dataset.d);
+      s.has(d) ? s.delete(d) : s.add(d);
+      saveDialects(s);
+      void render();
+    }),
+  );
+  box.querySelectorAll<HTMLButtonElement>(".levels button").forEach((b) =>
+    b.addEventListener("click", () => {
+      const r = parseRoute();
+      const set = new Set(r.lv);
+      const n = Number(b.dataset.lv);
+      set.has(n) ? set.delete(n) : set.add(n);
+      history.replaceState(null, "", searchHash(r.q ?? "", set));
+      void render();
+    }),
+  );
+  // Wide screens: the dropdown opens from the button, closes on Escape or a click elsewhere.
+  const setOpen = (open: boolean) => {
+    form.classList.toggle("open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+  };
+  toggle.addEventListener("click", () => setOpen(!form.classList.contains("open")));
+  document.addEventListener("click", (ev) => {
+    if (!form.contains(ev.target as Node)) setOpen(false);
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && form.classList.contains("open")) {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+  window.addEventListener("hashchange", () => setOpen(false));
+}
+
+/** The dropdown button's label: the filters in force (「篩選」 when none). */
+function filterLabel(ds: Set<number>, lv: Set<number>) {
+  const toggle = $<HTMLButtonElement>(".filter-toggle");
+  const levelLabel = (l: number) => (l === UNLEVELED ? UNLEVELED_NAME : LEVEL_SHORT[l]!);
+  const parts = [
+    [...ds].sort((a, b) => a - b).map(dialectName).join("、"),
+    [...lv].sort((a, b) => a - b).map(levelLabel).join("、"),
+  ].filter(Boolean);
+  toggle.textContent = parts.length ? parts.join("・") : "篩選";
+  toggle.title = parts.length ? `篩選：${parts.join("・")}` : "依腔調、級別篩選";
+  toggle.classList.toggle("active", parts.length > 0);
+}
+
 function renderSearch(q: string, lv: Set<number>) {
-  if (!document.querySelector("#q")) {
+  if (!document.querySelector("#results")) {
     app().innerHTML = `
-      <form class="searchbar" role="search" onsubmit="return false">
-        <input id="q" type="search" inputmode="search" autocomplete="off" autocapitalize="off" spellcheck="false"
-          placeholder="漢字、拼音（免聲調）或華語" aria-label="搜尋" />
-      </form>
-      ${dialectButtons()}
-      <nav class="levels" aria-label="級別篩選">${idx.levels
-        .map((name, i) => `<button type="button" data-lv="${i}" title="${esc(name)}">${LEVEL_SHORT[i]}</button>`)
-        .join("")}<button type="button" data-lv="${UNLEVELED}" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</button></nav>
       <p id="status" class="status" aria-live="polite"></p>
       <ol id="results" class="results"></ol>`;
-    const input = $<HTMLInputElement>("#q");
-    input.addEventListener("input", () => {
-      clearTimeout(searchTimer);
-      searchTimer = window.setTimeout(() => {
-        history.replaceState(null, "", searchHash(input.value, parseRoute().lv ?? new Set()));
-        void render();
-      }, 150);
-    });
-    app().querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) =>
-      b.addEventListener("click", () => {
-        const s = selectedDialects();
-        const d = Number(b.dataset.d);
-        s.has(d) ? s.delete(d) : s.add(d);
-        saveDialects(s);
-        void render();
-      }),
-    );
-    app().querySelectorAll<HTMLButtonElement>(".levels button").forEach((b) =>
-      b.addEventListener("click", () => {
-        const r = parseRoute();
-        const set = new Set(r.lv);
-        const n = Number(b.dataset.lv);
-        set.has(n) ? set.delete(n) : set.add(n);
-        history.replaceState(null, "", searchHash(r.q ?? "", set));
-        void render();
-      }),
-    );
   }
   const ds = selectedDialects();
-  const input = $<HTMLInputElement>("#q");
-  if (input.value !== q) input.value = q;
-  app().querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) => b.setAttribute("aria-pressed", String(ds.has(Number(b.dataset.d)))));
-  app().querySelectorAll<HTMLButtonElement>(".levels button").forEach((b) => b.setAttribute("aria-pressed", String(lv.has(Number(b.dataset.lv)))));
+  const box = $("#filters");
+  box.querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) => b.setAttribute("aria-pressed", String(ds.has(Number(b.dataset.d)))));
+  box.querySelectorAll<HTMLButtonElement>(".levels button").forEach((b) => b.setAttribute("aria-pressed", String(lv.has(Number(b.dataset.lv)))));
+  filterLabel(ds, lv);
 
   const status = $("#status");
   const list = $("#results");
@@ -205,12 +320,13 @@ function renderSearch(q: string, lv: Set<number>) {
   if (!q.trim()) {
     status.textContent = `${idx.year} 年度客語能力認證詞彙・${idx.concepts.length} 個詞義、${idx.words.length} 個詞・目前範圍：${scope}`;
     list.innerHTML = "";
+    watchListEnd(list, undefined);
     return;
   }
-  const { hits, total } = search(items, q, lv, ds);
+  const { hits: all, total } = getSearcher().search(q, lv, ds);
+  const hits = all.slice(0, RESULT_LIMIT);
   status.textContent = total ? `${total} 筆（${scope}）${total > hits.length ? `，顯示前 ${hits.length} 筆` : ""}` : `查無結果（${scope}）`;
-  list.innerHTML = hits
-    .map(({ word: w, via }) => {
+  const row = ({ word: w, via }: Hit) => {
       const gloss = idx.concepts[w[2]]![3];
       const levels = [...new Set(conceptsOf(w).map((c) => idx.concepts[c]![0]))];
       const rd = mainReadings(w)
@@ -223,8 +339,36 @@ function renderSearch(q: string, lv: Set<number>) {
         <span class="hw">${esc(w[1])}</span>${certified(w) ? levels.map(levelBadge).join("") : ""}${tag}
         <span class="rds">${rd}</span>
         <span class="gl">${esc(gloss)}</span></a></li>`;
-    })
-    .join("");
+  };
+  // Only the first batch is drawn now, so typing stays quick; the rest follow on scrolling.
+  let shown = 0;
+  const drawMore = () => {
+    const next = hits.slice(shown, shown + RESULT_BATCH);
+    list.insertAdjacentHTML("beforeend", next.map(row).join(""));
+    shown += next.length;
+    return shown < hits.length;
+  };
+  list.innerHTML = "";
+  watchListEnd(list, drawMore() ? drawMore : undefined);
+}
+
+let listEnd: IntersectionObserver | undefined;
+/** Call `more` whenever the end of `list` comes near the screen, until it returns false. */
+function watchListEnd(list: HTMLElement, more: (() => boolean) | undefined) {
+  listEnd?.disconnect();
+  listEnd = undefined;
+  if (!more) return;
+  const sentinel = document.querySelector("#results-end") ?? list.insertAdjacentElement("afterend", Object.assign(document.createElement("div"), { id: "results-end" }))!;
+  listEnd = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting) && !more()) {
+        listEnd?.disconnect();
+        listEnd = undefined;
+      }
+    },
+    { rootMargin: "800px 0px" },
+  );
+  listEnd.observe(sentinel);
 }
 
 // ------------------------------------------------------------ entry page
@@ -650,20 +794,39 @@ function mainReadingIn(w: IndexWord, ci: number, d: number): string {
 const listHash = (l: number, d: number, v = 0) => `#/list/${lvParam(l)}/${d}${v ? `/${v}` : ""}`;
 const levelName = (l: number) => (l === UNLEVELED ? UNLEVELED_NAME : (idx.levels[l] ?? "?"));
 
-/** Overview: entries of every (level, dialect) list of the year, and the words without a level. */
+/**
+ * Concepts of level `l` where local variety `v` of dialect `d` has wordings of its own: hanzi other
+ * than the base headword's (六堆「鴨胲仔」 for 苗栗「電球仔」), the variety's fallback included.
+ */
+function varietyDiffers(ci: number, d: number, v: number): boolean {
+  const local = varietyWordings(ci, d, v);
+  if (!local) return false;
+  const base = headwordOf(ci, d)?.[1];
+  const mine = new Set(local.map((r) => wordsById.get(r[3])?.[1]));
+  return mine.size !== 1 || !mine.has(base);
+}
+
+/**
+ * Overview: entries of every (level, dialect) list of the year, and the words without a level.
+ * Dialects with local varieties (四縣, 饒平) get a column each: the base one counts the whole list,
+ * the others the entries where the variety's wording differs from the base; each links to the
+ * variety's whole list.
+ */
 function renderLists() {
   document.title = "各級各腔詞表・植碘 ciidien";
   const nd = idx.dialects.length;
   const nl = idx.levels.length;
-  const count = idx.levels.map(() => new Array<number>(nd).fill(0));
+  /** columns: [dialect, variety] (variety 0 = the dialect's base list) */
+  const columns: [number, number][] = idx.dialects.flatMap((_, d) => (idx.varieties[d] ?? [undefined]).map((__, v) => [d, v] as [number, number]));
+  const count = idx.levels.map(() => new Array<number>(columns.length).fill(0));
   const concepts = new Array<number>(nl).fill(0);
-  const everyDialect = new Array<number>(nl).fill(0);
   idx.concepts.forEach(([l], ci) => {
     // As on the 客委會 sheet: an entry with only a local variety's wording (四縣「【賭拗蠻】」) counts.
     const ds = new Set((wordsByConcept.get(ci) ?? []).flatMap((w) => listedIn(w, ci)));
     concepts[l]!++;
-    if (ds.size === nd) everyDialect[l]!++;
-    for (const d of ds) count[l]![d]!++;
+    columns.forEach(([d, v], k) => {
+      if (v ? varietyDiffers(ci, d, v) : ds.has(d)) count[l]![k]!++;
+    });
   });
   const unleveled = new Array<number>(nd).fill(0);
   let unleveledWords = 0;
@@ -678,24 +841,55 @@ function renderLists() {
       .filter(([sd, sl]) => sd === d && sl === l)
       .map(([, , f, sh]) => `${f}（${sh}）`)
       .join("\n");
-  const cell = (n: number, href: string, title = "") =>
-    n ? `<td><a href="${href}"${title ? ` title="${esc(title)}"` : ""}>${n}</a></td>` : `<td class="none">—</td>`;
+  const cell = (n: number, href: string, title = "", cls = "") =>
+    n
+      ? `<td${cls ? ` class="${cls}"` : ""}><a href="${href}"${title ? ` title="${esc(title)}"` : ""}>${n}</a></td>`
+      : `<td class="none${cls ? ` ${cls}` : ""}">—</td>`;
+  /** Tooltip of a variety's cell: what the number counts, then the source file. */
+  const varietyTitle = (d: number, v: number, l: number) =>
+    `用字和${varietyName(d, 0)}不同的詞條數；點選列出${varietyName(d, v)}的完整詞表\n${source(l, d)}`;
+  /** a dialect's first column starts a group (divider line); the others are its local varieties */
+  const sub = (k: number) => (columns[k]![1] ? "var" : "grp");
   const levelRows = idx.levels.map(
-    (name, l) => `<tr><th scope="row">${esc(name)}</th>${count[l]!.map((n, d) => cell(n, listHash(l, d), source(l, d))).join("")}
-      <td>${concepts[l]}</td><td>${everyDialect[l]}</td></tr>`,
+    (name, l) => `<tr><th scope="row">${esc(name)}</th>${columns
+      .map(([d, v], k) => cell(count[l]![k]!, listHash(l, d, v), v ? varietyTitle(d, v, l) : source(l, d), sub(k)))
+      .join("")}<td class="grp">${concepts[l]}</td></tr>`,
   );
-  const totals = idx.dialects.map((_, d) => sum(count.map((r) => r[d]!)));
+  const totals = columns.map((_, k) => sum(count.map((r) => r[k]!)));
+  const head1 = idx.dialects
+    .map((x, d) => {
+      const vs = idx.varieties[d];
+      return vs ? `<th scope="colgroup" colspan="${vs.length}" class="grp">${esc(x.name)}</th>` : `<th scope="col" rowspan="2" class="grp">${esc(x.name)}</th>`;
+    })
+    .join("");
+  const head2 = columns
+    .filter(([d]) => idx.varieties[d])
+    .map(([d, v]) => `<th scope="col" class="${v ? "var" : "grp"}"${v ? ` title="用字和${esc(varietyName(d, 0))}不同的詞條數"` : ""}>${esc(varietyName(d, v))}</th>`)
+    .join("");
+  const unleveledCells = idx.dialects
+    .map((_, d) => {
+      const span = idx.varieties[d]?.length ?? 1;
+      const n = unleveled[d]!;
+      const attrs = `${span > 1 ? ` colspan="${span}"` : ""} class="grp${n ? "" : " none"}"`;
+      return n ? `<td${attrs}><a href="${listHash(UNLEVELED, d)}">${n}</a></td>` : `<td${attrs}>—</td>`;
+    })
+    .join("");
+  const varietyNote = Object.entries(idx.varieties)
+    .map(([d, vs]) => `${esc(dialectName(Number(d)))}分${vs.map((x) => esc(x.name)).join("、")}`)
+    .join("，");
   app().innerHTML = `
     <article class="lists">
       <h1>各級各腔詞表</h1>
-      <p class="status">${idx.year} 年度客語能力認證基本詞彙。數字是各腔詞表的詞條數，點選可列出整份詞表；「—」表示沒有這份詞表。「詞義」是同級別同編號的詞義數，「五腔」是五腔都有詞條的詞義數。</p>
+      <p class="status">${idx.year} 年度客語能力認證基本詞彙。數字是各腔詞表的詞條數，點選可列出整份詞表；「—」表示沒有這份詞表。「詞義」是同級別同編號的詞義數。</p>
       <div class="matrix-wrap"><table class="matrix">
-        <thead><tr><th></th>${idx.dialects.map((x) => `<th scope="col">${esc(x.name)}</th>`).join("")}<th scope="col" title="同級別同編號為一個詞義">詞義</th><th scope="col" title="五腔都有詞條的詞義">五腔</th></tr></thead>
+        <thead><tr><th rowspan="2"></th>${head1}<th scope="col" rowspan="2" class="grp" title="同級別同編號為一個詞義">詞義</th></tr>
+          <tr>${head2}</tr></thead>
         <tbody>${levelRows.join("")}
-          <tr class="total"><th scope="row">合計</th>${totals.map((n) => `<td>${n}</td>`).join("")}<td>${sum(concepts)}</td><td>${sum(everyDialect)}</td></tr>
-          <tr class="unleveled"><th scope="row" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</th>${unleveled.map((n, d) => cell(n, listHash(UNLEVELED, d))).join("")}<td colspan="2">共 ${unleveledWords} 詞</td></tr>
+          <tr class="total"><th scope="row">合計</th>${totals.map((n, k) => `<td class="${sub(k)}">${n}</td>`).join("")}<td class="grp">${sum(concepts)}</td></tr>
+          <tr class="unleveled"><th scope="row" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</th>${unleveledCells}<td class="grp" title="未分級的詞數（各腔共有的詞算一個）">${unleveledWords}</td></tr>
         </tbody>
       </table></div>
+      <p class="note">${varietyNote}。第一欄是整份詞表的詞條數，其他地方的數字是用字和第一欄不同的詞條數（【】裡的地方說法，美濃沒有標示的沿用六堆），點選仍列出該地方的完整詞表。</p>
       <p class="note">${UNLEVELED_NAME}：${esc(UNLEVELED_TITLE)}。這些說法和主詞漢字不同，另立為詞，但不在認證詞彙表上，所以沒有級別。各腔的數字是該腔有這個說法的詞數，同一個詞可能多腔共有。</p>
       <details class="sources">
         <summary>原始檔案（${idx.sources.length} 份）</summary>
@@ -707,6 +901,11 @@ function renderLists() {
         </table>
         <p>原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a></p>
       </details>
+      ${
+        idx.errataYears?.length
+          ? `<p class="errata-link"><a href="#/errata">勘誤表</a>：整理 ${idx.year} 年度原始檔時對錯字、缺漏、分類、詞性和造字所做的更正，逐筆列出。</p>`
+          : ""
+      }
     </article>`;
   window.scrollTo(0, 0);
 }
@@ -1038,6 +1237,114 @@ function renderAnalyze() {
   window.scrollTo(0, 0);
 }
 
+// ------------------------------------------------------------ errata
+
+/** Kinds in ERRATUM_KINDS order (src/errata.ts): heading, and what the section's fixes are. */
+const ERRATUM_INFO: [string, string][] = [
+  ["個別更正", "原始檔個別儲存格的錯字、缺漏與誤植，逐筆判斷後更正（data/mapping/corrections.tsv）。"],
+  ["分類", "分類欄的編號和詞目編號（分類-流水號）不一致時，以編號為準，改用同級別該編號的分類。"],
+  ["詞性", "詞性欄大量錯誤的詞表（不是整欄錯位），在其他四腔都收錄且詞性一致時，改用四腔的詞性。"],
+  ["造字", "原始檔中的造字（私用區字元）改為 Unicode 漢字；「刪除」是詞目或例句多出的造字。"],
+];
+/** Display order of the kinds: the long part-of-speech list last. */
+const ERRATUM_ORDER = [0, 1, 3, 2];
+const FIELD_NAME: Record<string, string> = {
+  code: "編號",
+  headword: "詞目",
+  pinyin: "標音",
+  gloss: "華語詞義",
+  glossExamples: "華語詞義／例句",
+  examples: "例句",
+  translations: "翻譯",
+  note: "備註",
+  pos: "詞性",
+  pos1: "詞性",
+  pos2: "詞性",
+  category: "分類",
+};
+
+/** 中高級 and 高級 sheets have one 華語詞義/例句 column, which corrections of `examples` also match. */
+const fieldName = (e: SiteErratum) => (e[5] === "examples" && e[2] >= 3 ? FIELD_NAME.glossExamples! : (FIELD_NAME[e[5]] ?? e[5]));
+
+const errataCache = new Map<number, Promise<SiteErratum[]>>();
+function loadErrata(year: number): Promise<SiteErratum[]> {
+  if (!errataCache.has(year)) {
+    errataCache.set(
+      year,
+      fetch(`data/errata/${year}.json`).then((r) => {
+        if (!r.ok) throw new Error(`${r.status} errata/${year}.json`);
+        return r.json() as Promise<SiteErratum[]>;
+      }),
+    );
+  }
+  return errataCache.get(year)!;
+}
+
+/** Fixes npm run extract made to one year's source files, by kind. */
+async function renderErrata(year?: number) {
+  const years = idx.errataYears ?? [];
+  const y = year ?? years.at(-1);
+  document.title = "勘誤表・植碘 ciidien";
+  if (y === undefined || !years.includes(y)) {
+    app().innerHTML = `<p class="status">沒有${y ? ` ${y} 年度的` : ""}勘誤表。<a href="#/errata">看勘誤表</a></p>`;
+    return;
+  }
+  document.title = `${y} 年度勘誤表・植碘 ciidien`;
+  let rows: SiteErratum[];
+  try {
+    rows = await loadErrata(y);
+  } catch {
+    app().innerHTML = `<p class="status">勘誤表載入失敗，請重新整理。</p>`;
+    return;
+  }
+  if (parseRoute().page !== "errata") return;
+  const value = (s: string, empty: string) => (s ? esc(s).replace(/\n/g, "<br>") : `<span class="empty">${empty}</span>`);
+  const where = (e: SiteErratum) => {
+    const hw = e[9] ? `<a href="#/w/${e[9]}">${esc(e[4])}</a>` : esc(e[4]);
+    return `<span class="dn">${esc(dialectName(e[1]))}</span>${levelBadge(e[2])}<span class="code">${esc(e[3])}</span><span class="hw">${hw}</span>`;
+  };
+  const sections = ERRATUM_ORDER.map((k) => {
+    const list = rows.filter((e) => e[0] === k);
+    if (!list.length) return "";
+    const [title, what] = ERRATUM_INFO[k]!;
+    // Every fix of a kind may give the same reason; then it is said once, above the list.
+    const reasons = new Set(list.map((e) => e[8]));
+    const shared = reasons.size === 1;
+    const items = list
+      .map((e) => {
+        const from = k === 3 ? `<code>${esc(e[6])}</code>` : value(e[6], "（空白）");
+        const to = value(e[7], k === 3 ? "（刪除）" : "（空白）");
+        return `<li><div class="where">${where(e)}<span class="field">${esc(fieldName(e))}</span></div>
+          <div class="fix"><span class="from">${from}</span><span class="arrow" aria-label="改為">→</span><span class="to">${to}</span></div>
+          ${shared || !e[8] ? "" : `<p class="why">${esc(e[8])}</p>`}</li>`;
+      })
+      .join("");
+    const body = `<p class="what">${esc(what)}${shared && list[0]![8] && k !== 1 && k !== 2 ? `<br>${esc(list[0]![8])}` : ""}</p><ol class="errata">${items}</ol>`;
+    // The long lists start folded.
+    return list.length > 50
+      ? `<details class="errata-group"><summary><h2>${esc(title)}（${list.length}）</h2></summary>${body}</details>`
+      : `<section class="errata-group"><h2>${esc(title)}（${list.length}）</h2>${body}</section>`;
+  }).join("");
+  const counts = ERRATUM_ORDER.map((k) => [k, rows.filter((e) => e[0] === k).length] as const)
+    .filter(([, n]) => n)
+    .map(([k, n]) => `${ERRATUM_INFO[k]![0]} ${n}`)
+    .join("、");
+  const chips =
+    years.length > 1
+      ? `<nav class="chips" aria-label="年度">${years.map((x) => `<a href="#/errata/${x}"${x === y ? ` aria-current="page"` : ""}>${x}</a>`).join("")}</nav>`
+      : "";
+  app().innerHTML = `
+    <article class="lists errata-page">
+      <a class="back" href="#/lists">← 各級各腔詞表</a>
+      <h1>${y} 年度勘誤表</h1>
+      ${chips}
+      <p class="status">本站整理 ${y} 年度原始檔時所做的更正，共 ${rows.length} 筆：${counts}。詞目是原始檔的寫法${y === idx.year ? "，點選看詞條" : ""}。</p>
+      <p class="note">以下不逐筆列出的一般整理：全形與半形標點、多餘的空白與換行、相容漢字與零寬字元、歇後語破折號統一為「——」、例句和翻譯其中一句以句號結尾時兩句都補上句號、詞性1 和詞性2 相同時只留一個。原始資料仍以<a href="${DOWNLOAD_PAGE}" rel="noopener">客家委員會公布的檔案</a>為準。</p>
+      ${sections}
+    </article>`;
+  window.scrollTo(0, 0);
+}
+
 // ------------------------------------------------------------ about page
 
 function renderAbout() {
@@ -1061,12 +1368,43 @@ function renderAbout() {
       此開放資料依政府資料開放授權條款（Open Government Data License）進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。<br>
       政府資料開放授權條款：<a href="https://data.gov.tw/license">https://data.gov.tw/license</a></p>
       <p>資料集：<a href="https://data.gov.tw/dataset/176002">客家委員會各年度認證教材詞彙及音檔</a>；原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a>。</p>
-      <p>本站資料經程式整理（拆分欄位、解析標示符號、配對例句與翻譯、跨腔合併），內容可能與原始檔案有出入，亦不代表客家委員會立場。請以原始檔案為準。</p>
-      <p>資料建置日期：${esc(idx.built)}</p>
+      <p>本站資料經程式整理（拆分欄位、解析標示符號、配對例句與翻譯、跨腔合併），內容可能與原始檔案有出入，亦不代表客家委員會立場。請以原始檔案為準。${
+        idx.errataYears?.length ? `本站對原始檔所做的更正列在<a href="#/errata">勘誤表</a>。` : ""
+      }</p>
+      <h2>字型</h2>
+      <p>罕用漢字（如「𠊎」）在裝置缺字時，以全字庫正宋體顯示。</p>
+      <p class="attribution">全字庫正宋體　國家發展委員會<br>
+      此開放資料依政府資料開放授權條款（Open Government Data License）進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。<br>
+      來源：<a href="https://www.cns11643.gov.tw/">CNS11643 中文標準交換碼全字庫</a></p>
+      <h2>版本</h2>
+      <p>${esc(versionText())}・資料建置日期 ${esc(idx.built)}<br>
+      原始碼：<a href="https://github.com/stellarator-studio/ciidien">GitHub</a></p>
     </article>`;
 }
 
 // ------------------------------------------------------------ boot
+
+/** 「v0.1.0（abc1234）」 */
+const versionText = () => `v${__APP_VERSION__}${__APP_COMMIT__ ? `（${__APP_COMMIT__}）` : ""}`;
+
+/** Version and commit beside the logo. */
+function renderVersion() {
+  const ver = $<HTMLAnchorElement>("header .ver");
+  ver.textContent = versionText();
+  ver.title = `植碘 ciidien ${versionText()}・${idx.year} 年度資料`;
+}
+
+/** Height of the bottom search bar on phones (filters included), for the page's bottom padding. */
+function trackSearchBarHeight() {
+  const form = $("form.searchbar");
+  const set = () => {
+    const fixed = getComputedStyle(form).position === "fixed";
+    document.documentElement.style.setProperty("--bottom-bar", fixed ? `${form.offsetHeight}px` : "0px");
+  };
+  new ResizeObserver(set).observe(form);
+  window.addEventListener("resize", set);
+  set();
+}
 
 async function boot() {
   try {
@@ -1089,7 +1427,12 @@ async function boot() {
       if (head) (varietyHeads.get(id) ?? varietyHeads.set(id, []).get(id)!).push([ci, d, v]);
     }
   }
-  items = buildIndex(idx);
+  // Build the search index once the page is drawn, unless a search needs it first.
+  buildIndexWhenIdle();
+  renderVersion();
+  setupSearchBox();
+  setupFilters();
+  trackSearchBarHeight();
   window.addEventListener("hashchange", () => void render());
   await render();
 }

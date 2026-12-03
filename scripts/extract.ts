@@ -3,6 +3,7 @@
  *
  *   data/snapshots/<year>/<dialect>.jsonl   one entry per line, per dialect
  *   data/snapshots/<year>/sources.json      which file/sheet each (dialect, level) list came from
+ *   data/snapshots/<year>/errata.tsv        every fix made to the source's content (src/errata.ts)
  *   data/ids.tsv                            merged-word IDs; assigned once, never renumbered
  *   data/id-aliases.tsv                     retired IDs → the ID that replaced them
  *
@@ -12,15 +13,15 @@
  * A category whose number differs from the code's (「分類-流水號」) is replaced by the level's
  * category with that number.
  * In lists whose part-of-speech column is unreliable (POS_FROM_OTHER_DIALECTS), a part of speech the
- * other four dialects all agree on replaces the list's own; the changes go to
- * .work/reports/pos-from-other-dialects-<year>.tsv.
+ * other four dialects all agree on replaces the list's own.
  *
  * Usage: npm run extract -- [year ...]      (default: 115)
  * Parse issues go to .work/reports/extract-<year>.tsv for review.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { extractSheet, type Correction, type Field, type PuaMap } from "../src/extract.ts";
+import { ERRATUM_KINDS, formatErrata, type Erratum } from "../src/errata.ts";
+import { extractSheet, type Correction, type Field, type PrivateUseHit, type PuaMap } from "../src/extract.ts";
 import { assignWordIds, compareCodes, formatIds, groupConcepts, parseIds } from "../src/merge.ts";
 import { DIALECTS, LEVELS, type DialectId, type Entry, type Issue, type Level, type SourceFile } from "../src/model.ts";
 import { readWorkbook } from "../src/raw/spreadsheet.ts";
@@ -47,12 +48,16 @@ function readTsv<T>(path: string): T[] {
   return rows.map((r) => Object.fromEntries(r.split("\t").map((v, i) => [cols[i], v])) as T);
 }
 
-function readPua(): PuaMap {
-  const map: PuaMap = new Map();
-  for (const r of readTsv<{ codepoint: string; replacement: string }>(PUA_TSV)) {
-    map.set(String.fromCodePoint(parseInt(r.codepoint.replace(/^U\+/, ""), 16)), r.replacement ?? "");
-  }
-  return map;
+interface PuaRow {
+  codepoint: string;
+  replacement: string;
+  evidence: string;
+}
+
+const puaChar = (r: PuaRow) => String.fromCodePoint(parseInt(r.codepoint.replace(/^U\+/, ""), 16));
+
+function readPua(rows: PuaRow[]): PuaMap {
+  return new Map(rows.map((r) => [puaChar(r), r.replacement ?? ""]));
 }
 
 interface CorrectionRow {
@@ -63,21 +68,31 @@ interface CorrectionRow {
   field: string;
   from: string;
   to: string;
+  reason: string;
 }
 
 /** Corrections of one year; "\n" in from/to is a line break. */
-function readCorrections(year: string): Correction[] {
+function readCorrections(year: string): (Correction & { reason: string })[] {
   const unescape = (s: string | undefined) => (s ?? "").replace(/\\n/g, "\n");
   return readTsv<CorrectionRow>(CORRECTIONS_TSV)
     .filter((r) => r.year === year)
-    .map((r) => ({ dialect: r.dialect as DialectId, level: Number(r.level) as Level, code: r.code, field: r.field as Field, from: unescape(r.from), to: unescape(r.to) }));
+    .map((r) => ({
+      dialect: r.dialect as DialectId,
+      level: Number(r.level) as Level,
+      code: r.code,
+      field: r.field as Field,
+      from: unescape(r.from),
+      to: unescape(r.to),
+      reason: r.reason ?? "",
+    }));
 }
 
 /**
  * Category from the code: 115 codes are「分類-流水號」, so a category cell with another number
  * (or none) is a slip. Uses the name the level's other entries give that number.
+ * Returns the entries changed.
  */
-function fixCategories(entries: Entry[], issues: Issue[]): number {
+function fixCategories(entries: Entry[], issues: Issue[]): { entry: Entry; from: string }[] {
   const names = new Map<string, Map<string, number>>();
   const num = (s: string) => /^\d+/.exec(s)?.[0];
   for (const e of entries) {
@@ -86,7 +101,7 @@ function fixCategories(entries: Entry[], issues: Issue[]): number {
     const m = names.get(k) ?? names.set(k, new Map()).get(k)!;
     m.set(e.category, (m.get(e.category) ?? 0) + 1);
   }
-  let fixed = 0;
+  const fixed: { entry: Entry; from: string }[] = [];
   for (const e of entries) {
     if (e.category && num(e.category) === num(e.code)) continue;
     const m = names.get(`${e.level}|${num(e.code)}`);
@@ -95,8 +110,8 @@ function fixCategories(entries: Entry[], issues: Issue[]): number {
       issues.push({ where: `${e.dialect} ${LEVELS[e.level]} ${e.code}`, kind: "category", detail: `no category numbered like the code: ${e.category}` });
       continue;
     }
+    fixed.push({ entry: e, from: e.category });
     e.category = name;
-    fixed++;
   }
   return fixed;
 }
@@ -131,6 +146,47 @@ function fixPosFromOtherDialects(entries: Entry[]): { entry: Entry; from: string
   return changed;
 }
 
+/**
+ * The year's errata (src/errata.ts), in entry order: corrections, categories and parts of speech
+ * taken from elsewhere, private-use characters replaced.
+ */
+function collectErrata(
+  entries: Entry[],
+  fixes: {
+    corrections: (Correction & { reason: string })[];
+    categoriesFixed: { entry: Entry; from: string }[];
+    posFixed: { entry: Entry; from: string[] }[];
+    privateUse: (PrivateUseHit & { dialect: DialectId; level: Level })[];
+    puaRows: PuaRow[];
+  },
+): Erratum[] {
+  const byKey = new Map(entries.map((e) => [`${e.dialect}|${e.level}|${e.code}`, e]));
+  const at = (dialect: DialectId, level: Level, code: string) => {
+    const e = byKey.get(`${dialect}|${level}|${code}`);
+    return { dialect, level, code, headword: e?.raw.headword ?? "" };
+  };
+  const errata: Erratum[] = [];
+  for (const c of fixes.corrections) errata.push({ kind: "cell", ...at(c.dialect, c.level, c.code), field: c.field, from: c.from, to: c.to, reason: c.reason });
+  for (const { entry: e, from } of fixes.categoriesFixed) {
+    errata.push({ kind: "category", ...at(e.dialect, e.level, e.code), field: "category", from, to: e.category, reason: "分類欄和編號（分類-流水號）不一致，依編號改用同級別該編號的分類" });
+  }
+  for (const { entry: e, from } of fixes.posFixed) {
+    errata.push({ kind: "pos", ...at(e.dialect, e.level, e.code), field: "pos", from: from.join("、"), to: e.pos.join("、"), reason: "這份詞表的詞性欄大量錯誤；改用其他四腔一致的詞性" });
+  }
+  const evidence = new Map(fixes.puaRows.map((r) => [puaChar(r), r]));
+  for (const h of fixes.privateUse) {
+    const r = evidence.get(h.char);
+    const cp = `U+${h.char.codePointAt(0)!.toString(16).toUpperCase()}`;
+    errata.push({ kind: "pua", ...at(h.dialect, h.level, h.code), field: h.field, from: cp, to: r?.replacement ?? "", reason: r?.evidence ?? "" });
+  }
+  const order = new Map(entries.map((e, i) => [`${e.dialect}|${e.level}|${e.code}`, i]));
+  return errata.sort(
+    (a, b) =>
+      ERRATUM_KINDS.indexOf(a.kind) - ERRATUM_KINDS.indexOf(b.kind) ||
+      (order.get(`${a.dialect}|${a.level}|${a.code}`) ?? 0) - (order.get(`${b.dialect}|${b.level}|${b.code}`) ?? 0),
+  );
+}
+
 interface AliasRow {
   id: string;
   same_as: string;
@@ -149,7 +205,8 @@ function main(): void {
   const manifest = readTsv<ManifestRow>(join(RAW, "manifest.tsv"));
   const ids = existsSync(IDS) ? parseIds(readFileSync(IDS, "utf8")) : [];
   const aliases = existsSync(ALIASES) ? readTsv<AliasRow>(ALIASES) : [];
-  const pua = readPua();
+  const puaRows = readTsv<PuaRow>(PUA_TSV);
+  const pua = readPua(puaRows);
   const contractions = new Set(readTsv<{ hanzi: string }>(CONTRACTIONS_TSV).map((r) => r.hanzi));
 
   for (const year of years) {
@@ -158,6 +215,7 @@ function main(): void {
     const issues: Issue[] = [];
     const entries: Entry[] = [];
     const sources: SourceFile[] = [];
+    const privateUse: (PrivateUseHit & { dialect: DialectId; level: Level })[] = [];
     for (const f of files) {
       for (const sheet of readWorkbook(readFileSync(join(RAW, f.saved_path)))) {
         const res = extractSheet(Number(year), f.saved_path, sheet, { pua, contractions, corrections });
@@ -167,6 +225,7 @@ function main(): void {
         }
         entries.push(...res.entries);
         issues.push(...res.issues);
+        if (res.level !== undefined && res.dialect) privateUse.push(...res.privateUse.map((h) => ({ ...h, dialect: res.dialect!, level: res.level! })));
       }
     }
     sortEntries(entries);
@@ -188,6 +247,8 @@ function main(): void {
     }
     sources.sort((a, b) => a.level - b.level || dialectIndex.get(a.dialect)! - dialectIndex.get(b.dialect)!);
     writeFileSync(join(outDir, "sources.json"), JSON.stringify(sources, null, 1) + "\n");
+    const errata = collectErrata(entries, { corrections, categoriesFixed, posFixed, privateUse, puaRows });
+    writeFileSync(join(outDir, "errata.tsv"), formatErrata(errata));
 
     const concepts = groupConcepts(entries);
     const added = assignWordIds(concepts, ids);
@@ -226,16 +287,16 @@ function main(): void {
     mkdirSync(REPORTS, { recursive: true });
     const report = ["where\tkind\tdetail", ...issues.map((i) => [i.where, i.kind, i.detail.replace(/\s+/g, " ")].join("\t"))];
     writeFileSync(join(REPORTS, `extract-${year}.tsv`), report.join("\n") + "\n");
-    const posReport = ["dialect\tlevel\tcode\theadword\tfrom\tto", ...posFixed.map(({ entry: e, from }) => [e.dialect, LEVELS[e.level], e.code, e.raw.headword, from.join("、"), e.pos.join("、")].join("\t"))];
-    writeFileSync(join(REPORTS, `pos-from-other-dialects-${year}.tsv`), posReport.join("\n") + "\n");
 
     const kinds = new Map<string, number>();
     for (const i of issues) kinds.set(i.kind, (kinds.get(i.kind) ?? 0) + 1);
     const words = concepts.reduce((n, c) => n + c.words.length, 0);
     console.log(`${year}: ${entries.length} entries from ${files.length} files → ${concepts.length} concepts, ${words} words (${added} new IDs)`);
     for (const d of DIALECTS) console.log(`  ${d.name}: ${entries.filter((e) => e.dialect === d.id).length}`);
-    console.log(`  categories fixed from codes: ${categoriesFixed}`);
+    console.log(`  categories fixed from codes: ${categoriesFixed.length}`);
     console.log(`  parts of speech taken from the other dialects: ${posFixed.length}`);
+    console.log(`  private-use characters replaced: ${privateUse.length}`);
+    console.log(`  errata: ${errata.length}`);
     console.log(`  issues: ${issues.length}`);
     for (const [k, n] of [...kinds].sort((a, b) => b[1] - a[1])) console.log(`    ${n}\t${k}`);
   }
