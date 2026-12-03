@@ -71,11 +71,11 @@ interface CorrectionRow {
   reason: string;
 }
 
-/** Corrections of one year; "\n" in from/to is a line break. */
+/** Corrections of one year (the year column may list several: "114,115"); "\n" in from/to is a line break. */
 function readCorrections(year: string): (Correction & { reason: string })[] {
   const unescape = (s: string | undefined) => (s ?? "").replace(/\\n/g, "\n");
   return readTsv<CorrectionRow>(CORRECTIONS_TSV)
-    .filter((r) => r.year === year)
+    .filter((r) => r.year.split(",").includes(year))
     .map((r) => ({
       dialect: r.dialect as DialectId,
       level: Number(r.level) as Level,
@@ -117,11 +117,14 @@ function fixCategories(entries: Entry[], issues: Issue[]): { entry: Entry; from:
 }
 
 /**
- * Lists whose part-of-speech column is unreliable in the source: 115 詔安 中高級 differs from the
- * other four dialects in 278 of the concepts they agree on (公務員、砂耙「動詞」, 窟「短語」), in
- * runs of rows rather than a plain shift.
+ * Lists whose part-of-speech column is unreliable in the source: 114 and 115 詔安 中高級 differ from
+ * the other four dialects in 273 of the concepts they agree on (公務員、砂耙「動詞」, 窟「短語」), in
+ * runs of rows rather than a plain shift; the same rows both years.
  */
-const POS_FROM_OTHER_DIALECTS: { year: number; dialect: DialectId; level: Level }[] = [{ year: 115, dialect: "zhaoan", level: 3 }];
+const POS_FROM_OTHER_DIALECTS: { year: number; dialect: DialectId; level: Level }[] = [
+  { year: 114, dialect: "zhaoan", level: 3 },
+  { year: 115, dialect: "zhaoan", level: 3 },
+];
 
 /**
  * Part of speech of the lists in POS_FROM_OTHER_DIALECTS: where every other dialect has the

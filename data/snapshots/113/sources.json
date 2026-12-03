@@ -1,0 +1,37 @@
+[
+ {
+  "dialect": "sixian",
+  "level": 4,
+  "file": "113年高級詞彙-四縣腔.xlsx",
+  "sheet": "高級-四縣",
+  "zipUrl": "https://elearning.hakka.gov.tw/hakka/api/download/79/113%20%E5%B9%B4%E5%BA%A6%E5%AE%A2%E8%AA%9E%E8%83%BD%E5%8A%9B%E8%AA%8D%E8%AD%89%E9%AB%98%E7%B4%9A%E8%A9%9E%E5%BD%99%E9%9F%B3%E6%AA%94%20%EF%BC%88%E5%9B%9B%E7%B8%A3%E8%85%94%EF%BC%89%E4%B8%8B%E8%BC%89.zip"
+ },
+ {
+  "dialect": "hailu",
+  "level": 4,
+  "file": "113年高級詞彙-海陸腔.xlsx",
+  "sheet": "高級-海陸",
+  "zipUrl": "https://elearning.hakka.gov.tw/hakka/api/download/79/113%20%E5%B9%B4%E5%BA%A6%E5%AE%A2%E8%AA%9E%E8%83%BD%E5%8A%9B%E8%AA%8D%E8%AD%89%E9%AB%98%E7%B4%9A%E8%A9%9E%E5%BD%99%E9%9F%B3%E6%AA%94%20%EF%BC%88%E6%B5%B7%E9%99%B8%E8%85%94%EF%BC%89%E4%B8%8B%E8%BC%89.zip"
+ },
+ {
+  "dialect": "dabu",
+  "level": 4,
+  "file": "113年高級詞彙-大埔腔.xlsx",
+  "sheet": "高級-大埔",
+  "zipUrl": "https://elearning.hakka.gov.tw/hakka/api/download/79/113%20%E5%B9%B4%E5%BA%A6%E5%AE%A2%E8%AA%9E%E8%83%BD%E5%8A%9B%E8%AA%8D%E8%AD%89%E9%AB%98%E7%B4%9A%E8%A9%9E%E5%BD%99%E9%9F%B3%E6%AA%94%20%EF%BC%88%E5%A4%A7%E5%9F%94%E8%85%94%EF%BC%89%E4%B8%8B%E8%BC%89.zip"
+ },
+ {
+  "dialect": "raoping",
+  "level": 4,
+  "file": "113年高級詞彙-饒平腔.xlsx",
+  "sheet": "高級-饒平",
+  "zipUrl": "https://elearning.hakka.gov.tw/hakka/api/download/79/113%20%E5%B9%B4%E5%BA%A6%E5%AE%A2%E8%AA%9E%E8%83%BD%E5%8A%9B%E8%AA%8D%E8%AD%89%E9%AB%98%E7%B4%9A%E8%A9%9E%E5%BD%99%E9%9F%B3%E6%AA%94%20%EF%BC%88%E9%A5%92%E5%B9%B3%E8%85%94%EF%BC%89%E4%B8%8B%E8%BC%89.zip"
+ },
+ {
+  "dialect": "zhaoan",
+  "level": 4,
+  "file": "113年高級詞彙-詔安腔.xlsx",
+  "sheet": "高級-詔安",
+  "zipUrl": "https://elearning.hakka.gov.tw/hakka/api/download/79/113%20%E5%B9%B4%E5%BA%A6%E5%AE%A2%E8%AA%9E%E8%83%BD%E5%8A%9B%E8%AA%8D%E8%AD%89%E9%AB%98%E7%B4%9A%E8%A9%9E%E5%BD%99%E9%9F%B3%E6%AA%94%20%EF%BC%88%E8%A9%94%E5%AE%89%E8%85%94%EF%BC%89%E4%B8%8B%E8%BC%89.zip"
+ }
+]

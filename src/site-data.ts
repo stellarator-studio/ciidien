@@ -69,6 +69,10 @@ export interface SiteIndex {
   varietyRows: VarietyRow[];
   /** years with errata (errata/<year>.json) */
   errataYears: number[];
+  /** [year, levels published] of every snapshot, oldest first: how far back history/ can look */
+  snapshots: [number, number[]][];
+  /** source files of the earlier years: [year, dialect index, level, file name] */
+  pastSources: [number, number, number, string][];
 }
 
 /**
@@ -83,3 +87,51 @@ export type DetailEntry = [number, SiteForm[], string, [string, string, string][
 
 /** One chunk file: the entries of each concept in the chunk, in concept order. */
 export type DetailChunk = DetailEntry[][];
+
+/**
+ * An earlier version of an entry (src/history.ts), as the site uses it:
+ * [parent step (-1 = the entry itself), year, level, code, merged (1/0), changes, raw [headword, pinyin]]
+ * - changes: [field number (HISTORY_FIELDS), kind (ChangeKind)] for the fields that differ from the
+ *   version it became (the parent)
+ * - merged: the parent also continues another earlier entry, listed before this one
+ */
+export type SiteHistoryStep = [number, number, number, string, number, [number, number][], [string, string]];
+
+/**
+ * A SiteHistoryStep as stored, without what it shares with the version it became (most earlier
+ * versions are the same entry, unchanged): [parent, year, level, code, merged, changes, headword,
+ * pinyin], where level, code, headword and pinyin are null when the same as the parent's; trailing
+ * nulls, merged 0 and empty changes are left out. Parents come before their steps.
+ */
+export type PackedHistoryStep = [number, number, ...(number | string | null | [number, number][])[]];
+
+/**
+ * One file history/<n>.json, beside concepts/<n>.json: per concept its dialects (bit 1 << dialect
+ * index; the entries, in dialect order) and per entry its steps, newest first.
+ */
+export type HistoryChunk = [number, PackedHistoryStep[][]][];
+
+/**
+ * One row of an earlier year's list (YearLists), with what is already known left out:
+ * - a number: the dialect index; its base list's headword, written and read as the latest word,
+ *   which is the word of the row before
+ * - [dialect index, word ID]: the same, another word
+ * - [dialect index, word ID, lists, hanzi, pinyin]: lists as bits (1 << variety index; bit 0 = the
+ *   dialect's base list, other bits a local variety's wordings in 【】, as in VarietyRow); hanzi null =
+ *   the word's, pinyin null = the word's first reading in the dialect (trailing nulls left out)
+ * Word ID: the word of the latest year the entry continues as; 0 = no longer listed.
+ */
+export type PackedYearRow = number | [number, number] | [number, number, number, (string | null)?, (string | null)?];
+
+/**
+ * years/<year>.json: the word lists of an earlier year (the lists pages).
+ * concepts: [level, code, category index, gloss of the first dialect (null = the latest concept's),
+ * index of the latest concept its entries continue in (-1 = none), rows (dialect order)]
+ */
+export interface YearLists {
+  year: number;
+  /** [dialect index, level, file name, sheet name] */
+  sources: [number, number, string, string][];
+  categories: string[];
+  concepts: [number, string, number, string | null, number, PackedYearRow[]][];
+}

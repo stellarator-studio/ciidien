@@ -4,6 +4,9 @@
  *   index.json            search index: concepts and merged words
  *   concepts/<n>.json     entry details, CHUNK concepts per file
  *   errata/<year>.json    the source fixes of each year with data/snapshots/<year>/errata.tsv
+ *   history/<n>.json      earlier versions of each entry in concepts/<n>.json (src/history.ts),
+ *                         from all snapshots
+ *   years/<year>.json     word lists of each earlier year, linked to the words they continue as
  *
  * Retired word IDs (data/id-aliases.tsv) go into the index so old links still work.
  * Words listed in data/mapping/same-word.tsv (other wordings, or certified headwords of another
@@ -17,10 +20,11 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
+import { buildHistory, type HistoryStep } from "../src/history.ts";
 import { groupConcepts, headHanzi, parseIds, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
 import { DIALECTS, LEVELS, VARIETIES, type Entry, type SourceFile, type Variety } from "../src/model.ts";
-import type { DetailChunk, DetailEntry, IndexConcept, IndexWord, SiteErratum, SiteIndex, VarietyRow } from "../src/site-data.ts";
+import type { DetailChunk, DetailEntry, HistoryChunk, IndexConcept, IndexWord, PackedHistoryStep, PackedYearRow, SiteErratum, SiteIndex, VarietyRow, YearLists } from "../src/site-data.ts";
 
 const CHUNK = 100;
 const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
@@ -40,13 +44,18 @@ if (!year) throw new Error("no snapshots in data/snapshots");
   if (lacking.length) throw new Error(`fallback font lacks ${lacking.join("")}; run npm run font (needs .work/fonts/src, see scripts/build-font.ts)`);
 }
 
-const entries: Entry[] = DIALECTS.flatMap((d) =>
-  readFileSync(join(SNAP, year, `${d.id}.jsonl`), "utf8")
-    .split("\n")
-    .filter(Boolean)
-    .map((l) => JSON.parse(l) as Entry),
-);
-const sources = JSON.parse(readFileSync(join(SNAP, year, "sources.json"), "utf8")) as SourceFile[];
+const readSnapshot = (y: string): Entry[] =>
+  DIALECTS.flatMap((d) =>
+    readFileSync(join(SNAP, y, `${d.id}.jsonl`), "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as Entry),
+  );
+const snapshots = new Map(years.map((y) => [Number(y), readSnapshot(y)]));
+const entries = snapshots.get(Number(year))!;
+const history = buildHistory(snapshots);
+const readSources = (y: string) => JSON.parse(readFileSync(join(SNAP, y, "sources.json"), "utf8")) as SourceFile[];
+const sources = readSources(year);
 const ids = new Map(parseIds(readFileSync(join(ROOT, "data/ids.tsv"), "utf8")).map((r) => [r.key, r.id]));
 const aliases = readFileSync(join(ROOT, "data/id-aliases.tsv"), "utf8")
   .split("\n")
@@ -72,6 +81,28 @@ const indexConcepts: IndexConcept[] = [];
 const words: IndexWord[] = [];
 const varietyRows: VarietyRow[] = [];
 const chunks: DetailChunk[] = [];
+const historyChunks: HistoryChunk[] = [];
+
+/** An entry's earlier versions with what each shares with the version it became left out (PackedHistoryStep). */
+function packHistory(e: Entry, steps: HistoryStep[]): PackedHistoryStep[] {
+  return steps.map((s) => {
+    const p = s.parent < 0 ? e : steps[s.parent]!.entry;
+    const x = s.entry;
+    const packed: PackedHistoryStep = [
+      s.parent,
+      x.year,
+      x.level === p.level ? null : x.level,
+      x.code === p.code ? null : x.code,
+      s.merged ? 1 : 0,
+      s.changes,
+      x.raw.headword === p.raw.headword ? null : x.raw.headword,
+      x.raw.pinyin === p.raw.pinyin ? null : x.raw.pinyin,
+    ];
+    const empty = (v: unknown, i: number) => v === null || (i === 4 && v === 0) || (i === 5 && Array.isArray(v) && !v.length);
+    while (packed.length > 2 && empty(packed.at(-1), packed.length - 1)) packed.pop();
+    return packed;
+  });
+}
 
 /** An entry with no base wording, only a local variety's (四縣 高級 10-94「【賭拗蠻】」). */
 const varietyOnly = (e: Entry) => e.forms.length > 0 && !e.forms.some((f) => !f.variety);
@@ -137,6 +168,10 @@ concepts.forEach((c, ci) => {
   ]);
   const n = Math.floor(ci / CHUNK);
   (chunks[n] ??= []).push(detail);
+  (historyChunks[n] ??= []).push([
+    c.entries.reduce((m, e) => m | (1 << dIdx.get(e.dialect)!), 0),
+    c.entries.map((e) => packHistory(e, history.get(e)!)),
+  ]);
 });
 
 // Errata of every year; for the latest year, each linked to the word the entry has as headword.
@@ -194,6 +229,75 @@ for (const r of varietyRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
 for (const w of words) if (w[7]?.length === 0 && !w[8]) w.length = w[6]?.length ? 7 : 6;
 for (const list of errata.values()) for (const e of list) if (e[9]) e[9] = finalTarget(e[9]);
 
+// Word lists of the earlier years. Each entry links to the word of the latest year it continues as:
+// its own hanzi there when the latest concept still has it (as headword or other wording), else
+// that entry's headword.
+const latestOf = new Map<Entry, Entry>();
+for (const [e, steps] of history) for (const s of steps) latestOf.set(s.entry, e);
+const conceptOfEntry = new Map(concepts.flatMap((c, ci) => c.entries.map((e) => [e, { c, ci }] as const)));
+const wordById = new Map(words.map((w) => [w[0], w]));
+const wordIds = new Set(wordById.keys());
+const latestWord = (e: Entry, hanzi: string): number => {
+  const l = latestOf.get(e);
+  if (!l) return 0;
+  const key = conceptOfEntry.get(l)!.c.key;
+  for (const h of [hanzi, headHanzi(l)]) {
+    const id = ids.get(wordKey(key, h));
+    if (id !== undefined && wordIds.has(finalTarget(id))) return finalTarget(id);
+  }
+  return 0;
+};
+const yearLists: YearLists[] = years.slice(0, -1).map((y) => {
+  const cs = groupConcepts(snapshots.get(Number(y))!);
+  const cats = [...new Set(cs.flatMap((c) => c.entries.map((e) => e.category)).filter(Boolean))].sort(
+    (a, b) => parseInt(a) - parseInt(b) || a.localeCompare(b),
+  );
+  const concepts = cs.map((c): YearLists["concepts"][number] => {
+    const rows: PackedYearRow[] = [];
+    let prevId = 0;
+    for (const e of c.entries) {
+      const di = dIdx.get(e.dialect)!;
+      /** "hanzi\tpinyin" → [bits, hanzi, pinyin, word ID] */
+      const mine = new Map<string, [number, string, string, number]>();
+      const add = (bit: number, hanzi: string, pinyin: string) => {
+        const row = mine.get(`${hanzi}\t${pinyin}`);
+        if (row) row[0] |= bit;
+        else mine.set(`${hanzi}\t${pinyin}`, [bit, hanzi, pinyin, latestWord(e, hanzi)]);
+      };
+      if (!varietyOnly(e)) add(1, headHanzi(e), e.forms[0]?.pinyin ?? "");
+      (VARIETIES[e.dialect] ?? []).forEach((v, vi) => {
+        if (!vi) return;
+        const fs = e.forms.filter((f) => f.variety && v.forms.includes(f.variety));
+        const words = fs.filter((f) => !f.synonym);
+        for (const f of words.length ? words : fs) add(1 << vi, f.hanzi, f.pinyin);
+      });
+      // What the latest word, or the row before, has already is left out (PackedYearRow).
+      for (const [bits, hanzi, pinyin, id] of mine.values()) {
+        const w = wordById.get(id);
+        const h = w?.[1] === hanzi ? null : hanzi;
+        const p = w && w[3].find(([x]) => x === di)?.[1] === pinyin ? null : pinyin;
+        if (bits === 1 && h === null && p === null) rows.push(id === prevId ? di : [di, id]);
+        else {
+          const row: [number, number, number, string | null, string | null] = [di, id, bits, h, p];
+          while (row.length > 3 && row.at(-1) === null) row.pop();
+          rows.push(row);
+        }
+        prevId = id;
+      }
+    }
+    const later = c.entries.map((e) => latestOf.get(e)).find(Boolean);
+    const lci = later ? conceptOfEntry.get(later)!.ci : -1;
+    const gloss = c.entries[0]!.gloss;
+    return [c.level, c.code, cats.indexOf(c.entries[0]!.category), lci >= 0 && indexConcepts[lci]![3] === gloss ? null : gloss, lci, rows];
+  });
+  return {
+    year: Number(y),
+    sources: readSources(y).map((s) => [dIdx.get(s.dialect)!, s.level, s.file, s.sheet]),
+    categories: cats,
+    concepts,
+  };
+});
+
 const index: SiteIndex = {
   year: Number(year),
   built: new Date().toISOString().slice(0, 10),
@@ -210,12 +314,18 @@ const index: SiteIndex = {
   ) as Record<number, Variety[]>,
   varietyRows,
   errataYears,
+  snapshots: [...snapshots].map(([y, es]) => [y, [...new Set(es.map((e) => e.level))].sort((a, b) => a - b)]),
+  pastSources: yearLists.flatMap((yl) => yl.sources.map(([d, l, f]) => [yl.year, d, l, f] as [number, number, number, string])),
 };
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, "concepts"), { recursive: true });
 mkdirSync(join(OUT, "errata"), { recursive: true });
+mkdirSync(join(OUT, "history"), { recursive: true });
+mkdirSync(join(OUT, "years"), { recursive: true });
 writeFileSync(join(OUT, "index.json"), JSON.stringify(index));
 for (const [y, list] of errata) writeFileSync(join(OUT, "errata", `${y}.json`), JSON.stringify(list));
 chunks.forEach((chunk, n) => writeFileSync(join(OUT, "concepts", `${n}.json`), JSON.stringify(chunk)));
+historyChunks.forEach((chunk, n) => writeFileSync(join(OUT, "history", `${n}.json`), JSON.stringify(chunk)));
+for (const yl of yearLists) writeFileSync(join(OUT, "years", `${yl.year}.json`), JSON.stringify(yl));
 console.log(`site data for ${year}: ${concepts.length} concepts, ${words.length} words, ${chunks.length} detail chunks`);

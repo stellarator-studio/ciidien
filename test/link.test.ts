@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { linkYears, previousState, textSimilarity, type Link } from "../src/link.ts";
+import type { DialectId, Entry, Form, Level } from "../src/model.ts";
+
+function entry(year: number, dialect: DialectId, level: Level, code: string, forms: (string | Form)[], gloss: string, pinyin = "x"): Entry {
+  const fs = forms.map((f, i) => (typeof f === "string" ? { hanzi: f, pinyin: i === 0 ? pinyin : "y", ...(i ? { synonym: true } : {}) } : f));
+  return { year, dialect, level, code, category: "", pos: [], forms: fs, gloss, examples: [], note: "", raw: { headword: fs.map((f) => f.hanzi).join("|"), pinyin } };
+}
+const a = (...x: Parameters<typeof entry> extends [number, ...infer R] ? R : never) => entry(114, ...x);
+const b = (...x: Parameters<typeof entry> extends [number, ...infer R] ? R : never) => entry(115, ...x);
+const show = (l: Link) => `${l.from.level}/${l.from.code} ${l.from.forms[0]!.hanzi} → ${l.to.level}/${l.to.code} ${l.to.forms[0]!.hanzi} ${l.kind}${l.merged ? " merged" : ""} (${l.rule})`;
+
+describe("textSimilarity", () => {
+  it("ignores punctuation and scores common subsequences", () => {
+    expect(textSimilarity("敲門。", "敲門")).toBe(1);
+    expect(textSimilarity("後腦杓", "後腦勺")).toBeCloseTo(2 / 3);
+    expect(textSimilarity("被子（統稱）", "飯粒。")).toBe(0);
+  });
+});
+
+describe("linkYears", () => {
+  it("links the same place, a word that changed level, and a rename at the same code", () => {
+    const r = linkYears(
+      [a("sixian", 2, "1-1", ["醫院"], "醫院", "iˊ ien"), a("sixian", 2, "12-117", ["朝晨"], "早晨", "zeuˊ siinˇ"), a("sixian", 2, "1-58", ["濞"], "鼻涕", "pi")],
+      [b("sixian", 2, "1-1", ["醫院"], "醫院", "iˊ ien"), b("sixian", 0, "18-49", ["朝晨", "朝晨頭"], "早上", "zeuˊ siinˇ"), b("sixian", 2, "1-58", ["鼻"], "鼻涕", "pi")],
+    );
+    expect(r.links.map(show)).toEqual([
+      "2/1-1 醫院 → 2/1-1 醫院 same (same place)",
+      "2/1-58 濞 → 2/1-58 鼻 renamed (same code)",
+      "2/12-117 朝晨 → 0/18-49 朝晨 moved (same word)",
+    ]);
+    expect(r.added).toEqual([]);
+    expect(r.removed).toEqual([]);
+  });
+
+  it("does not link a code reused by another word", () => {
+    const r = linkYears([a("sixian", 2, "8-34", ["被"], "被子（統稱）", "pi")], [b("sixian", 2, "8-34", ["飯糝"], "飯粒。", "fan sam"), b("sixian", 1, "7-84", ["被"], "被子", "pi")]);
+    expect(r.links.map(show)).toEqual(["2/8-34 被 → 1/7-84 被 moved (same word)"]);
+    expect(r.added.map((e) => e.forms[0]!.hanzi)).toEqual(["飯糝"]);
+  });
+
+  it("follows an old word that became another wording read the same, though the meaning was reworded", () => {
+    const r = linkYears(
+      [a("zhaoan", 3, "6-24", ["漕大雨"], "傾盆大雨，亦可說「龍搞水」。", "coo tai bbu^")],
+      [b("zhaoan", 4, "5-15", [{ hanzi: "拚大雨", pinyin: "biang^ tai bbu^" }, { hanzi: "漕大雨", pinyin: "coo tai bbu^", synonym: true }], "傾盆大雨，下大雨，彷彿用倒的。", "biang^ tai bbu^")],
+    );
+    expect(r.links.map(show)).toEqual(["3/6-24 漕大雨 → 4/5-15 拚大雨 renamed (alternate)"]);
+  });
+
+  it("follows an old word that became another wording, or swapped with it", () => {
+    const r = linkYears(
+      [a("sixian", 3, "4-118", ["搉門"], "敲門。", "kog munˇ"), a("hailu", 2, "11-108", ["饒", "饒赦"], "原諒", "ngiau")],
+      [b("sixian", 3, "4-92", ["𢼛門", "搉門"], "敲門。", "gog munˇ"), b("hailu", 3, "11-355", ["饒赦", "饒"], "原諒、饒恕。", "ngiau sha+")],
+    );
+    expect(r.links.map(show)).toEqual(["3/4-118 搉門 → 3/4-92 𢼛門 renamed (alternate)", "2/11-108 饒 → 3/11-355 饒赦 renamed (alternate)"]);
+  });
+
+  it("marks two entries continued by one as a merge", () => {
+    const r = linkYears(
+      [a("zhaoan", 0, "7-39", ["睡"], "睡；躺", "fe"), a("zhaoan", 0, "7-40", ["睡"], "睡覺", "fe")],
+      [b("zhaoan", 0, "7-39", ["睡"], "睡；躺", "fe")],
+    );
+    expect(r.links.map(show)).toEqual(["0/7-39 睡 → 0/7-39 睡 same (same place)", "0/7-40 睡 → 0/7-39 睡 moved merged (same word)"]);
+    expect(r.removed).toEqual([]);
+  });
+
+  it("merges an entry whose wording, with its reading, became another's other wording", () => {
+    const r = linkYears(
+      [a("sixian", 4, "1-94", ["起胮"], "皮膚紅腫。", "hiˋ pongˇ"), a("sixian", 4, "1-96", ["起𱱿"], "被蚊蟲叮咬，引起小腫塊。", "hiˋ pug")],
+      [b("sixian", 4, "1-94", [{ hanzi: "起胮", pinyin: "hiˋ pongˇ" }, { hanzi: "起𱱿", pinyin: "hiˋ pug", synonym: true }], "因蟲咬或過敏引起的紅腫。", "hiˋ pongˇ")],
+    );
+    expect(r.links.map(show)).toEqual(["4/1-94 起胮 → 4/1-94 起胮 same (same place)", "4/1-96 起𱱿 → 4/1-94 起胮 renamed merged (alternate)"]);
+  });
+
+  it("does not merge a homograph of another meaning", () => {
+    const r = linkYears(
+      [a("sixian", 3, "4-1", ["攪"], "攪拌", "gauˋ"), a("sixian", 4, "9-9", ["攪"], "打擾", "gauˋ")],
+      [b("sixian", 3, "4-1", ["攪"], "攪拌", "gauˋ")],
+    );
+    expect(r.removed.map((e) => e.code)).toEqual(["9-9"]);
+  });
+
+  it("finds a renamed entry where the rest of its concept went", () => {
+    const r = linkYears(
+      [a("dabu", 3, "6-30", ["冷颼颼"], "冷颼颼的。", "len+ siuˇ siuˇ"), a("zhaoan", 3, "6-30", ["寒颼颼"], "冷颼颼的。", "honˋ siuˇ siuˇ")],
+      [b("dabu", 2, "9-110", ["冷颼颼", "寒囉囉"], "冷颼颼的", "len+ siuˇ siuˇ"), b("zhaoan", 2, "9-110", ["寒搐搐"], "冷颼颼的", "honˋ diuˊ diuˊ")],
+    );
+    expect(r.links.map(show)).toEqual(["3/6-30 冷颼颼 → 2/9-110 冷颼颼 moved (same word)", "3/6-30 寒颼颼 → 2/9-110 寒搐搐 renamed (concept)"]);
+  });
+});
+
+describe("previousState", () => {
+  it("takes each level from the latest earlier year that published it", () => {
+    const e = (year: number, level: Level) => entry(year, "sixian", level, "1-1", ["詞"], "", "x");
+    const snaps = new Map([
+      [113, [e(113, 4)]],
+      [114, [e(114, 0), e(114, 3)]],
+      [115, [e(115, 0), e(115, 3), e(115, 4)]],
+    ]);
+    expect(previousState(snaps, 115).map((x) => `${x.year}/${x.level}`)).toEqual(["114/0", "114/3", "113/4"]);
+    expect(previousState(snaps, 114).map((x) => `${x.year}/${x.level}`)).toEqual(["113/4"]);
+  });
+});
