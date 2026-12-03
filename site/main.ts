@@ -501,22 +501,30 @@ async function renderEntry(id: number) {
         .join("")}</ul>`
     : "";
 
-  // Examples: one tab per dialect that has any, every source merged.
+  // Examples: one tab per dialect of the word's concepts, every source merged. A dialect whose entry
+  // has another wording (必線縫 in 詔安, 暴線縫 elsewhere) keeps only the examples that use the word;
+  // with none left its tab is disabled.
   const examples = new Map<number, [string, string, string][]>();
   details.forEach((detail) =>
     detail.forEach((e) => {
       const list = examples.get(e[0]) ?? examples.set(e[0], []).get(e[0])!;
-      for (const x of e[3]) if (!list.some((y) => y[0] === x[0])) list.push(x);
+      const hasWord = e[1].some((f) => f[0] === w[1]);
+      for (const x of e[3]) if ((hasWord || x[0].includes(w[1])) && !list.some((y) => y[0] === x[0])) list.push(x);
     }),
   );
-  const exDialects = [...examples].filter(([, l]) => l.length).map(([d]) => d).sort((a, b) => a - b);
+  const tabDialects = [...examples.keys()].sort((a, b) => a - b);
+  const exDialects = tabDialects.filter((d) => examples.get(d)!.length);
   const ds = selectedDialects();
   const mine = [...cis.flatMap((ci) => roleIn(w, ci).heads), ...dialectsOf(w)];
   const firstTab = exDialects.find((d) => ds.has(d) && mine.includes(d)) ?? exDialects.find((d) => mine.includes(d)) ?? exDialects[0];
   const examplesHtml = exDialects.length
     ? `<section><h2>例句</h2>
-        <div class="tabs" role="tablist">${exDialects
-          .map((d) => `<button type="button" role="tab" data-tab="${d}" aria-selected="${d === firstTab}">${esc(dialectName(d))}</button>`)
+        <div class="tabs" role="tablist">${tabDialects
+          .map((d) =>
+            exDialects.includes(d)
+              ? `<button type="button" role="tab" data-tab="${d}" aria-selected="${d === firstTab}">${esc(dialectName(d))}</button>`
+              : `<button type="button" role="tab" aria-selected="false" disabled title="${esc(dialectName(d))}的例句沒有用到這個詞">${esc(dialectName(d))}</button>`,
+          )
           .join("")}</div>
         ${exDialects
           .map(
