@@ -66,10 +66,19 @@ const VARIETY_LABEL: Record<string, [string, string]> = {
   卓蘭: ["卓蘭", "饒平腔苗栗卓蘭地區"],
   桃園: ["桃園", "饒平腔桃園地區"],
   "卓蘭、桃園": ["卓蘭・桃園", "饒平腔苗栗卓蘭、桃園地區"],
+  新竹: ["新竹", "饒平腔新竹地區"],
 };
 function varietyTag(v: string) {
   const [label, title] = VARIETY_LABEL[v] ?? [v, v];
   return `<span class="variety" title="${esc(title)}">${esc(label)}</span>`;
+}
+
+/**
+ * Label for a dialect's base forms when local-variety forms are shown beside them: 饒平's base
+ * is 新竹, so once 卓蘭 or 桃園 appear the base forms are tagged 「新竹」 too.
+ */
+function baseVariety(d: number, forms: SiteForm[]): string {
+  return idx.dialects[d]?.id === "raoping" && forms.some((f) => f[2]) ? "新竹" : "";
 }
 
 /** Main reading of each dialect of a word, in dialect order: [dialect, pinyin]. */
@@ -257,19 +266,27 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
   const synonyms = forms.filter((f) => !f[2] && f[3]);
   const varieties = new Map<string, SiteForm[]>();
   for (const f of forms) if (f[2]) (varieties.get(f[2]) ?? varieties.set(f[2], []).get(f[2])!).push(f);
+  // A tagged base variety (饒平 新竹) is one line like the other varieties: main reading, then its synonyms.
+  const base = baseVariety(d, forms);
   const sub = [
-    ...(synonyms.length ? [`<div class="sub">${formList(synonyms)}</div>`] : []),
+    ...(synonyms.length && !base ? [`<div class="sub">${formList(synonyms)}</div>`] : []),
     ...[...varieties].map(([v, fs]) => `<div class="sub">${varietyTag(v)}${formList(fs)}</div>`),
   ];
   const main = mains.length ? [...new Set(mains.map(mainHtml))].join(SEP) : `<span class="fp">${esc(rawPinyin)}</span>`;
+  const mainLine = base ? `${varietyTag(base)}${[main, ...(synonyms.length ? [formList(synonyms)] : [])].join(SEP)}` : main;
   return `<li><span class="dn">${esc(dialectName(d))}</span><div class="rdcol">
-    <div class="mainrd">${main}</div>
+    <div class="mainrd">${mainLine}</div>
     ${sub.join("")}</div></li>`;
 }
 
-/** A dialect that has the word only as another wording: just those forms (here they are the word itself, so no 「又」). */
-function alternateRow(d: number, forms: SiteForm[]): string {
-  const html = forms.map((f) => `<span class="form">${f[2] ? varietyTag(f[2]) : ""}<span class="fp">${esc(f[1])}</span></span>`).join(SEP);
+/**
+ * A dialect that has the word only as another wording: just those forms (here they are the word
+ * itself, so no 「又」). `entryForms`: every form of the dialect's entries, to tag base forms.
+ */
+function alternateRow(d: number, forms: SiteForm[], entryForms: SiteForm[]): string {
+  const base = baseVariety(d, entryForms);
+  const tag = (v: string) => (v || base ? varietyTag(v || base) : "");
+  const html = forms.map((f) => `<span class="form">${tag(f[2])}<span class="fp">${esc(f[1])}</span></span>`).join(SEP);
   return `<li><span class="dn">${esc(dialectName(d))}</span><div class="rdcol"><div class="mainrd">${html}</div></div></li>`;
 }
 
@@ -281,14 +298,18 @@ function wordRows(cis: number[], x: IndexWord, details: DetailEntry[][]): string
   idx.dialects.forEach((_, d) => {
     const heads: DetailEntry[] = [];
     const alts: SiteForm[][] = [];
+    const altEntries: SiteForm[][] = [];
     cis.forEach((ci, k) => {
       const e = details[k]!.find((y) => y[0] === d);
       if (!e) return;
       if (roleIn(x, ci).heads.includes(d)) heads.push(e);
-      else if (e[1].some((f) => f[0] === x[1])) alts.push(e[1].filter((f) => f[0] === x[1]));
+      else if (e[1].some((f) => f[0] === x[1])) {
+        alts.push(e[1].filter((f) => f[0] === x[1]));
+        altEntries.push(e[1]);
+      }
     });
     if (heads.length) rows.push(dialectRows(cis, d, mergeForms(heads.map((e) => e[1])), heads[0]![6][1], x[1]));
-    else if (alts.length) rows.push(alternateRow(d, mergeForms(alts)));
+    else if (alts.length) rows.push(alternateRow(d, mergeForms(alts), altEntries.flat()));
   });
   const mentioned = [...new Set(cis.flatMap((ci) => roleIn(x, ci).mentioned))].sort((a, b) => a - b);
   if (mentioned.length) rows.push(mentionedRow(mentioned));
@@ -300,7 +321,7 @@ function wordRows(cis: number[], x: IndexWord, details: DetailEntry[][]): string
  * meaning: its headwords, gloss and the rows of the dialects that have this wording.
  */
 function alsoInGroup(ci: number, hanzi: string, detail: DetailEntry[]): string {
-  const rows = detail.filter((e) => e[1].some((f) => f[0] === hanzi)).map((e) => alternateRow(e[0], e[1].filter((f) => f[0] === hanzi)));
+  const rows = detail.filter((e) => e[1].some((f) => f[0] === hanzi)).map((e) => alternateRow(e[0], e[1].filter((f) => f[0] === hanzi), e[1]));
   const mentioned = detail.filter((e) => !e[1].some((f) => f[0] === hanzi) && e[2].includes(`「${hanzi}`)).map((e) => e[0]);
   if (mentioned.length) rows.push(mentionedRow(mentioned));
   const used = new Set(detail.filter((e) => e[1].some((f) => f[0] === hanzi) || mentioned.includes(e[0])).map((e) => e[0]));
@@ -497,6 +518,7 @@ function renderAbout() {
         <dt>六堆</dt><dd>南四縣：四縣腔南部六堆地區的用字及讀音</dd>
         <dt>美濃</dt><dd>四縣腔美濃地區的用語及讀音</dd>
         <dt>卓蘭・桃園</dt><dd>饒平腔苗栗卓蘭、桃園地區的用字及讀音（基準為新竹）</dd>
+        <dt>新竹</dt><dd>饒平腔有卓蘭、桃園的說法時，標示原本的新竹說法</dd>
         <dt>a/b</dt><dd>同一詞彙各地不同的讀音</dd>
       </dl>
       <h2>資料來源與授權</h2>
