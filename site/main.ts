@@ -85,7 +85,7 @@ function baseVariety(d: number, forms: SiteForm[]): string {
 /** Main reading of each dialect of a word, in dialect order: [dialect, pinyin]. */
 function mainReadings(w: IndexWord): [number, string][] {
   const out: [number, string][] = [];
-  for (const [d, p] of w[3]) if (!out.some(([x]) => x === d)) out.push([d, p]);
+  for (const [d, p] of w[3]) if (p && !out.some(([x]) => x === d)) out.push([d, p]);
   return out;
 }
 
@@ -250,17 +250,20 @@ function mergeForms(lists: SiteForm[][]): SiteForm[] {
 
 const SEP = `<span class="sep">・</span>`;
 
+/** A reading; some wordings have none in the source (四縣 六堆「肚笥」). */
+const pinyinHtml = (p: string) => (p ? `<span class="fp">${esc(p)}</span>` : `<span class="fp none">原資料未標音</span>`);
+
 /** Readings of one dialect: main line plus synonyms and local varieties. */
 function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: string, wordHanzi: string): string {
   const mains = forms.filter((f) => !f[2] && !f[3]);
   const showHanzi = (f: SiteForm) => f[0] !== wordHanzi;
-  const mainHtml = (f: SiteForm) => `${showHanzi(f) ? `${formHanzi(cis, f[0], wordHanzi)} ` : ""}<span class="fp">${esc(f[1])}</span>`;
+  const mainHtml = (f: SiteForm) => `${showHanzi(f) ? `${formHanzi(cis, f[0], wordHanzi)} ` : ""}${pinyinHtml(f[1])}`;
   // Other wordings with a page of their own are just linked; their readings are on that page.
   const formHtml = (f: SiteForm) => {
     const own = showHanzi(f) ? conceptWord(cis, f[0]) : undefined;
     const body = own
       ? `<a class="fh" href="#/w/${own[0]}">${esc(f[0])}</a>`
-      : `${showHanzi(f) || f[3] ? `${formHanzi(cis, f[0], wordHanzi)} ` : ""}<span class="fp">${esc(f[1])}</span>`;
+      : `${showHanzi(f) || f[3] ? `${formHanzi(cis, f[0], wordHanzi)} ` : ""}${pinyinHtml(f[1])}`;
     return `<span class="form${f[3] ? " syn" : ""}">${body}</span>`;
   };
   const formList = (fs: SiteForm[]) => [...new Set(fs.map(formHtml))].join(SEP);
@@ -287,7 +290,7 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
 function alternateRow(d: number, forms: SiteForm[], entryForms: SiteForm[]): string {
   const base = baseVariety(d, entryForms);
   const tag = (v: string) => (v || base ? varietyTag(v || base) : "");
-  const html = forms.map((f) => `<span class="form">${tag(f[2])}<span class="fp">${esc(f[1])}</span></span>`).join(SEP);
+  const html = forms.map((f) => `<span class="form">${tag(f[2])}${pinyinHtml(f[1])}</span>`).join(SEP);
   return `<li><span class="dn">${esc(dialectName(d))}</span><div class="rdcol"><div class="mainrd">${html}</div></div></li>`;
 }
 
@@ -503,7 +506,7 @@ async function renderEntry(id: number) {
           .map(
             (d) => `<ol class="examples" data-panel="${d}"${d === firstTab ? "" : " hidden"}>${examples
               .get(d)!
-              .map(([t, tr, tag]) => `<li><p class="ex">${esc(t)}${tag ? `<span class="tag">${esc(tag)}</span>` : ""}</p>${tr ? `<p class="tr">${esc(tr)}</p>` : ""}</li>`)
+              .map(([t, tr, tag]) => `<li><p class="ex">${esc(t)}${tag ? `<span class="tag">${esc(tag)}</span>` : ""}</p>${tr && tr !== t ? `<p class="tr">${esc(tr)}</p>` : ""}</li>`)
               .join("")}</ol>`,
           )
           .join("")}

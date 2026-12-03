@@ -323,6 +323,12 @@ a.fh {
   color: var(--muted);
 }
 
+.fp.none,
+.mainrd .fp.none {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
 .sep {
   color: var(--line);
   margin: 0 0.2rem;
