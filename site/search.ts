@@ -62,7 +62,10 @@ export function buildIndex(index: SiteIndex): Indexed[] {
 
 const HAS_LATIN = /[a-z]/i;
 
-/** `dialects` and `levels` empty = no filter. */
+/** Level filter value for words not on the certified list (they have no level of their own). */
+export const UNLEVELED = -1;
+
+/** `dialects` and `levels` empty = no filter; `levels` may include UNLEVELED. */
 export function search(items: Indexed[], query: string, levels: Set<number>, dialects: Set<number>, limit = 200): { hits: Hit[]; total: number } {
   const q = query.trim();
   if (!q) return { hits: [], total: 0 };
@@ -71,7 +74,7 @@ export function search(items: Indexed[], query: string, levels: Set<number>, dia
   const latin = HAS_LATIN.test(q);
   const qp = ` ${toneless(q)}`;
   for (const it of items) {
-    if (levels.size && !it.levels.some((l) => levels.has(l))) continue;
+    if (levels.size && !(it.levels.length ? it.levels.some((l) => levels.has(l)) : levels.has(UNLEVELED))) continue;
     if (dialects.size && !it.dialects.some((d) => dialects.has(d))) continue;
     let score = Infinity;
     let via: Hit["via"] = "headword";

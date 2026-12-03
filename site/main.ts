@@ -1,11 +1,13 @@
 import "./style.css";
 import type { DetailChunk, DetailEntry, IndexWord, SiteForm, SiteIndex } from "../src/site-data.ts";
 import { addReadings, splitAlso } from "./also.ts";
-import { buildIndex, search, type Indexed } from "./search.ts";
+import { buildIndex, search, UNLEVELED, type Indexed } from "./search.ts";
 
 // ------------------------------------------------------------ data
 
 const LEVEL_SHORT = ["基礎", "初級", "中級", "中高", "高級"];
+const UNLEVELED_NAME = "未分級";
+const UNLEVELED_TITLE = "不在認證詞彙表上的其他說法：同義說法、六堆等地方說法、詞義說明提到的說法";
 const DIALECT_STORE = "ciidien.dialects";
 const DOWNLOAD_PAGE = "https://elearning.hakka.gov.tw/hakka/mooc/download.php";
 
@@ -98,20 +100,24 @@ interface Route {
   lv?: Set<number>;
 }
 
+/** Level in URLs: the digit, or "n" for UNLEVELED. */
+const lvParam = (l: number) => (l === UNLEVELED ? "n" : String(l));
+const parseLv = (s: string) => (s === "n" ? UNLEVELED : Number(s));
+
 function parseRoute(): Route {
   const h = location.hash.replace(/^#/, "") || "/";
   const [path, qs = ""] = h.split("?");
   const params = new URLSearchParams(qs);
   if (path!.startsWith("/w/")) return { page: "entry", id: Number(path!.slice(3)) };
   if (path === "/about") return { page: "about" };
-  const lv = new Set((params.get("lv") ?? "").split(",").filter(Boolean).map(Number));
+  const lv = new Set((params.get("lv") ?? "").split(",").filter(Boolean).map(parseLv).filter((l) => !Number.isNaN(l)));
   return { page: "search", q: params.get("q") ?? "", lv };
 }
 
 function searchHash(q: string, lv: Set<number>) {
   const p = new URLSearchParams();
   if (q) p.set("q", q);
-  if (lv.size) p.set("lv", [...lv].sort().join(","));
+  if (lv.size) p.set("lv", [...lv].sort((a, b) => a - b).map(lvParam).join(","));
   const s = p.toString();
   return `#/${s ? `?${s}` : ""}`;
 }
@@ -141,7 +147,7 @@ function renderSearch(q: string, lv: Set<number>) {
         .join("")}</nav>
       <nav class="levels" aria-label="級別篩選">${idx.levels
         .map((name, i) => `<button type="button" data-lv="${i}" title="${esc(name)}">${LEVEL_SHORT[i]}</button>`)
-        .join("")}</nav>
+        .join("")}<button type="button" data-lv="${UNLEVELED}" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</button></nav>
       <p id="status" class="status" aria-live="polite"></p>
       <ol id="results" class="results"></ol>`;
     const input = $<HTMLInputElement>("#q");
