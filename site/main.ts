@@ -2,7 +2,7 @@ import "./style.css";
 import type { DetailChunk, DetailEntry, IndexWord, SiteErratum, SiteForm, SiteIndex, VarietyRow } from "../src/site-data.ts";
 import { addReadings, splitAlso } from "./also.ts";
 import { analyze, makeLexicon, tokenAt, type Lexicon, type Token } from "./analyze.ts";
-import { buildIndex, search, UNLEVELED, type Indexed } from "./search.ts";
+import { indexBatches, Searcher, UNLEVELED, type Hit, type Indexed } from "./search.ts";
 
 // ------------------------------------------------------------ data
 
@@ -14,7 +14,45 @@ const ANALYZE_STORE = "ciidien.analyze";
 const DOWNLOAD_PAGE = "https://elearning.hakka.gov.tw/hakka/mooc/download.php";
 
 let idx: SiteIndex;
-let items: Indexed[];
+/**
+ * The search index is built in small batches while the browser is idle after start-up (all at once
+ * it takes about half a second on a phone); a search before it is done builds the rest at once.
+ */
+let searcher: Searcher | undefined;
+let indexing: { batches: Generator<Indexed[]>; items: Indexed[] } | undefined;
+function getSearcher(): Searcher {
+  if (!searcher) {
+    indexing ??= { batches: indexBatches(idx), items: [] };
+    for (const batch of indexing.batches) indexing.items.push(...batch);
+    searcher = new Searcher(indexing.items);
+  }
+  return searcher;
+}
+
+function buildIndexWhenIdle() {
+  indexing = { batches: indexBatches(idx), items: [] };
+  const step = (deadline?: IdleDeadline) => {
+    if (searcher || !indexing) return;
+    const until = performance.now() + 8;
+    do {
+      const r = indexing.batches.next();
+      if (r.done) return void getSearcher();
+      indexing.items.push(...r.value);
+    } while ((deadline ? deadline.timeRemaining() > 1 : false) || performance.now() < until);
+    later(step);
+  };
+  later(step);
+}
+
+/** requestIdleCallback, or a short timeout where there is none (Safari). */
+function later(f: (deadline?: IdleDeadline) => void) {
+  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(f);
+  else setTimeout(f, 50);
+}
+/** Results drawn per batch; the next batch is drawn when the list's end scrolls into view. */
+const RESULT_BATCH = 50;
+/** Most results listed for one query. */
+const RESULT_LIMIT = 200;
 const wordsById = new Map<number, IndexWord>();
 const wordsByConcept = new Map<number, IndexWord[]>();
 /** "concept index|hanzi" → certified word of another concept that an other wording was folded into */
@@ -175,10 +213,15 @@ function setupSearchBox() {
       location.hash = searchHash(input.value, new Set());
     }
   };
-  input.addEventListener("input", () => {
+  const schedule = () => {
     clearTimeout(searchTimer);
-    searchTimer = window.setTimeout(go, 150);
+    searchTimer = window.setTimeout(go, 80);
+  };
+  // While an input method is composing (注音, 倉頡…) the text is not final: search once it is.
+  input.addEventListener("input", (ev) => {
+    if (!(ev as InputEvent).isComposing) schedule();
   });
+  input.addEventListener("compositionend", schedule);
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
     go();
@@ -277,12 +320,13 @@ function renderSearch(q: string, lv: Set<number>) {
   if (!q.trim()) {
     status.textContent = `${idx.year} 年度客語能力認證詞彙・${idx.concepts.length} 個詞義、${idx.words.length} 個詞・目前範圍：${scope}`;
     list.innerHTML = "";
+    watchListEnd(list, undefined);
     return;
   }
-  const { hits, total } = search(items, q, lv, ds);
+  const { hits: all, total } = getSearcher().search(q, lv, ds);
+  const hits = all.slice(0, RESULT_LIMIT);
   status.textContent = total ? `${total} 筆（${scope}）${total > hits.length ? `，顯示前 ${hits.length} 筆` : ""}` : `查無結果（${scope}）`;
-  list.innerHTML = hits
-    .map(({ word: w, via }) => {
+  const row = ({ word: w, via }: Hit) => {
       const gloss = idx.concepts[w[2]]![3];
       const levels = [...new Set(conceptsOf(w).map((c) => idx.concepts[c]![0]))];
       const rd = mainReadings(w)
@@ -295,8 +339,36 @@ function renderSearch(q: string, lv: Set<number>) {
         <span class="hw">${esc(w[1])}</span>${certified(w) ? levels.map(levelBadge).join("") : ""}${tag}
         <span class="rds">${rd}</span>
         <span class="gl">${esc(gloss)}</span></a></li>`;
-    })
-    .join("");
+  };
+  // Only the first batch is drawn now, so typing stays quick; the rest follow on scrolling.
+  let shown = 0;
+  const drawMore = () => {
+    const next = hits.slice(shown, shown + RESULT_BATCH);
+    list.insertAdjacentHTML("beforeend", next.map(row).join(""));
+    shown += next.length;
+    return shown < hits.length;
+  };
+  list.innerHTML = "";
+  watchListEnd(list, drawMore() ? drawMore : undefined);
+}
+
+let listEnd: IntersectionObserver | undefined;
+/** Call `more` whenever the end of `list` comes near the screen, until it returns false. */
+function watchListEnd(list: HTMLElement, more: (() => boolean) | undefined) {
+  listEnd?.disconnect();
+  listEnd = undefined;
+  if (!more) return;
+  const sentinel = document.querySelector("#results-end") ?? list.insertAdjacentElement("afterend", Object.assign(document.createElement("div"), { id: "results-end" }))!;
+  listEnd = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting) && !more()) {
+        listEnd?.disconnect();
+        listEnd = undefined;
+      }
+    },
+    { rootMargin: "800px 0px" },
+  );
+  listEnd.observe(sentinel);
 }
 
 // ------------------------------------------------------------ entry page
@@ -1355,7 +1427,8 @@ async function boot() {
       if (head) (varietyHeads.get(id) ?? varietyHeads.set(id, []).get(id)!).push([ci, d, v]);
     }
   }
-  items = buildIndex(idx);
+  // Build the search index once the page is drawn, unless a search needs it first.
+  buildIndexWhenIdle();
   renderVersion();
   setupSearchBox();
   setupFilters();

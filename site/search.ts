@@ -29,6 +29,9 @@ export interface Hit {
  * has `length` syllables, whole forms ("lo sid/lo siid" → "lo sid", "lo siid").
  */
 export function readings(pinyin: string, length: number, limit = 16): string[] {
+  // Most readings have no alternatives: one reading, tones removed (the search index is built from
+  // some 40,000 of them at start-up, so this path is kept cheap).
+  if (!pinyin.includes("/")) return [` ${toneless(pinyin.replace(/[、，,]/g, " "))} `];
   // " / " separates whole-form alternatives written in parentheses in the source.
   if (pinyin.includes(" / ")) return pinyin.split(" / ").flatMap((p) => readings(p, length, limit)).slice(0, limit);
   const plain = toneless(pinyin).replace(/[、，,]/g, " ");
@@ -45,9 +48,17 @@ export function readings(pinyin: string, length: number, limit = 16): string[] {
 }
 
 export function buildIndex(index: SiteIndex): Indexed[] {
+  return [...indexBatches(index, Infinity)].flat();
+}
+
+/**
+ * The search index in batches of `size` words, so it can be built a little at a time while the
+ * browser is idle instead of in one long task at start-up.
+ */
+export function* indexBatches(index: SiteIndex, size = 500): Generator<Indexed[]> {
   // Headwords of a local variety only (六堆「鴨胲仔」) are on the certified list too.
   const varietyHeads = new Set((index.varietyRows ?? []).filter((r) => r[5]).map((r) => r[3]));
-  return index.words.map((w) => {
+  const item = (w: IndexWord): Indexed => {
     const certified = w[5].length > 0 || varietyHeads.has(w[0]);
     const concepts = [w[2], ...(w[8] ?? []).map(([c]) => c)].map((c) => index.concepts[c]!);
     const levels = certified ? [...new Set(concepts.map(([l]) => l))] : [];
@@ -59,7 +70,8 @@ export function buildIndex(index: SiteIndex): Indexed[] {
     // Only certified words are found by their gloss: the others share it with their headword.
     const glossText = certified ? gloss : "";
     return { w, level: certified ? Math.min(...levels) : -1, levels, dialects, gloss: glossText, glossParts: glossText.split(/[，、；;。．\s（）()「」]+/).filter(Boolean), pinyin };
-  });
+  };
+  for (let i = 0; i < index.words.length; i += size) yield index.words.slice(i, i + size).map(item);
 }
 
 const HAS_LATIN = /[a-z]/i;
@@ -69,10 +81,17 @@ export const UNLEVELED = -1;
 
 /** `dialects` and `levels` empty = no filter; `levels` may include UNLEVELED. */
 export function search(items: Indexed[], query: string, levels: Set<number>, dialects: Set<number>, limit = 200): { hits: Hit[]; total: number } {
+  const { hits, total } = searchAll(items, query, levels, dialects);
+  return { hits: hits.slice(0, limit), total };
+}
+
+/** Every hit, ranked, with the items they came from (a narrower query searches only those). */
+function searchAll(items: Indexed[], query: string, levels: Set<number>, dialects: Set<number>): { hits: Hit[]; total: number; matched: Indexed[] } {
   const q = query.trim();
-  if (!q) return { hits: [], total: 0 };
+  if (!q) return { hits: [], total: 0, matched: [] };
   const okDialect = (d: number) => dialects.size === 0 || dialects.has(d);
   const hits: Hit[] = [];
+  const matched: Indexed[] = [];
   const latin = HAS_LATIN.test(q);
   const qp = ` ${toneless(q)}`;
   for (const it of items) {
@@ -103,10 +122,40 @@ export function search(items: Indexed[], query: string, levels: Set<number>, dia
         else if (it.gloss.includes(q)) [score, via] = [5, "gloss"];
       }
     }
-    if (score < Infinity) hits.push({ word: it.w, level: it.level, score, via });
+    if (score < Infinity) {
+      hits.push({ word: it.w, level: it.level, score, via });
+      matched.push(it);
+    }
   }
   // Certified words first among equal scores; level -1 (not certified) sorts after them.
   const rank = (l: number) => (l < 0 ? 99 : l);
   hits.sort((a, b) => a.score - b.score || rank(a.level) - rank(b.level) || a.word[1].length - b.word[1].length || a.word[0] - b.word[0]);
-  return { hits: hits.slice(0, limit), total: hits.length };
+  return { hits, total: hits.length, matched };
+}
+
+/** What a query is matched as: toneless with a leading space for pinyin, as typed for hanzi. */
+const queryKey = (q: string) => {
+  const t = q.trim();
+  return HAS_LATIN.test(t) ? `p ${toneless(t)}` : `h${t}`;
+};
+
+/**
+ * Search as the user types. Every rule matches a substring of the query's key (headword, other
+ * wording, gloss or toneless reading containing it), so when the key only grows, with the same
+ * filters, the new hits are among the previous ones and only those are searched again.
+ */
+export class Searcher {
+  private last?: { key: string; filters: string; matched: Indexed[] };
+
+  constructor(private readonly items: Indexed[]) {}
+
+  search(query: string, levels: Set<number>, dialects: Set<number>): { hits: Hit[]; total: number } {
+    const key = queryKey(query);
+    const filters = `${[...levels].sort()}|${[...dialects].sort()}`;
+    const prev = this.last;
+    const pool = prev && prev.filters === filters && key.startsWith(prev.key) ? prev.matched : this.items;
+    const res = searchAll(pool, query, levels, dialects);
+    this.last = query.trim() ? { key, filters, matched: res.matched } : undefined;
+    return res;
+  }
 }
