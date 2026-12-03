@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractSheet, glossLineExamples, glossMentions, headerField, inlineExamples, pairExamples, sheetLevel, splitGlossExamples } from "../src/extract.ts";
+import { extractSheet, glossLineExamples, glossMentions, headerField, inlineExamples, joinLines, matchFullStop, pairExamples, sheetLevel, splitGlossExamples, tidyText } from "../src/extract.ts";
 import type { Sheet } from "../src/raw/spreadsheet.ts";
 
 describe("headers", () => {
@@ -46,6 +46,10 @@ describe("gloss and examples", () => {
     expect(glossMentions("表事態嚴重，糟糕了！又作「壞哩（吔）」。")).toEqual(["壞哩", "壞吔"]);
     expect(glossMentions("煩人囉嗦事特別多。也可說「漦鼻極（盡）多」。")).toEqual(["漦鼻極多", "漦鼻盡多"]);
     expect(glossMentions("迷失了方向，亦有「鬼打牆」一說。")).toEqual(["鬼打牆"]);
+    expect(glossMentions("很難看；亦可說「毋好䀴相（毋好看相／毋好䀴相）」。")).toEqual(["毋好䀴相", "毋好看相"]);
+    expect(glossMentions("感到不自在的感覺。另言「虐虐削削」。")).toEqual(["虐虐削削"]);
+    expect(glossMentions("和諧，另言「和和挼挼」，意思相同。")).toEqual(["和和挼挼"]);
+    expect(glossMentions("沾水使溼；另言「搵溼」即沾溼。")).toEqual([]);
     // Other words or meanings, not the headword's synonyms.
     expect(glossMentions("裝死；又如「詐睡」為裝睡")).toEqual([]);
     expect(glossMentions("鑿井。又「頓空仔」即鑿洞。")).toEqual([]);
@@ -76,10 +80,43 @@ const sheet = (row: string[]): Sheet => ({
   rows: [["編號", "四縣客家語", "四縣客語標音", "四縣華語詞義/例句", "四縣翻譯", "備註", "詞性1", "詞性2", "分類"], row],
 });
 
+describe("text typography", () => {
+  it("drops spaces beside fullwidth punctuation, unifies ellipses and dashes", () => {
+    expect(tidyText("當人家的秘書， 要幫老闆提公事包。")).toBe("當人家的秘書，要幫老闆提公事包。");
+    expect(tidyText("閹雞仔 （雞／雞仔）。")).toBe("閹雞仔（雞／雞仔）。");
+    expect(tidyText("龔字典用(齒星) ，教育部用狌")).toBe("龔字典用(齒星)，教育部用狌");
+    expect(tidyText("應該是這樣...才對。")).toBe("應該是這樣…才對。");
+    expect(tidyText("蝦公過河－－打卵退。")).toBe("蝦公過河——打卵退。");
+    expect(tidyText("牽豬哥─賺暢。")).toBe("牽豬哥——賺暢。");
+    expect(tidyText("十二月个大菜—上心")).toBe("十二月个大菜——上心");
+  });
+
+  it("joins lines of a gloss or note", () => {
+    expect(joinLines("火燒起來了。\n如「屋仔著火」。")).toBe("火燒起來了。如「屋仔著火」。");
+    expect(joinLines("本讀aˇ zi^\n口語aˇ zeˋ")).toBe("本讀aˇ zi^；口語aˇ zeˋ");
+  });
+
+  it("gives both an example and its translation a full stop when one has it", () => {
+    expect(matchFullStop("這豬肉當肥，阿爸較毋好", "這豬肉很肥，爸爸比較不喜歡。")).toEqual(["這豬肉當肥，阿爸較毋好。", "這豬肉很肥，爸爸比較不喜歡。"]);
+    expect(matchFullStop("飯糝黏在嘴角項。", "飯粒黏在嘴角上")).toEqual(["飯糝黏在嘴角項。", "飯粒黏在嘴角上。"]);
+    expect(matchFullStop("包起或捲起，", "捲起來。")).toEqual(["包起或捲起。", "捲起來。"]);
+    // ！ and ？ are kept.
+    expect(matchFullStop("還無慆哦！", "真是無趣。")).toEqual(["還無慆哦！", "真是無趣。"]);
+    expect(matchFullStop("拼毛辮仔（毛辮／毛辮仔）", "綁辮子。")).toEqual(["拼毛辮仔（毛辮／毛辮仔）。", "綁辮子。"]);
+    // Already ended: a note after the full stop, or the stop inside closing quotes.
+    expect(matchFullStop("學校前有車牌。（空間）", "學校前面有站牌。")).toEqual(["學校前有車牌。（空間）", "學校前面有站牌。"]);
+    expect(matchFullStop("大骼雞慢啼。", "大隻的雞比較慢啼。（喻大器晚成）")).toEqual(["大骼雞慢啼。", "大隻的雞比較慢啼。（喻大器晚成）"]);
+    expect(matchFullStop("俗話講：「家無噥哢公，項項空。」", "俗話說：「…樣樣空。」意為…增加。")).toEqual(["俗話講：「家無噥哢公，項項空。」", "俗話說：「…樣樣空。」意為…增加。"]);
+    // Neither has a full stop: unchanged.
+    expect(matchFullStop("分蟲仔蜒著", "被蟲爬過而灼傷皮膚")).toEqual(["分蟲仔蜒著", "被蟲爬過而灼傷皮膚"]);
+    expect(matchFullStop("毋知得麼个劖著？", "不知道被什麼刺到！")).toEqual(["毋知得麼个劖著？", "不知道被什麼刺到！"]);
+  });
+});
+
 describe("extractSheet — example layouts in 115", () => {
   it("quoted phrases in the gloss come before the example block", () => {
     const res = extractSheet(115, "x.ods", sheet(["9-13", "飽飽", "bauˋ bauˋ", "滿滿的。例如「肚屎飽飽」、「賺到飽飽」。\n例如：這皮包弓到飽飽。", "肚子飽飽。\n賺得滿滿。\n這皮包塞得爆滿。"]));
-    expect(res.entries[0]!.examples.map((x) => x.text)).toEqual(["肚屎飽飽", "賺到飽飽", "這皮包弓到飽飽。"]);
+    expect(res.entries[0]!.examples.map((x) => x.text)).toEqual(["肚屎飽飽。", "賺到飽飽。", "這皮包弓到飽飽。"]);
     expect(res.issues).toEqual([]);
   });
 

@@ -45,6 +45,8 @@ export function sheetDialect(name: string): DialectId | undefined {
 }
 
 const CODE = /^\d+-\d+(-[a-z]{2})?$/;
+/** Part-of-speech names used by only a few lists → the name used by the rest. */
+const POS_NAMES: Record<string, string> = { 代名詞: "代詞", 數量詞: "數/量詞", 量詞: "數/量詞" };
 const TAG = /（(諺|歇|山|謠)）\s*$/;
 const EXAMPLE_START = /例如[：:]/;
 
@@ -79,19 +81,26 @@ export function glossLineExamples(gloss: string): { gloss: string; examples: str
  * purpose: 又如「詐睡」為裝睡 (other words), 又「頓空仔」即鑿洞 / 亦可用「㸐人」表示…
  * (other meanings), 亦有說「春天面時時變」 (variant of a quoted saying), 亦叫「一掖」 (a usage).
  */
-const SAME_MEANING = /(?:亦可說|也可以說|也可說|亦可作|亦可做|也可做|又寫作|也寫做|也叫做|也可稱為|又稱為|也稱|又作|亦作|也有說|也有人用|亦有)\s*「/g;
+const SAME_MEANING = /(?:亦可說|也可以說|也可說|亦可作|亦可做|也可做|又寫作|也寫做|也叫做|也可稱為|又稱為|也稱|又作|亦作|也有說|也有人用|亦有|另言)\s*「/g;
 
-/** Expand per-character alternatives: 「漦鼻極（盡）多」 → 漦鼻極多, 漦鼻盡多. */
+/**
+ * 另言「…」 names a wording of the same meaning only when nothing follows but the end of the
+ * sentence or 意思相同: 「另言「虐虐削削」。」; 「另言「搵溼」即沾溼」 is a related word.
+ */
+const SAME_AFTER_LINGYAN = /^\s*($|[。；]|，?(意思|意義)相同)/;
+
+/**
+ * Expand per-character alternatives: 「漦鼻極（盡）多」 → 漦鼻極多, 漦鼻盡多;
+ * several split by ／: 「毋好䀴相（毋好看相／毋好䀴相）」 → 毋好䀴相, 毋好看相.
+ */
 function expandAlternatives(s: string): string[] {
   const m = /（([^（）]+)）/.exec(s);
   if (!m) return [s];
   const before = s.slice(0, m.index);
   const after = s.slice(m.index + m[0].length);
-  const alt = m[1]!;
-  const n = [...alt].length;
   const chars = [...before];
-  const swapped = chars.slice(0, Math.max(0, chars.length - n)).join("") + alt;
-  return [...expandAlternatives(before + after), ...expandAlternatives(swapped + after)];
+  const swapped = m[1]!.split("／").map((alt) => chars.slice(0, Math.max(0, chars.length - [...alt].length)).join("") + alt);
+  return [...new Set([before, ...swapped].flatMap((x) => expandAlternatives(x + after)))];
 }
 
 /** Wordings named in the gloss as having the same meaning: 「懷疑，亦可說「狐疑」」 → ["狐疑"]. */
@@ -102,6 +111,7 @@ export function glossMentions(gloss: string): string[] {
     const tail = gloss.slice(m.index + m[0].length - 1);
     const quotes = /^「([^」]+)」(?:\s*[、或]\s*「([^」]+)」)*/.exec(tail);
     if (!quotes) continue;
+    if (m[0].startsWith("另言") && !SAME_AFTER_LINGYAN.test(tail.slice(quotes[0].length))) continue;
     for (const q of quotes[0].matchAll(/「([^」]+)」/g)) {
       for (const part of q[1]!.split("、")) {
         for (const w of expandAlternatives(part.trim())) if (hanziLength(w) > 0 && !out.includes(w)) out.push(w);
@@ -114,7 +124,7 @@ export function glossMentions(gloss: string): string[] {
 function lines(s: string): string[] {
   return s
     .split(/\n/)
-    .map((l) => l.replace(/^[\s　]+|[\s　]+$/g, "").replace(/^例如[：:]/, ""))
+    .map((l) => l.replace(/^[\s　]+|[\s　]+$/g, "").replace(/^例如[：:]/, "").replace(/^[：:]\s*/, ""))
     .filter(Boolean);
 }
 
@@ -137,7 +147,8 @@ export function pairExamples(examples: string, translations: string, issues: str
     const translation = (tr[i] ?? "").replace(TAG, "").trim();
     // Extra translation lines (more translations than examples) stay with the last example.
     const extra = i === ex.length - 1 && tr.length > ex.length ? tr.slice(ex.length).join("\n") : "";
-    const example: Example = { text: t ? text.slice(0, t.index).trim() : text, translation: extra ? `${translation}\n${extra}` : translation };
+    const [exText, exTranslation] = matchFullStop(t ? text.slice(0, t.index).trim() : text, extra ? `${translation}\n${extra}` : translation);
+    const example: Example = { text: exText, translation: exTranslation };
     if (t) example.tag = t[1]!;
     return example;
   });
@@ -151,13 +162,68 @@ const PUA = /[\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/gu;
 function cleaner(pua: PuaMap) {
   return (s: string | undefined) =>
     (s ?? "")
+      .normalize("NFC") // CJK compatibility ideographs → unified: 「路」U+F937 → 路
+      .replace(/[\u200b-\u200d\ufeff]/g, "")
       .replace(/\u00a0/g, " ")
+      // Stray spaces between hanzi and doubled full stops: 「細人 毋敢」, 「較好喫。。」.
+      .replace(/(\p{Script=Han}) +(?=\p{Script=Han})/gu, "$1")
+      .replace(/。{2,}/g, "。")
       // Halfwidth corner brackets: 「學校舉辦｢嗙雞胲」比賽」.
       .replace(/\uff62/g, "「")
       .replace(/\uff63/g, "」")
       .replace(/\r/g, "")
       .replace(PUA, (ch) => pua.get(ch) ?? ch)
       .trim();
+}
+
+/** Cells of running Chinese text (not headword, romanisation, code or tags). */
+const TEXT_FIELDS = new Set<Field>(["gloss", "glossExamples", "examples", "translations", "note"]);
+const FULLWIDTH_PUNCT = "，。、；：！？「」（）";
+
+/**
+ * Typography of running text: no spaces beside fullwidth punctuation (「秘書， 要」「啊 ！」),
+ * 「...」 → 「…」, and one dash for 歇後語 (「－－」「－」「─」「—」 → 「——」).
+ */
+export function tidyText(s: string): string {
+  return s
+    .replace(new RegExp(`[ 　]+(?=[${FULLWIDTH_PUNCT}])|(?<=[${FULLWIDTH_PUNCT}])[ 　]+`, "g"), "")
+    .replace(/\.{3}|⋯/g, "…")
+    .replace(/[－─—―–]+/g, "——");
+}
+
+/** Line breaks inside a gloss or note: dropped after a sentence end, else 「；」 (「本讀aˇ zi^⏎口語aˇ zeˋ」). */
+export function joinLines(s: string): string {
+  return s.replace(/(?<=[。！？；])\s*\n\s*/g, "").replace(/\s*\n\s*/g, "；");
+}
+
+/**
+ * Where a sentence ends: the index of its final character, skipping closing quotes and a
+ * trailing （note） after the end mark (「…一句。（有憑有據）」, 「講：「…項項空。」」).
+ */
+function sentenceEnd(s: string): number {
+  let t = s;
+  const note = /（[^（）]*）$/.exec(t);
+  if (note && /[。！？][」』]*$/.test(t.slice(0, note.index))) t = t.slice(0, note.index);
+  return t.replace(/[」』]+$/, "").length - 1;
+}
+
+/**
+ * When one of an example and its translation ends with 「。」 and the other does not, the
+ * other gets 「。」 too: a final ，、；： becomes 「。」, otherwise 「。」 is appended.
+ * Endings in ！？, 「…」 or 「——」 are left alone.
+ */
+export function matchFullStop(text: string, translation: string): [string, string] {
+  if (!text || !translation) return [text, translation];
+  const fix = (s: string) => {
+    const i = sentenceEnd(s);
+    const ch = s[i] ?? "";
+    if (/[！？…—]/.test(ch)) return s;
+    return /[，、；：]/.test(ch) ? s.slice(0, i) + "。" + s.slice(i + 1) : s + "。";
+  };
+  const a = text[sentenceEnd(text)] === "。";
+  const b = translation[sentenceEnd(translation)] === "。";
+  if (a === b) return [text, translation];
+  return a ? [text, fix(translation)] : [fix(text), translation];
 }
 
 export interface SheetResult {
@@ -228,7 +294,8 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
   let fixes: Correction[] = [];
   let rowIssues: string[] = [];
   const get = (row: string[], f: Field) => {
-    const cell = clean(col.has(f) ? row[col.get(f)!] : "");
+    const cleaned = clean(col.has(f) ? row[col.get(f)!] : "");
+    const cell = TEXT_FIELDS.has(f) ? tidyText(cleaned) : cleaned;
     const list = fixes.filter((c) => (c.field === f && col.has(f)) || (c.field === "examples" && f === "glossExamples"));
     list.forEach((c) => pending.delete(c));
     return list.length ? applyCorrections(cell, list, rowIssues) : cell;
@@ -282,11 +349,11 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
       level,
       code,
       category: get(row, "category"),
-      pos: [get(row, "pos1"), get(row, "pos2")].filter(Boolean),
+      pos: [get(row, "pos1"), get(row, "pos2")].filter(Boolean).map((p) => POS_NAMES[p] ?? p),
       forms: parsed.forms,
-      gloss,
+      gloss: joinLines(gloss),
       examples: pairExamples(examples, translations, rowIssues),
-      note: get(row, "note"),
+      note: joinLines(get(row, "note")),
       ...(mentions.length ? { mentions } : {}),
       raw: { headword, pinyin },
     });
