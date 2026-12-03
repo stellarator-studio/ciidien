@@ -1,3 +1,5 @@
+<p align="center"><img src="site/public/logo.svg" width="128" alt="植碘 ciidien logo" /></p>
+
 # 植碘 ciidien
 
 客語能力認證基本詞彙查詢網站。整理客家委員會公布的認證詞彙，提供四縣、海陸、大埔、饒平、詔安五腔的詞彙搜尋與對照。
