@@ -1,0 +1,198 @@
+/**
+ * Cross-year links: which entry of an earlier year's word lists each entry of a later year
+ * continues. Matched per dialect, across levels (a word often changes level).
+ *
+ * Rules, tried in order; each pass only looks at earlier entries no previous pass linked:
+ *   1. same place      same level, code and main hanzi
+ *   2. same code       same level and code, other hanzi, meaning or reading alike (濞 → 鼻)
+ *   3. same word       same main hanzi elsewhere (level or code changed), meaning or reading alike
+ *   4. alternate       the old main hanzi is one of the new entry's other wordings （）【】, or the
+ *                      other way round (搉門 → 𢼛門（搉門）, 饒（饒赦） → 饒赦（饒）); meaning
+ *                      alike, or that wording read the same
+ *   5. concept         where the other dialects' entries of its concept went (moved or not): the
+ *                      same dialect's entry there, meaning a little alike (寒颼颼 → 寒搐搐)
+ *   6. meaning         meaning very alike and the same syllables (tones aside)
+ * A later entry may continue several earlier ones: two entries merged into one (睡「睡覺」 and
+ * 睡「睡；躺」 → 睡「睡；躺」).
+ */
+import { DIALECTS, type Entry } from "./model.ts";
+
+export type LinkRule = "same place" | "same word" | "alternate" | "same code" | "concept" | "meaning";
+export type LinkKind = "same" | "moved" | "renamed";
+
+export interface Link {
+  from: Entry;
+  to: Entry;
+  rule: LinkRule;
+  /** same: same level, code and main hanzi; moved: same main hanzi elsewhere; renamed: main hanzi changed. */
+  kind: LinkKind;
+  /** Another earlier entry links to the same later entry first: this one was merged into it. */
+  merged: boolean;
+}
+
+export interface YearLinks {
+  links: Link[];
+  /** Later entries continuing no earlier one. */
+  added: Entry[];
+  /** Earlier entries no later one continues. */
+  removed: Entry[];
+}
+
+export const mainHanzi = (e: Entry) => e.forms[0]?.hanzi ?? e.raw.headword;
+const place = (e: Entry) => `${e.level}|${e.code}`;
+const allHanzi = (e: Entry) => new Set([...e.forms.map((f) => f.hanzi), ...(e.mentions ?? [])]);
+
+/** Readings of the entry's main form: "a b/c d" alternatives split, as syllable strings. */
+function readings(e: Entry, tones: boolean): Set<string> {
+  const p = e.forms[0]?.pinyin ?? "";
+  const strip = (s: string) => (tones ? s : s.replace(/[ˊˇˋ^+]/g, "")).replace(/\s+/g, " ").trim();
+  return new Set([p, ...p.split(/\s*\/\s*/)].map(strip).filter(Boolean));
+}
+
+const sameReading = (a: Entry, b: Entry, tones = true) => {
+  const rb = readings(b, tones);
+  return [...readings(a, tones)].some((r) => rb.has(r));
+};
+
+/** 0–1: twice the longest common subsequence over the summed lengths, punctuation ignored. */
+export function textSimilarity(a: string, b: string): number {
+  const norm = (s: string) => [...s.replace(/[\s。，、；：！？「」『』（）()…—．.,;:!?]/g, "")];
+  const x = norm(a);
+  const y = norm(b);
+  if (!x.length && !y.length) return 1;
+  if (!x.length || !y.length) return 0;
+  let prev = new Array<number>(y.length + 1).fill(0);
+  for (const cx of x) {
+    const cur = [0];
+    for (let j = 0; j < y.length; j++) cur.push(cx === y[j] ? prev[j]! + 1 : Math.max(prev[j + 1]!, cur[j]!));
+    prev = cur;
+  }
+  return (2 * prev[y.length]!) / (x.length + y.length);
+}
+
+const glossSim = (a: Entry, b: Entry) => textSimilarity(a.gloss, b.gloss);
+/** Meaning or reading alike enough to call two entries with related wordings the same word. */
+const alike = (a: Entry, b: Entry) => sameReading(a, b) || glossSim(a, b) >= 0.4;
+
+/**
+ * One entry's main wording is among the other's other wordings, read the same in both
+ * (漕大雨 coo tai bbu^ → 拚大雨（漕大雨 coo tai bbu^）).
+ */
+function sharedWordingReadsAlike(a: Entry, b: Entry): boolean {
+  const norm = (p: string) => p.replace(/\s+/g, " ").trim();
+  const kept = (x: Entry, y: Entry) => {
+    const main = x.forms[0];
+    return !!main && norm(main.pinyin) !== "" && y.forms.slice(1).some((f) => f.hanzi === main.hanzi && norm(f.pinyin) === norm(main.pinyin));
+  };
+  return kept(a, b) || kept(b, a);
+}
+
+export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
+  const links: Link[] = [];
+  const linkedFrom = new Set<Entry>();
+  const linkedTo = new Map<Entry, Link[]>();
+
+  const link = (from: Entry, to: Entry, rule: LinkRule) => {
+    const kind: LinkKind = mainHanzi(from) !== mainHanzi(to) ? "renamed" : place(from) === place(to) ? "same" : "moved";
+    const l: Link = { from, to, rule, kind, merged: linkedTo.has(to) };
+    links.push(l);
+    linkedFrom.add(from);
+    linkedTo.set(to, [...(linkedTo.get(to) ?? []), l]);
+  };
+
+  /**
+   * One pass: each still unlinked earlier entry takes its best candidate. Unlinked later entries
+   * win over linked ones (a merge is the last resort), then same level, then meaning.
+   */
+  const pass = (rule: LinkRule, from: Entry[], candidates: (e: Entry) => Entry[], ok: (a: Entry, b: Entry) => boolean) => {
+    // Earlier entries with an unlinked candidate go first, so a merge never takes the place
+    // another entry needs.
+    const plans = from
+      .filter((a) => !linkedFrom.has(a))
+      .map((a) => ({ a, cs: candidates(a).filter((b) => ok(a, b)) }))
+      .filter((p) => p.cs.length);
+    const score = (a: Entry, b: Entry) => (linkedTo.has(b) ? 0 : 4) + (a.level === b.level ? 2 : 0) + (sameReading(a, b) ? 1 : 0) + glossSim(a, b);
+    for (const free of [true, false]) {
+      for (const { a, cs } of plans) {
+        if (linkedFrom.has(a)) continue;
+        // Merging into an entry another one continues needs the meaning, not just the sound, or
+        // the old wording kept with its reading (起胮 + 起𱱿 → 起胮（起𱱿）).
+        const mergeable = (b: Entry) =>
+          glossSim(a, b) >= 0.5 ||
+          (rule === "same word" && sameReading(a, b) && glossSim(a, b) >= 0.3) ||
+          (rule === "alternate" && sharedWordingReadsAlike(a, b));
+        const pool = cs.filter((b) => linkedTo.has(b) !== free && (free || mergeable(b)));
+        if (!pool.length) continue;
+        const best = pool.reduce((x, y) => (score(a, y) > score(a, x) ? y : x));
+        link(a, best, rule);
+      }
+    }
+  };
+
+  for (const { id } of DIALECTS) {
+    const olds = older.filter((e) => e.dialect === id);
+    const news = newer.filter((e) => e.dialect === id);
+    const byPlace = new Map(news.map((e) => [place(e), e]));
+    const byMain = new Map<string, Entry[]>();
+    const byAny = new Map<string, Entry[]>();
+    for (const e of news) {
+      byMain.set(mainHanzi(e), [...(byMain.get(mainHanzi(e)) ?? []), e]);
+      for (const h of allHanzi(e)) byAny.set(h, [...(byAny.get(h) ?? []), e]);
+    }
+    const atPlace = (a: Entry) => (byPlace.has(place(a)) ? [byPlace.get(place(a))!] : []);
+
+    pass("same place", olds, atPlace, (a, b) => mainHanzi(a) === mainHanzi(b));
+    pass("same code", olds, atPlace, alike);
+    pass("same word", olds, (a) => byMain.get(mainHanzi(a)) ?? [], alike);
+    pass(
+      "alternate",
+      olds,
+      (a) => [...(byAny.get(mainHanzi(a)) ?? []), ...news.filter((b) => allHanzi(a).has(mainHanzi(b)))],
+      (a, b) => alike(a, b) || sharedWordingReadsAlike(a, b),
+    );
+  }
+
+  // 5. Concepts: where the other dialects' entries of an earlier concept went.
+  const target = new Map<string, Map<string, number>>(); // earlier place → later place → count
+  for (const l of links) {
+    const m = target.get(place(l.from)) ?? target.set(place(l.from), new Map()).get(place(l.from))!;
+    m.set(place(l.to), (m.get(place(l.to)) ?? 0) + 1);
+  }
+  for (const { id } of DIALECTS) {
+    const olds = older.filter((e) => e.dialect === id);
+    const news = newer.filter((e) => e.dialect === id);
+    const byPlace = new Map(news.map((e) => [place(e), e]));
+    pass(
+      "concept",
+      olds,
+      (a) =>
+        [...(target.get(place(a)) ?? [])].map(([p]) => byPlace.get(p)).filter((b): b is Entry => !!b),
+      (a, b) => glossSim(a, b) >= 0.3 || sameReading(a, b, false),
+    );
+    // 6. Meaning: the leftovers, unlinked on both sides.
+    const freeNews = news.filter((b) => !linkedTo.has(b));
+    pass("meaning", olds, () => freeNews, (a, b) => glossSim(a, b) >= 0.8 && sameReading(a, b, false));
+  }
+
+  return {
+    links,
+    added: newer.filter((e) => !linkedTo.has(e)),
+    removed: older.filter((e) => !linkedFrom.has(e)),
+  };
+}
+
+/**
+ * The word lists in force just before `year`: for each level, the latest earlier year that
+ * published it. 客委會 republishes only some levels each year (114: 基礎級–中高級, 113: 高級), so
+ * a word moving from 高級 to 中級 in 115 shows up only against 113's 高級.
+ */
+export function previousState(snapshots: Map<number, Entry[]>, year: number): Entry[] {
+  const out: Entry[] = [];
+  const done = new Set<number>();
+  for (const y of [...snapshots.keys()].filter((y) => y < year).sort((a, b) => b - a)) {
+    const entries = snapshots.get(y)!.filter((e) => !done.has(e.level));
+    for (const e of entries) done.add(e.level);
+    out.push(...entries);
+  }
+  return out;
+}
