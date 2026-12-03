@@ -20,7 +20,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
-import { buildHistory, type HistoryStep } from "../src/history.ts";
+import { buildHistory, fieldValue, HISTORY_FIELDS, type HistoryStep } from "../src/history.ts";
 import { groupConcepts, headHanzi, parseIds, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
 import { DIALECTS, LEVELS, VARIETIES, type Entry, type SourceFile, type Variety } from "../src/model.ts";
@@ -94,7 +94,11 @@ function packHistory(e: Entry, steps: HistoryStep[]): PackedHistoryStep[] {
       x.level === p.level ? null : x.level,
       x.code === p.code ? null : x.code,
       s.merged ? 1 : 0,
-      s.changes,
+      // The earlier text of a changed field (headword and pinyin come next); none when it was empty.
+      s.changes.map(([f, k]): [number, number, string?] => {
+        const v = f >= 2 ? fieldValue(x, HISTORY_FIELDS[f]!) : "";
+        return v ? [f, k, v] : [f, k];
+      }),
       x.raw.headword === p.raw.headword ? null : x.raw.headword,
       x.raw.pinyin === p.raw.pinyin ? null : x.raw.pinyin,
     ];
@@ -315,7 +319,6 @@ const index: SiteIndex = {
   varietyRows,
   errataYears,
   snapshots: [...snapshots].map(([y, es]) => [y, [...new Set(es.map((e) => e.level))].sort((a, b) => a - b)]),
-  pastSources: yearLists.flatMap((yl) => yl.sources.map(([d, l, f]) => [yl.year, d, l, f] as [number, number, number, string])),
 };
 
 rmSync(OUT, { recursive: true, force: true });

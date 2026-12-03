@@ -2,7 +2,19 @@ import "./style.css";
 import type { DetailChunk, DetailEntry, HistoryChunk, IndexWord, PackedHistoryStep, SiteErratum, SiteForm, SiteIndex, VarietyRow, YearLists } from "../src/site-data.ts";
 import { addReadings, splitAlso } from "./also.ts";
 import { analyze, makeLexicon, tokenAt, type Lexicon, type Token } from "./analyze.ts";
-import { CHANGE_KINDS, conceptHistory, expandSteps, historyHtml, scopeNote, type ChangeClass, type HistoryContext } from "./history.ts";
+import {
+  CHANGE_KINDS,
+  conceptHistory,
+  expandSteps,
+  historyHtml,
+  placeLabel,
+  recordItemsHtml,
+  scopeNote,
+  versionOf,
+  versionsHtml,
+  type ChangeClass,
+  type HistoryContext,
+} from "./history.ts";
 import { indexBatches, Searcher, UNLEVELED, type Hit, type Indexed } from "./search.ts";
 
 // ------------------------------------------------------------ data
@@ -107,7 +119,6 @@ const historyContext = (): HistoryContext => ({
   levelName: (l) => idx.levels[l] ?? "?",
   dialectName,
   snapshots: idx.snapshots ?? [],
-  pastSources: idx.pastSources ?? [],
 });
 
 /** Selected dialect filter (indices); empty = all dialects. */
@@ -763,30 +774,24 @@ async function renderEntry(id: number) {
         .join("")}</ul></section>`
     : "";
 
-  // Sources: one collapsed item per list entry (level and code), the other-wording sources last.
+  // 資料來源: the source text of each list entry, this year's first, then the earlier years' (the
+  // word's own concepts, not the ones it is only another wording in), the other-wording ones last.
+  // 異動紀錄 follows: what changed each year.
+  const hctx = historyContext();
   const sourceItem = (ci: number, detail: DetailEntry[], note: string) => {
     const [level, code] = idx.concepts[ci]!;
-    const files = detail
-      .map((e) => {
-        const src = idx.sources.find(([d, l]) => d === e[0] && l === level);
-        return `<li><span class="dn">${esc(dialectName(e[0]))}</span><span>${esc(src?.[2] ?? "")}<br><span class="raw">原文：${esc(e[6][0])}　${esc(e[6][1])}</span></span></li>`;
-      })
-      .join("");
-    return `<details><summary>${idx.year} 年度客語能力認證詞彙・${esc(idx.levels[level] ?? "")}・編號 ${esc(code)}${note}</summary>
-      <ul class="per-dialect">${files}</ul></details>`;
+    return versionsHtml(hctx, `${esc(placeLabel(hctx, { year: idx.year, level, code }))}${note}`, detail.map(versionOf));
   };
-  // Earlier years: the word's own concepts (not the ones it is only another wording in), their list
-  // entries after this year's and an outline of the changes after all sources.
   const past = historyHtml(
     cis.map((ci, k) => {
       const [level, code] = idx.concepts[ci]!;
       return {
         level,
         code,
-        entries: details[k]!.map((e, j) => ({ d: e[0], raw: e[6], steps: expandSteps(histories[k]![j] ?? [], { level, code, raw: e[6] }) })),
+        entries: details[k]!.map((e, j) => ({ version: versionOf(e), steps: expandSteps(histories[k]![j] ?? [], { level, code, raw: e[6] }) })),
       };
     }),
-    historyContext(),
+    hctx,
   );
   const sources = [
     ...cis.map((ci, k) => sourceItem(ci, details[k]!, "")),
@@ -806,12 +811,9 @@ async function renderEntry(id: number) {
       ${examplesHtml}
       <section><h2>各腔對照</h2>${groups}</section>
       ${notesHtml}
-      <section class="source"><h2>資料來源</h2>
-        ${sources}
-        ${past.record}
-        <p>原始檔案：<a href="${DOWNLOAD_PAGE}" rel="noopener">哈客網路學院 下載專區</a></p>
-        <p class="id">ID：${id}</p>
-      </section>
+      <section class="source"><h2>資料來源</h2>${sources}</section>
+      ${past.record}
+      <p class="id">ID：${id}</p>
     </article>`;
 
   app().querySelector<HTMLAnchorElement>("[data-back]")!.addEventListener("click", (ev) => {
@@ -1530,14 +1532,14 @@ async function renderChanges(level: number, d: number) {
     const heads = ds.map((x) => headwordOf(ci, x));
     const entries = ds.map((x, j) => {
       const raw: [string, string] = [heads[j]?.[1] ?? "", ""];
-      return { d: x, raw, steps: expandSteps(packed[j] ?? [], { level: l, code, raw }) };
+      return { version: { d: x, raw, gloss: "", examples: [], pos: [], note: "" }, steps: expandSteps(packed[j] ?? [], { level: l, code, raw }) };
     });
     for (const rec of conceptHistory({ level: l, code, entries }, ctx).records) {
       if (rec.place.year !== idx.year || !rec.classes.size || !keep(l, rec.dialects)) continue;
       const cls = CHANGE_KINDS.find((k) => rec.classes.has(k))!;
       const words = [...new Map(heads.filter((w): w is IndexWord => !!w).map((w) => [w[0], w])).values()];
       const hw = words.map((w) => `<a class="hw" href="#/w/${w[0]}">${esc(w[1])}</a>`).join(SEP);
-      groups.get(cls)!.push(`<li><span class="code">${esc(LEVEL_SHORT[l] ?? "")} ${esc(code)}</span><div>${hw}<span class="what">${rec.html}</span></div></li>`);
+      groups.get(cls)!.push(`<li><span class="code">${esc(LEVEL_SHORT[l] ?? "")} ${esc(code)}</span><div>${hw}${recordItemsHtml(rec)}</div></li>`);
     }
   });
   // Removed: entries of the compared lists that the latest year does not continue.
@@ -1695,12 +1697,29 @@ async function renderErrata(year?: number) {
 
 // ------------------------------------------------------------ about page
 
+/** Earlier years with word lists, oldest first. */
+const pastYears = () => listYears().filter((y) => y < idx.year).reverse();
+
+/** Years of the data on the site: 「115」, 「113–115」 or 「111、113–115」. */
+function yearRange(): string {
+  const ys = [...pastYears(), idx.year];
+  const runs: number[][] = [];
+  for (const y of ys) {
+    const last = runs.at(-1);
+    if (last && y === last.at(-1)! + 1) last.push(y);
+    else runs.push([y]);
+  }
+  return runs.map((r) => (r.length > 1 ? `${r[0]}–${r.at(-1)}` : `${r[0]}`)).join("、");
+}
+
 function renderAbout() {
   document.title = "關於・植碘 ciidien";
   app().innerHTML = `
     <article class="about">
       <h1>關於</h1>
-      <p>本站整理客家委員會公布的「客語能力認證基本詞彙」，提供四縣、海陸、大埔、饒平、詔安各腔的詞彙查詢與對照。目前收錄 ${idx.year} 年度版本。</p>
+      <p>本站整理客家委員會公布的「客語能力認證基本詞彙」，提供四縣、海陸、大埔、饒平、詔安各腔的詞彙查詢與對照。查詢以 ${idx.year} 年度版本為準${
+        pastYears().length ? `，另收 ${pastYears().join("、")} 年度的詞表，用來對照歷年的異動` : ""
+      }。</p>
       <p>同一詞義（同級別、同編號）在各腔用同樣漢字書寫時合併為一個詞，各腔的讀音與編號都保留。</p>
       <h2>標示說明</h2>
       <dl>
@@ -1712,7 +1731,7 @@ function renderAbout() {
         <dt>a/b</dt><dd>同一詞彙各地不同的讀音</dd>
       </dl>
       <h2>資料來源與授權</h2>
-      <p class="attribution">客家委員會　${idx.year} 年度客語能力認證基本詞彙<br>
+      <p class="attribution">客家委員會　${esc(yearRange())} 年度客語能力認證基本詞彙<br>
       此開放資料依政府資料開放授權條款（Open Government Data License）進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。<br>
       政府資料開放授權條款：<a href="https://data.gov.tw/license">https://data.gov.tw/license</a></p>
       <p>資料集：<a href="https://data.gov.tw/dataset/176002">客家委員會各年度認證教材詞彙及音檔</a>；原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a>。</p>
@@ -1732,7 +1751,7 @@ function renderAbout() {
 
 // ------------------------------------------------------------ boot
 
-/** 「v0.1.0（abc1234）」 */
+/** 「v0.1.1（abc1234）」 */
 const versionText = () => `v${__APP_VERSION__}${__APP_COMMIT__ ? `（${__APP_COMMIT__}）` : ""}`;
 
 /** Version and commit beside the logo. */
