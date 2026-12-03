@@ -135,6 +135,8 @@ describe("extractSheet — example layouts in 115", () => {
   it("private-use characters are mapped", () => {
     const res = extractSheet(115, "x.ods", sheet(["4-157", "嘴擘擘", "zoi bagˋ bagˋ", "嘴巴開開的。\n例如：老弟一\uE459床就嘴擘擘。", "弟弟一起床就嘴巴開開的。"]), { pua: new Map([["\uE459", "䟘"]]) });
     expect(res.entries[0]!.examples[0]!.text).toBe("老弟一䟘床就嘴擘擘。");
+    // Reported once per cell and character, for the errata.
+    expect(res.privateUse).toEqual([{ code: "4-157", field: "glossExamples", char: "\uE459" }]);
   });
 });
 
