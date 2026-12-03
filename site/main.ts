@@ -1,5 +1,6 @@
 import "./style.css";
 import type { DetailChunk, DetailEntry, IndexWord, SiteForm, SiteIndex } from "../src/site-data.ts";
+import { addReadings, splitAlso } from "./also.ts";
 import { buildIndex, search, type Indexed } from "./search.ts";
 
 // ------------------------------------------------------------ data
@@ -66,10 +67,19 @@ const VARIETY_LABEL: Record<string, [string, string]> = {
   卓蘭: ["卓蘭", "饒平腔苗栗卓蘭地區"],
   桃園: ["桃園", "饒平腔桃園地區"],
   "卓蘭、桃園": ["卓蘭・桃園", "饒平腔苗栗卓蘭、桃園地區"],
+  新竹: ["新竹", "饒平腔新竹地區"],
 };
 function varietyTag(v: string) {
   const [label, title] = VARIETY_LABEL[v] ?? [v, v];
   return `<span class="variety" title="${esc(title)}">${esc(label)}</span>`;
+}
+
+/**
+ * Label for a dialect's base forms when local-variety forms are shown beside them: 饒平's base
+ * is 新竹, so once 卓蘭 or 桃園 appear the base forms are tagged 「新竹」 too.
+ */
+function baseVariety(d: number, forms: SiteForm[]): string {
+  return idx.dialects[d]?.id === "raoping" && forms.some((f) => f[2]) ? "新竹" : "";
 }
 
 /** Main reading of each dialect of a word, in dialect order: [dialect, pinyin]. */
@@ -189,9 +199,9 @@ function renderSearch(q: string, lv: Set<number>) {
       const tag =
         via === "variant" ? `<span class="via">其他說法符合</span>` : certified(w) ? "" : `<span class="via">${w[3].length ? "其他說法" : "見於詞義說明"}</span>`;
       return `<li><a href="#/w/${w[0]}">
-        <span class="hw">${esc(w[1])}</span>${certified(w) ? levels.map(levelBadge).join("") : ""}
+        <span class="hw">${esc(w[1])}</span>${certified(w) ? levels.map(levelBadge).join("") : ""}${tag}
         <span class="rds">${rd}</span>
-        <span class="gl">${tag}${esc(gloss)}</span></a></li>`;
+        <span class="gl">${esc(gloss)}</span></a></li>`;
     })
     .join("");
 }
@@ -257,57 +267,102 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
   const synonyms = forms.filter((f) => !f[2] && f[3]);
   const varieties = new Map<string, SiteForm[]>();
   for (const f of forms) if (f[2]) (varieties.get(f[2]) ?? varieties.set(f[2], []).get(f[2])!).push(f);
+  // A tagged base variety (饒平 新竹) is one line like the other varieties: main reading, then its synonyms.
+  const base = baseVariety(d, forms);
   const sub = [
-    ...(synonyms.length ? [`<div class="sub">${formList(synonyms)}</div>`] : []),
+    ...(synonyms.length && !base ? [`<div class="sub">${formList(synonyms)}</div>`] : []),
     ...[...varieties].map(([v, fs]) => `<div class="sub">${varietyTag(v)}${formList(fs)}</div>`),
   ];
   const main = mains.length ? [...new Set(mains.map(mainHtml))].join(SEP) : `<span class="fp">${esc(rawPinyin)}</span>`;
+  const mainLine = base ? `${varietyTag(base)}${[main, ...(synonyms.length ? [formList(synonyms)] : [])].join(SEP)}` : main;
   return `<li><span class="dn">${esc(dialectName(d))}</span><div class="rdcol">
-    <div class="mainrd">${main}</div>
+    <div class="mainrd">${mainLine}</div>
     ${sub.join("")}</div></li>`;
 }
 
-/** A dialect that has the word only as another wording: just those forms (here they are the word itself, so no 「又」). */
-function alternateRow(d: number, forms: SiteForm[]): string {
-  const html = forms.map((f) => `<span class="form">${f[2] ? varietyTag(f[2]) : ""}<span class="fp">${esc(f[1])}</span></span>`).join(SEP);
+/**
+ * A dialect that has the word only as another wording: just those forms (here they are the word
+ * itself, so no 「又」). `entryForms`: every form of the dialect's entries, to tag base forms.
+ */
+function alternateRow(d: number, forms: SiteForm[], entryForms: SiteForm[]): string {
+  const base = baseVariety(d, entryForms);
+  const tag = (v: string) => (v || base ? varietyTag(v || base) : "");
+  const html = forms.map((f) => `<span class="form">${tag(f[2])}<span class="fp">${esc(f[1])}</span></span>`).join(SEP);
   return `<li><span class="dn">${esc(dialectName(d))}</span><div class="rdcol"><div class="mainrd">${html}</div></div></li>`;
 }
 
 const mentionedRow = (ds: number[]) => `<li class="mentioned">${ds.map(dialectName).join("、")}的詞義說明提到這個說法，原資料沒有標音。</li>`;
 
-/** Rows of one word over the concepts shown, one per dialect: headword dialects in full, other wordings, gloss mentions. */
-function wordRows(cis: number[], x: IndexWord, details: DetailEntry[][]): string {
+/** Readings from other concepts where the word is another wording, shown with the word's own (see site/also.ts). */
+interface Merged {
+  /** dialect → forms to add */
+  forms: Map<number, SiteForm[]>;
+  /** dialect → [variety, readings] to add to the word's reading as 又音 */
+  readings: Map<number, [string, string[]][]>;
+  /** dialect → every form of the entries they come from, to tag base forms */
+  entryForms: Map<number, SiteForm[]>;
+  /** dialects naming the word only in the gloss there */
+  mentioned: number[];
+}
+
+/**
+ * Rows of one word over the concepts shown, one per dialect: headword dialects in full, other
+ * wordings, gloss mentions; plus the readings `merged` from other concepts.
+ */
+function wordRows(cis: number[], x: IndexWord, details: DetailEntry[][], merged?: Merged): string {
   const rows: string[] = [];
   idx.dialects.forEach((_, d) => {
     const heads: DetailEntry[] = [];
     const alts: SiteForm[][] = [];
+    const altEntries: SiteForm[][] = [];
     cis.forEach((ci, k) => {
       const e = details[k]!.find((y) => y[0] === d);
       if (!e) return;
       if (roleIn(x, ci).heads.includes(d)) heads.push(e);
-      else if (e[1].some((f) => f[0] === x[1])) alts.push(e[1].filter((f) => f[0] === x[1]));
+      else if (e[1].some((f) => f[0] === x[1])) {
+        alts.push(e[1].filter((f) => f[0] === x[1]));
+        altEntries.push(e[1]);
+      }
     });
-    if (heads.length) rows.push(dialectRows(cis, d, mergeForms(heads.map((e) => e[1])), heads[0]![6][1], x[1]));
-    else if (alts.length) rows.push(alternateRow(d, mergeForms(alts)));
+    const extra = merged?.forms.get(d) ?? [];
+    const withExtra = (fs: SiteForm[][]) => addReadings(x[1], mergeForms([...fs, extra]), merged?.readings.get(d) ?? []);
+    if (heads.length) rows.push(dialectRows(cis, d, withExtra(heads.map((e) => e[1])), heads[0]![6][1], x[1]));
+    else if (alts.length || extra.length) {
+      rows.push(alternateRow(d, withExtra(alts), [...altEntries.flat(), ...(merged?.entryForms.get(d) ?? [])]));
+    }
   });
-  const mentioned = [...new Set(cis.flatMap((ci) => roleIn(x, ci).mentioned))].sort((a, b) => a - b);
+  const mentioned = [...new Set([...cis.flatMap((ci) => roleIn(x, ci).mentioned), ...(merged?.mentioned ?? [])])].sort((a, b) => a - b);
   if (mentioned.length) rows.push(mentionedRow(mentioned));
   return rows.join("");
 }
 
+/** Dialects of a concept that name `hanzi` only in the gloss (亦可說「…」). */
+const mentionedIn = (detail: DetailEntry[], hanzi: string) =>
+  detail.filter((e) => !e[1].some((f) => f[0] === hanzi) && e[2].includes(`「${hanzi}`)).map((e) => e[0]);
+
+/** Dialects of a concept having `hanzi` as another wording or naming it in the gloss. */
+const usersIn = (detail: DetailEntry[], hanzi: string) =>
+  detail.filter((e) => e[1].some((f) => f[0] === hanzi) || mentionedIn([e], hanzi).length).map((e) => e[0]);
+
+/** Headwords of a concept, in the dialects having `hanzi` as another wording there. */
+const headsUsing = (ci: number, hanzi: string, detail: DetailEntry[]) => {
+  const users = usersIn(detail, hanzi);
+  return (wordsByConcept.get(ci) ?? []).filter((x) => x[1] !== hanzi && roleIn(x, ci).heads.some((d) => users.includes(d)));
+};
+
 /**
  * Another concept where `hanzi` is a synonym, local wording or gloss mention with the same
- * meaning: its headwords, gloss and the rows of the dialects that have this wording.
+ * meaning, shown with the gloss: its headwords, a chip for each dialect that has the wording
+ * there, its gloss, and the rows of the dialects whose reading differs from the word's own
+ * (`kept`); the other readings are in the word's rows under 各腔對照.
  */
-function alsoInGroup(ci: number, hanzi: string, detail: DetailEntry[]): string {
-  const rows = detail.filter((e) => e[1].some((f) => f[0] === hanzi)).map((e) => alternateRow(e[0], e[1].filter((f) => f[0] === hanzi)));
-  const mentioned = detail.filter((e) => !e[1].some((f) => f[0] === hanzi) && e[2].includes(`「${hanzi}`)).map((e) => e[0]);
-  if (mentioned.length) rows.push(mentionedRow(mentioned));
-  const used = new Set(detail.filter((e) => e[1].some((f) => f[0] === hanzi) || mentioned.includes(e[0])).map((e) => e[0]));
-  const heads = (wordsByConcept.get(ci) ?? []).filter((x) => roleIn(x, ci).heads.some((d) => used.has(d)));
+function alsoInGroup(ci: number, hanzi: string, detail: DetailEntry[], kept: Map<number, SiteForm[]>): string {
+  const rows = detail.filter((e) => kept.has(e[0])).map((e) => alternateRow(e[0], kept.get(e[0])!, e[1]));
+  const heads = headsUsing(ci, hanzi, detail);
+  const chips = [...new Set(usersIn(detail, hanzi))].sort((a, b) => a - b).map((d) => `<span class="badge dc">${esc(dialectName(d))}</span>`).join("");
   const gloss = idx.concepts[ci]![3];
-  return `<div class="word-group"><h3>${heads.map((x) => `「<a href="#/w/${x[0]}">${esc(x[1])}</a>」`).join("")}的其他說法</h3>
-    <p class="also-gloss">${esc(gloss)}</p><ul class="readings">${rows.join("")}</ul></div>`;
+  return `<li><p class="also-title">${heads.map((x) => `「<a href="#/w/${x[0]}">${esc(x[1])}</a>」`).join("")}的其他說法${chips}</p>
+    <p class="also-gloss">${esc(gloss)}</p>${rows.length ? `<ul class="readings">${rows.join("")}</ul>` : ""}</li>`;
 }
 
 const conceptLabel = (ci: number) => {
@@ -373,22 +428,58 @@ async function renderEntry(id: number) {
     meta = `<p class="meta other">${parents.map((x) => `「<a href="#/w/${x[0]}">${esc(x[1])}</a>」`).join("")}的${w[3].length ? "其他說法" : "詞義說明提到的說法"}，不是認證詞彙表上的詞目。</p>`;
   }
 
-  // Readings: the word first, then the other headwords of its concepts; other wordings are linked from their rows.
+  // Readings: the word first, then the other headwords of its concepts, the wordings only named in
+  // their glosses (no reading, so not in any row), then the headwords of the other concepts where
+  // the word is another wording. Other wordings with readings are linked from their rows.
   // Each word shows the readings of all its own concepts, the same as on its own page.
-  const words = [w, ...new Set(cis.flatMap((ci) => (wordsByConcept.get(ci) ?? []).filter((x) => x !== w && roleIn(x, ci).heads.length)))];
+  const inConcepts = (keep: (x: IndexWord, ci: number) => boolean) =>
+    cis.flatMap((ci) => (wordsByConcept.get(ci) ?? []).filter((x) => x !== w && keep(x, ci)));
+  const glossOnly = (x: IndexWord, ci: number) =>
+    !roleIn(x, ci).heads.length && roleIn(x, ci).mentioned.length > 0 && !details[cis.indexOf(ci)]!.some((e) => e[1].some((f) => f[0] === x[1]));
+  const alsoHeads = also.flatMap((ci, i) => headsUsing(ci, w[1], alsoDetails[i]!));
+  const words = [w, ...new Set([...inConcepts((x, ci) => roleIn(x, ci).heads.length > 0), ...inConcepts(glossOnly), ...alsoHeads])];
   const detailOf = new Map(cis.map((ci, k) => [ci, details[k]!]));
   const more = [...new Set(words.flatMap(conceptsOf))].filter((ci) => !detailOf.has(ci));
   (await Promise.all(more.map(conceptDetail))).forEach((d, i) => detailOf.set(more[i]!, d));
   if (parseRoute().id !== id) return;
+
+  // Where the word is also another wording of other concepts, readings that agree with its own join its rows.
+  const own = new Map<number, SiteForm[]>();
+  for (const detail of details) {
+    for (const e of detail) {
+      const fs = e[1].filter((f) => f[0] === w[1]);
+      if (fs.length) own.set(e[0], [...(own.get(e[0]) ?? []), ...fs]);
+    }
+  }
+  const merged: Merged = { forms: new Map(), readings: new Map(), entryForms: new Map(), mentioned: [] };
+  const alsoSplits = also.map((_, i) => {
+    const detail = alsoDetails[i]!;
+    const { merged: m, extraReadings, kept } = splitAlso(w[1], own, detail);
+    for (const [d, rs] of extraReadings) merged.readings.set(d, [...(merged.readings.get(d) ?? []), ...rs]);
+    for (const [d, fs] of m) {
+      if (!fs.length) continue;
+      merged.forms.set(d, [...(merged.forms.get(d) ?? []), ...fs]);
+      merged.entryForms.set(d, [...(merged.entryForms.get(d) ?? []), ...detail.find((e) => e[0] === d)![1]]);
+    }
+    const mentioned = mentionedIn(detail, w[1]);
+    merged.mentioned.push(...mentioned);
+    return { kept };
+  });
+  const ownMentioned = new Set(cis.flatMap((ci) => roleIn(w, ci).mentioned));
+  merged.mentioned = merged.mentioned.filter((d) => !own.has(d) && !ownMentioned.has(d));
+
   const groups = words
     .map((x, i) => {
       const xs = conceptsOf(x);
       const head = words.length > 1 ? `<h3>${i > 0 ? `<a href="#/w/${x[0]}">${esc(x[1])}</a>` : esc(x[1])}</h3>` : "";
-      return `<div class="word-group${i === 0 ? " current" : ""}">${head}<ul class="readings">${wordRows(xs, x, xs.map((c) => detailOf.get(c)!))}</ul></div>`;
+      const rows = wordRows(xs, x, xs.map((c) => detailOf.get(c)!), i === 0 ? merged : undefined);
+      return `<div class="word-group${i === 0 ? " current" : ""}">${head}<ul class="readings">${rows}</ul></div>`;
     })
     .join("");
   const alsoHtml = also.length
-    ? `<h3 class="also-head">也是其他詞目的說法</h3>${also.map((c, i) => alsoInGroup(c, w[1], alsoDetails[i]!)).join("")}`
+    ? `<h3 class="also-head">也是其他詞目的說法</h3><ul class="also-list">${also
+        .map((c, i) => alsoInGroup(c, w[1], alsoDetails[i]!, alsoSplits[i]!.kept))
+        .join("")}</ul>`
     : "";
 
   // Examples: one tab per dialect that has any, every source merged.
@@ -456,9 +547,9 @@ async function renderEntry(id: number) {
         <h1>${esc(w[1])}</h1>
         ${meta}
       </header>
-      <section><h2>華語詞義</h2>${glossHtml(cis, details)}</section>
+      <section><h2>華語詞義</h2>${glossHtml(cis, details)}${alsoHtml}</section>
       ${examplesHtml}
-      <section><h2>各腔對照</h2>${groups}${alsoHtml}</section>
+      <section><h2>各腔對照</h2>${groups}</section>
       ${notesHtml}
       <section class="source"><h2>資料來源</h2>
         ${sources}
@@ -497,6 +588,7 @@ function renderAbout() {
         <dt>六堆</dt><dd>南四縣：四縣腔南部六堆地區的用字及讀音</dd>
         <dt>美濃</dt><dd>四縣腔美濃地區的用語及讀音</dd>
         <dt>卓蘭・桃園</dt><dd>饒平腔苗栗卓蘭、桃園地區的用字及讀音（基準為新竹）</dd>
+        <dt>新竹</dt><dd>饒平腔有卓蘭、桃園的說法時，標示原本的新竹說法</dd>
         <dt>a/b</dt><dd>同一詞彙各地不同的讀音</dd>
       </dl>
       <h2>資料來源與授權</h2>

@@ -112,6 +112,19 @@ describe("parseForms — patterns found in the 115 data", () => {
     expect(parseForms("sixian", "懶", "lanˊ/nanˊ【(nanˊ)】").forms[1]!.pinyin).toBe("lanˊ/nanˊ");
   });
 
+  it("四縣【A、B】: several 南四縣 wordings", () => {
+    expect(parseForms("sixian", "吂【毋曾、還無】", "mangˇ【mˇ qienˇ、hanˇ moˇ】")).toEqual({
+      forms: [
+        { hanzi: "吂", pinyin: "mangˇ" },
+        { hanzi: "毋曾", pinyin: "mˇ qienˇ", variety: "南四縣" },
+        { hanzi: "還無", pinyin: "hanˇ moˇ", variety: "南四縣" },
+      ],
+      issues: [],
+    });
+    // 美濃 synonyms inside one of them stay with it.
+    expect(parseForms("sixian", "寄雨【庰雨（救雨、落雨）】", "gi iˋ【biang iˋ (giu iˋ、log iˋ)】").forms.map((f) => f.hanzi)).toEqual(["寄雨", "庰雨", "救雨", "落雨"]);
+  });
+
   describe("四縣 with one 【】 per form", () => {
     it("a 南四縣 reading for each base form", () => {
       expect(parseForms("sixian", "間肚（間肚項、間項）", "gienˊ duˋ (gienˊ duˋ hong、gienˊ hong)【gianˊ duˋ】【gianˊ duˋ hong、gianˊ hong】")).toEqual({
@@ -181,7 +194,13 @@ describe("parseForms — patterns found in the 115 data", () => {
 
 describe("helpers", () => {
   it("normalizePinyin keeps attachment of ( and unifies marks", () => {
-    expect(normalizePinyin("shed(shid) vud【 a ˆ / b 】")).toBe("shed(shid) vud【a ^/b】");
+    expect(normalizePinyin("shed(shid) vud【 a ˆ / b 】")).toBe("shed(shid) vud【a^/b】");
+  });
+
+  it("normalizePinyin attaches a tone mark set apart from its syllable", () => {
+    expect(normalizePinyin("hi ˋ vugˋ")).toBe("hiˋ vugˋ");
+    expect(normalizePinyin("fung dung ˋ dung ˋ")).toBe("fung dungˋ dungˋ");
+    expect(normalizePinyin("zhoiˇ ciu+ habˋ m ciu ˋ")).toBe("zhoiˇ ciu+ habˋ m ciuˋ");
   });
 
   it("pinyinGroup converts attached readings only as needed", () => {

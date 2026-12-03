@@ -1,0 +1,7 @@
+year	dialect	level	code	field	from	to	reason
+115	zhaoan	3	9-161	pinyin	1oo	loo	數字 1 誤植為 l
+115	zhaoan	3	9-247	examples	塞塞」。	塞塞。	例句多一個「」」
+115	raoping	2	18-57	examples	學尞	學寮	例句「學尞」為詞目「學寮」之誤
+115	hailu	4	8-519	translations		他笨歸笨，不過很願意做事。	翻譯缺漏；例句與饒平 8-519 相同，取其翻譯
+115	zhaoan	4	7-89	translations	這麼大鍋	早上吃了兩碗粥，水分太多，還沒出門就餓了，哪有力氣能夠工作！\n這麼大鍋	第一句例句缺翻譯；取四縣、海陸、大埔、饒平 7-89 第一句的翻譯
+115	zhaoan	4	8-322	pos1		形容詞	詞性缺漏；他腔 8-322 皆為形容詞

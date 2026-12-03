@@ -6,17 +6,20 @@
  *   data/ids.tsv                            merged-word IDs; assigned once, never renumbered
  *   data/id-aliases.tsv                     retired IDs → the ID that replaced them
  *
- * Reads data/mapping/pua.tsv (private-use characters → Unicode) and
- * data/mapping/contractions.tsv (合音 words, exempt from the syllable-count check).
+ * Reads data/mapping/pua.tsv (private-use characters → Unicode),
+ * data/mapping/contractions.tsv (合音 words, exempt from the syllable-count check) and
+ * data/mapping/corrections.tsv (fixes of single source cells).
+ * A category whose number differs from the code's (「分類-流水號」) is replaced by the level's
+ * category with that number.
  *
  * Usage: npm run extract -- [year ...]      (default: 115)
  * Parse issues go to .work/reports/extract-<year>.tsv for review.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { extractSheet, type PuaMap } from "../src/extract.ts";
+import { extractSheet, type Correction, type Field, type PuaMap } from "../src/extract.ts";
 import { assignWordIds, compareCodes, formatIds, groupConcepts, parseIds } from "../src/merge.ts";
-import { DIALECTS, LEVELS, type Entry, type Issue, type SourceFile } from "../src/model.ts";
+import { DIALECTS, LEVELS, type DialectId, type Entry, type Issue, type Level, type SourceFile } from "../src/model.ts";
 import { readWorkbook } from "../src/raw/spreadsheet.ts";
 
 const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
@@ -27,6 +30,7 @@ const IDS = join(DATA, "ids.tsv");
 const ALIASES = join(DATA, "id-aliases.tsv");
 const PUA_TSV = join(DATA, "mapping/pua.tsv");
 const CONTRACTIONS_TSV = join(DATA, "mapping/contractions.tsv");
+const CORRECTIONS_TSV = join(DATA, "mapping/corrections.tsv");
 
 interface ManifestRow {
   year: string;
@@ -46,6 +50,52 @@ function readPua(): PuaMap {
     map.set(String.fromCodePoint(parseInt(r.codepoint.replace(/^U\+/, ""), 16)), r.replacement ?? "");
   }
   return map;
+}
+
+interface CorrectionRow {
+  year: string;
+  dialect: string;
+  level: string;
+  code: string;
+  field: string;
+  from: string;
+  to: string;
+}
+
+/** Corrections of one year; "\n" in from/to is a line break. */
+function readCorrections(year: string): Correction[] {
+  const unescape = (s: string | undefined) => (s ?? "").replace(/\\n/g, "\n");
+  return readTsv<CorrectionRow>(CORRECTIONS_TSV)
+    .filter((r) => r.year === year)
+    .map((r) => ({ dialect: r.dialect as DialectId, level: Number(r.level) as Level, code: r.code, field: r.field as Field, from: unescape(r.from), to: unescape(r.to) }));
+}
+
+/**
+ * Category from the code: 115 codes are「分類-流水號」, so a category cell with another number
+ * (or none) is a slip. Uses the name the level's other entries give that number.
+ */
+function fixCategories(entries: Entry[], issues: Issue[]): number {
+  const names = new Map<string, Map<string, number>>();
+  const num = (s: string) => /^\d+/.exec(s)?.[0];
+  for (const e of entries) {
+    if (!e.category || num(e.category) !== num(e.code)) continue;
+    const k = `${e.level}|${num(e.code)}`;
+    const m = names.get(k) ?? names.set(k, new Map()).get(k)!;
+    m.set(e.category, (m.get(e.category) ?? 0) + 1);
+  }
+  let fixed = 0;
+  for (const e of entries) {
+    if (e.category && num(e.category) === num(e.code)) continue;
+    const m = names.get(`${e.level}|${num(e.code)}`);
+    const name = m && [...m].sort((a, b) => b[1] - a[1])[0]![0];
+    if (!name) {
+      issues.push({ where: `${e.dialect} ${LEVELS[e.level]} ${e.code}`, kind: "category", detail: `no category numbered like the code: ${e.category}` });
+      continue;
+    }
+    e.category = name;
+    fixed++;
+  }
+  return fixed;
 }
 
 interface AliasRow {
@@ -71,12 +121,13 @@ function main(): void {
 
   for (const year of years) {
     const files = manifest.filter((m) => m.year === year && /\.(ods|xlsx?)$/i.test(m.saved_path));
+    const corrections = readCorrections(year);
     const issues: Issue[] = [];
     const entries: Entry[] = [];
     const sources: SourceFile[] = [];
     for (const f of files) {
       for (const sheet of readWorkbook(readFileSync(join(RAW, f.saved_path)))) {
-        const res = extractSheet(Number(year), f.saved_path, sheet, { pua, contractions });
+        const res = extractSheet(Number(year), f.saved_path, sheet, { pua, contractions, corrections });
         if (res.skipped) issues.push({ where: `${f.saved_path}#${sheet.name}`, kind: "skipped sheet", detail: res.skipped });
         if (res.entries.length && res.level !== undefined && res.dialect) {
           sources.push({ dialect: res.dialect, level: res.level, file: basename(f.saved_path), sheet: sheet.name.trim(), zipUrl: f.zip_url });
@@ -86,6 +137,7 @@ function main(): void {
       }
     }
     sortEntries(entries);
+    const categoriesFixed = fixCategories(entries, issues);
 
     const seen = new Set<string>();
     for (const e of entries) {
@@ -112,11 +164,16 @@ function main(): void {
     const byKey = new Map(ids.map((r) => [r.key, r.id]));
     const aliased = new Set(aliases.map((a) => Number(a.id)));
     const fixKey = (key: string) => [...key].map((ch) => pua.get(ch) ?? ch).join("");
+    // 「A、B」 parsed as one wording before 四縣【A、B】 was split: now the word A.
+    const splitKey = (key: string) => key.replace(/^((?:[^:]*:){3}[^、]*)、.*$/, "$1");
     for (const r of ids) {
       if (!r.key.startsWith(`${year}:`) || current.has(r.key) || aliased.has(r.id)) continue;
-      const target = byKey.get(fixKey(r.key));
-      if (target !== undefined && current.has(fixKey(r.key))) {
-        aliases.push({ id: String(r.id), same_as: String(target), reason: `private-use character fixed: ${r.key}` });
+      const fix = [
+        { key: fixKey(r.key), reason: "private-use character fixed" },
+        { key: splitKey(r.key), reason: "several wordings split" },
+      ].find((x) => x.key !== r.key && current.has(x.key) && byKey.has(x.key));
+      if (fix) {
+        aliases.push({ id: String(r.id), same_as: String(byKey.get(fix.key)), reason: `${fix.reason}: ${r.key}` });
       } else {
         issues.push({ where: "ids.tsv", kind: "orphan id", detail: `${r.id} ${r.key}` });
       }
@@ -141,6 +198,7 @@ function main(): void {
     const words = concepts.reduce((n, c) => n + c.words.length, 0);
     console.log(`${year}: ${entries.length} entries from ${files.length} files → ${concepts.length} concepts, ${words} words (${added} new IDs)`);
     for (const d of DIALECTS) console.log(`  ${d.name}: ${entries.filter((e) => e.dialect === d.id).length}`);
+    console.log(`  categories fixed from codes: ${categoriesFixed}`);
     console.log(`  issues: ${issues.length}`);
     for (const [k, n] of [...kinds].sort((a, b) => b[1] - a[1])) console.log(`    ${n}\t${k}`);
   }
