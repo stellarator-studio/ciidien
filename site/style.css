@@ -490,3 +490,182 @@ a.fh {
 .also-list .readings {
   margin-top: 0.2rem;
 }
+
+/* ---------------------------------------------------------------- word lists */
+
+.links {
+  display: flex;
+  gap: 1rem;
+}
+
+.lists h1 {
+  font-size: 1.5rem;
+  margin: 0.4rem 0 0.2rem;
+}
+
+.lists h2 {
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  margin: 1.4rem 0 0.2rem;
+}
+
+.matrix-wrap {
+  overflow-x: auto;
+}
+
+.matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.matrix {
+  font-size: 0.95rem;
+}
+
+@media (max-width: 30rem) {
+  .matrix {
+    font-size: 0.78rem;
+  }
+}
+
+.matrix th,
+.matrix td {
+  padding: 0.4rem 0.2rem;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.matrix th[scope="row"] {
+  text-align: left;
+}
+
+.matrix thead th {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.matrix td.none {
+  color: var(--muted);
+}
+
+.matrix a {
+  text-decoration: none;
+}
+
+.matrix tr.total {
+  font-weight: 600;
+}
+
+.matrix tr.unleveled > * {
+  border-top: 2px solid var(--line);
+}
+
+.lists .note {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.lists .sources {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-top: 1.5rem;
+}
+
+.lists .sources summary {
+  cursor: pointer;
+}
+
+.lists .sources table {
+  border-collapse: collapse;
+  margin-top: 0.4rem;
+}
+
+.lists .sources td,
+.lists .sources th {
+  text-align: left;
+  padding: 0.15rem 0.6rem 0.15rem 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.chips {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+  overflow-x: auto;
+}
+
+.chips a {
+  flex: 1 0 auto;
+  text-align: center;
+  font-size: 0.95rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.chips.small a {
+  font-size: 0.85rem;
+  padding: 0.2rem 0.5rem;
+}
+
+.chips a[aria-current="page"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+
+.wordlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.wordlist li {
+  display: grid;
+  grid-template-columns: 4.6rem minmax(0, 1fr);
+  column-gap: 0.6rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.wordlist .code {
+  grid-row: span 2;
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+  color: var(--muted);
+  padding-top: 0.3rem;
+}
+
+.wordlist .hw {
+  font-size: 1.15rem;
+  font-weight: 600;
+  text-decoration: none;
+  margin-right: 0.5rem;
+}
+
+.wordlist .of {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-left: 0.5rem;
+}
+
+.wordlist .of a {
+  text-decoration: none;
+}
+
+.wordlist .gl {
+  color: var(--muted);
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

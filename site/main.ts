@@ -94,10 +94,13 @@ function mainReadings(w: IndexWord): [number, string][] {
 // ------------------------------------------------------------ routing
 
 interface Route {
-  page: "search" | "entry" | "about";
+  page: "search" | "entry" | "about" | "lists" | "list";
   id?: number;
   q?: string;
   lv?: Set<number>;
+  /** list page: level (or UNLEVELED) and dialect */
+  level?: number;
+  dialect?: number;
 }
 
 /** Level in URLs: the digit, or "n" for UNLEVELED. */
@@ -110,6 +113,9 @@ function parseRoute(): Route {
   const params = new URLSearchParams(qs);
   if (path!.startsWith("/w/")) return { page: "entry", id: Number(path!.slice(3)) };
   if (path === "/about") return { page: "about" };
+  if (path === "/lists") return { page: "lists" };
+  const m = path!.match(/^\/list\/(\d|n)\/(\d)$/);
+  if (m) return { page: "list", level: parseLv(m[1]!), dialect: Number(m[2]) };
   const lv = new Set((params.get("lv") ?? "").split(",").filter(Boolean).map(parseLv).filter((l) => !Number.isNaN(l)));
   return { page: "search", q: params.get("q") ?? "", lv };
 }
@@ -127,6 +133,8 @@ async function render() {
   document.body.dataset.page = r.page;
   if (r.page === "entry") return renderEntry(r.id!);
   if (r.page === "about") return renderAbout();
+  if (r.page === "lists") return renderLists();
+  if (r.page === "list") return renderList(r.level!, r.dialect!);
   document.title = "植碘 ciidien・客語認證詞彙查詢";
   return renderSearch(r.q ?? "", r.lv ?? new Set());
 }
@@ -579,6 +587,141 @@ async function renderEntry(id: number) {
       app().querySelectorAll<HTMLElement>("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== b.dataset.tab));
     }),
   );
+  window.scrollTo(0, 0);
+}
+
+// ------------------------------------------------------------ word lists
+
+/** The certified word of concept `ci` that dialect `d` uses as headword. */
+const headwordOf = (ci: number, d: number) => (wordsByConcept.get(ci) ?? []).find((x) => roleIn(x, ci).heads.includes(d));
+
+/** First reading of the word in dialect `d` (the main one for headword dialects). */
+const readingIn = (w: IndexWord, d: number) => w[3].find(([x]) => x === d)?.[1] ?? "";
+
+const listHash = (l: number, d: number) => `#/list/${lvParam(l)}/${d}`;
+const levelName = (l: number) => (l === UNLEVELED ? UNLEVELED_NAME : (idx.levels[l] ?? "?"));
+
+/** Overview: entries of every (level, dialect) list of the year, and the words without a level. */
+function renderLists() {
+  document.title = "各級各腔詞表・植碘 ciidien";
+  const nd = idx.dialects.length;
+  const nl = idx.levels.length;
+  const count = idx.levels.map(() => new Array<number>(nd).fill(0));
+  const concepts = new Array<number>(nl).fill(0);
+  const everyDialect = new Array<number>(nl).fill(0);
+  idx.concepts.forEach(([l], ci) => {
+    const ds = new Set((wordsByConcept.get(ci) ?? []).flatMap((w) => roleIn(w, ci).heads));
+    concepts[l]!++;
+    if (ds.size === nd) everyDialect[l]!++;
+    for (const d of ds) count[l]![d]!++;
+  });
+  const unleveled = new Array<number>(nd).fill(0);
+  let unleveledWords = 0;
+  for (const w of idx.words) {
+    if (certified(w)) continue;
+    unleveledWords++;
+    for (const d of dialectsOf(w)) unleveled[d]!++;
+  }
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const source = (l: number, d: number) =>
+    idx.sources
+      .filter(([sd, sl]) => sd === d && sl === l)
+      .map(([, , f, sh]) => `${f}（${sh}）`)
+      .join("\n");
+  const cell = (n: number, href: string, title = "") =>
+    n ? `<td><a href="${href}"${title ? ` title="${esc(title)}"` : ""}>${n}</a></td>` : `<td class="none">—</td>`;
+  const levelRows = idx.levels.map(
+    (name, l) => `<tr><th scope="row">${esc(name)}</th>${count[l]!.map((n, d) => cell(n, listHash(l, d), source(l, d))).join("")}
+      <td>${concepts[l]}</td><td>${everyDialect[l]}</td></tr>`,
+  );
+  const totals = idx.dialects.map((_, d) => sum(count.map((r) => r[d]!)));
+  app().innerHTML = `
+    <article class="lists">
+      <h1>各級各腔詞表</h1>
+      <p class="status">${idx.year} 年度客語能力認證基本詞彙。數字是各腔詞表的詞條數，點選可列出整份詞表；「—」表示沒有這份詞表。「詞義」是同級別同編號的詞義數，「五腔」是五腔都有詞條的詞義數。</p>
+      <div class="matrix-wrap"><table class="matrix">
+        <thead><tr><th></th>${idx.dialects.map((x) => `<th scope="col">${esc(x.name)}</th>`).join("")}<th scope="col" title="同級別同編號為一個詞義">詞義</th><th scope="col" title="五腔都有詞條的詞義">五腔</th></tr></thead>
+        <tbody>${levelRows.join("")}
+          <tr class="total"><th scope="row">合計</th>${totals.map((n) => `<td>${n}</td>`).join("")}<td>${sum(concepts)}</td><td>${sum(everyDialect)}</td></tr>
+          <tr class="unleveled"><th scope="row" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</th>${unleveled.map((n, d) => cell(n, listHash(UNLEVELED, d))).join("")}<td colspan="2">共 ${unleveledWords} 詞</td></tr>
+        </tbody>
+      </table></div>
+      <p class="note">${UNLEVELED_NAME}：${esc(UNLEVELED_TITLE)}。這些說法和主詞漢字不同，另立為詞，但不在認證詞彙表上，所以沒有級別。各腔的數字是該腔有這個說法的詞數，同一個詞可能多腔共有。</p>
+      <details class="sources">
+        <summary>原始檔案（${idx.sources.length} 份）</summary>
+        <table>
+          <thead><tr><th>級別</th><th>腔</th><th>檔案（工作表）</th></tr></thead>
+          <tbody>${idx.sources
+            .map(([d, l, f, sh]) => `<tr><td>${esc(idx.levels[l] ?? "?")}</td><td>${esc(dialectName(d))}</td><td>${esc(f)}（${esc(sh)}）</td></tr>`)
+            .join("")}</tbody>
+        </table>
+        <p>原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a></p>
+      </details>
+    </article>`;
+  window.scrollTo(0, 0);
+}
+
+/** One (level, dialect) word list in code order, by category; or a dialect's words without a level. */
+function renderList(level: number, d: number) {
+  const valid = d < idx.dialects.length && (level === UNLEVELED || level < idx.levels.length);
+  if (!valid) {
+    app().innerHTML = `<p class="status">找不到這份詞表。<a href="#/lists">看全部詞表</a></p>`;
+    return;
+  }
+  const title = `${levelName(level)}・${dialectName(d)}`;
+  document.title = `${title}詞表・植碘 ciidien`;
+  const code = (ci: number) => `<span class="code">${esc(idx.concepts[ci]![1])}</span>`;
+  const gloss = (ci: number) => `<span class="gl">${esc(idx.concepts[ci]![3])}</span>`;
+  const sections: string[] = [];
+  let heading = "";
+  let rows: string[] = [];
+  const flush = () => {
+    if (rows.length) sections.push(`<h2>${esc(heading)}</h2><ol class="wordlist">${rows.join("")}</ol>`);
+    rows = [];
+  };
+  const startSection = (h: string) => {
+    if (h === heading && rows.length) return;
+    flush();
+    heading = h;
+  };
+  let n = 0;
+  if (level === UNLEVELED) {
+    // Words are in concept order already; group them by the level of the concept they come from.
+    for (const w of idx.words) {
+      if (certified(w) || !dialectsOf(w).includes(d)) continue;
+      const ci = w[2];
+      startSection(`出自${idx.levels[idx.concepts[ci]![0]] ?? "?"}詞義`);
+      const p = readingIn(w, d);
+      const head = headwordOf(ci, d) ?? (wordsByConcept.get(ci) ?? []).find(certified);
+      const of = head ? `<span class="of">「<a href="#/w/${head[0]}">${esc(head[1])}</a>」的其他說法</span>` : "";
+      const rd = p ? `<span class="fp">${esc(p)}</span>` : w[6]?.includes(d) ? `<span class="fp none">見於詞義說明</span>` : pinyinHtml("");
+      rows.push(`<li>${code(ci)}<div><a class="hw" href="#/w/${w[0]}">${esc(w[1])}</a>${rd}${of}</div>${gloss(ci)}</li>`);
+      n++;
+    }
+  } else {
+    idx.concepts.forEach(([l, , cat], ci) => {
+      if (l !== level) return;
+      const w = headwordOf(ci, d);
+      if (!w) return;
+      startSection(categoryName(idx.categories[cat] ?? "") || "未分類");
+      rows.push(`<li>${code(ci)}<div><a class="hw" href="#/w/${w[0]}">${esc(w[1])}</a>${pinyinHtml(readingIn(w, d))}</div>${gloss(ci)}</li>`);
+      n++;
+    });
+  }
+  flush();
+  const chip = (href: string, label: string, current: boolean, tip = "") =>
+    `<a href="${href}"${current ? ` aria-current="page"` : ""}${tip ? ` title="${esc(tip)}"` : ""}>${esc(label)}</a>`;
+  app().innerHTML = `
+    <article class="lists">
+      <a class="back" href="#/lists">← 各級各腔詞表</a>
+      <h1>${esc(title)}</h1>
+      <nav class="chips" aria-label="腔">${idx.dialects.map((x, i) => chip(listHash(level, i), x.name, i === d)).join("")}</nav>
+      <nav class="chips small" aria-label="級別">${idx.levels
+        .map((name, l) => chip(listHash(l, d), LEVEL_SHORT[l]!, l === level, name))
+        .join("")}${chip(listHash(UNLEVELED, d), UNLEVELED_NAME, level === UNLEVELED, UNLEVELED_TITLE)}</nav>
+      <p class="status">${idx.year} 年度・${n} ${level === UNLEVELED ? "個詞" : "個詞條"}</p>
+      ${sections.join("") || `<p class="status">沒有這份詞表。</p>`}
+    </article>`;
   window.scrollTo(0, 0);
 }
 
