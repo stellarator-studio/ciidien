@@ -883,6 +883,21 @@ a.fh {
   text-decoration: none;
 }
 
+/* 異動紀錄: the outline under the headword. */
+.wordlist.changes .code {
+  grid-row: auto;
+}
+.wordlist.changes .what {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.wordlist .hw.gone {
+  color: var(--muted);
+  font-weight: 400;
+}
+
 .wordlist .gl {
   color: var(--muted);
   font-size: 0.9rem;
@@ -1176,6 +1191,32 @@ a.fh {
 
 .unknown-chars a {
   text-decoration: none;
+}
+
+/* ---------------------------------------------------------------- 異動紀錄 (entry history) */
+
+.source .hist-head {
+  font-size: 0.9rem;
+  color: var(--fg);
+  margin: 1.2rem 0 0.3rem;
+}
+.hist-record {
+  margin: 0;
+  padding-left: 1.2rem;
+  color: var(--fg);
+  font-size: 0.9rem;
+}
+.hist-record li {
+  padding: 0.15rem 0;
+}
+.hist-record .yr {
+  font-weight: 600;
+  margin-right: 0.5em;
+}
+.hist-scope {
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 
 /* ---------------------------------------------------------------- errata */
