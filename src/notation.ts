@@ -5,6 +5,7 @@
  *   （）       synonym: same meaning, different wording        屙糟（垃圾） / oˊ zoˊ (laˋ sabˋ)
  *   【】       四縣: 南四縣（六堆）wording and pronunciation    電球仔【鴨胲仔】
  *   【（）】   四縣: 美濃 wording inside the 南四縣 bracket      寄雨【庰雨（救雨）】
+ *   【()】     四縣 romanisation: 美濃 reading                 國 guedˋ【(giedˋ)】、滷卵 lo lonˋ【luˊ lonˋ (luˊ nonˋ)】
  *   【A／B】   饒平: A = 苗栗卓蘭, B = 桃園                      妹仔【妹子／妹仔】
  *   【A、B】   四縣: several 南四縣 wordings (115 data)          吂【毋曾、還無】
  *   /          romanisation only: regional alternative readings  qi/cii/qidˋ gaˊ
@@ -284,12 +285,13 @@ export function parseForms(dialect: DialectId, headwordRaw: string, pinyinRaw: s
   addGroup(mainH, mainP, undefined);
 
   // 四縣 with no 南四縣 wording, or one 【】 per form: match each reading to the form it reads.
-  if (dialect === "sixian" && (pys.brackets.length > 1 || (hz.bracket === undefined && pys.brackets.length === 1))) {
+  // 四縣 except 【A、B】 (several 南四縣 wordings): match each reading to the form it reads.
+  const southList = dialect === "sixian" && hz.bracket !== undefined && splitTopLevel(hz.bracket, "、").length > 1;
+  if (dialect === "sixian" && !southList && (hz.bracket !== undefined || pys.brackets.length > 0)) {
     addSouthernForms(mainH, mainP, hz.bracket, pys.brackets, forms, issues);
   } else if (hz.bracket !== undefined || py.bracket !== undefined) {
     // Local-variety bracket. When only the romanisation has one, the wording is the same as the base form.
     // 四縣【A、B】: several 南四縣 wordings, read in the same order.
-    const southList = dialect === "sixian" && hz.bracket !== undefined && splitTopLevel(hz.bracket, "、").length > 1;
     const hParts = southList ? splitTopLevel(hz.bracket!, "、") : (hz.bracket ?? hz.main).split("／").map((x) => x.trim());
     let hGroups = hParts.map(hanziGroup);
     let pParts: string[] | undefined;
@@ -348,55 +350,99 @@ function alsoRead(base: string, alt: string): string {
 }
 
 /**
- * 四縣 南四縣 readings in the romanisation. Besides the 〈編輯說明〉 notation, 115 has:
+ * 四縣 南四縣 (六堆) and 美濃 forms. 【】 holds the 南四縣 wording and readings; anything in （）/ ()
+ * inside it is 美濃: in the headword a 美濃 wording, in the romanisation a 美濃 reading. Besides the
+ * 〈編輯說明〉 notation, 115 has:
  *
  *   磅血壓（量血壓）     … 【bongˇ hiadˋ abˋ】【liongˇ hiadˋ abˋ】   one 【】 per form
  *   間肚（間肚項、間項） … 【gianˊ duˋ】【gianˊ duˋ hong、gianˊ hong】  several in one 【】, split by 、
  *   浴堂（洗身間）       … 【seˋ siinˊ gianˊ】                       only the synonym has a 南四縣 reading
- *   雞卵糕（卵糕）       … 【(gieˊ nonˋ gauˊ)】                      also read so in the south
+ *   雞卵糕（卵糕）       … 【(gieˊ nonˋ gauˊ)】                      美濃 reading only
+ *   滷卵                 … 【luˊ lonˋ (luˊ nonˋ)】                   南四縣 reading, then the 美濃 one
+ *   𠊎等                 … 【ngaiˇ denˊ (nenˊ)】                     … or only its differing syllable
  *   魚脯仔【細魚乾仔】   … 【ngˇ puˋ eˋ】【se ngˇ gonˊ eˋ】          the last 【】 reads the 南四縣 wording
  *   長間（長透）【（登常、經常）】 … 【congˇ gianˊ】【(denˊ songˇ、ginˊ songˇ)】  … or only its 美濃 synonyms
+ *   裌仔【（掛裌仔）】   … 【gabˋ eˋ (gua gabˋ eˋ)】                 no 南四縣 wording: the reading is the base form's
  *
- * Each reading of the base forms goes to the form with the same syllable count
- * whose northern reading is closest; forms without one are read as in the north.
+ * Each reading of the base forms goes to the form with the same syllable count whose northern
+ * reading is closest; forms without one are read as in the north.
  */
 function addSouthernForms(main: Group, mainP: Group, hzBracket: string | undefined, brackets: string[], forms: Form[], issues: string[]): void {
   const base = [main.head, ...main.synonyms];
   const baseP = [mainP.head, ...main.synonyms.map((_, i) => mainP.synonyms[i] ?? "")];
   let rest = brackets;
-  const own: Form[] = [];
+  const ownSouth: Form[] = [];
+  const ownMeinong: Form[] = [];
+  /** Readings of base forms: 南四縣, 美濃, or both. */
+  const readings: { south?: string; meinong?: string }[] = [];
   if (hzBracket !== undefined) {
     const south = hanziGroup(hzBracket);
-    const last = pinyinGroup(rest.at(-1)!, south.synonyms.length);
+    const lastRaw = rest.at(-1) ?? "";
     rest = rest.slice(0, -1);
-    if (south.head) own.push({ hanzi: south.head, pinyin: last.head, variety: "南四縣" });
-    else if (last.head) issues.push(`pinyin: reading ${last.head} for an empty 南四縣 wording`);
-    if (last.synonyms.length !== south.synonyms.length) issues.push(`synonym count differs: 美濃 ${south.synonyms.length}, pinyin ${last.synonyms.length}`);
-    south.synonyms.forEach((syn, i) => own.push({ hanzi: syn, pinyin: last.synonyms[i] ?? "", variety: "美濃" }));
+    if (south.synonyms.length) {
+      const last = pinyinGroup(lastRaw, south.synonyms.length);
+      if (south.head) ownSouth.push({ hanzi: south.head, pinyin: last.head, variety: "南四縣" });
+      else if (last.head) readings.push({ south: last.head });
+      if (lastRaw && last.synonyms.length !== south.synonyms.length) issues.push(`synonym count differs: 美濃 ${south.synonyms.length}, pinyin ${last.synonyms.length}`);
+      south.synonyms.forEach((syn, i) => ownMeinong.push({ hanzi: syn, pinyin: last.synonyms[i] ?? "", variety: "美濃" }));
+    } else {
+      const r = southMeinong(lastRaw, issues);
+      if (south.head) {
+        ownSouth.push({ hanzi: south.head, pinyin: r.south ?? "", variety: "南四縣" });
+        if (r.meinong) ownMeinong.push({ hanzi: south.head, pinyin: r.meinong, variety: "美濃" });
+      } else if (r.south || r.meinong) readings.push(r);
+    }
   }
 
-  const readings: { pinyin: string; also: boolean }[] = [];
   for (const b of rest) {
     const items = /、(?![^()]*\))/.test(b) ? b.split("、").map((x) => x.trim()) : [b];
-    for (const item of items) readings.push({ pinyin: pinyinGroup(item, 0).head, also: item.startsWith("(") });
+    for (const item of items) readings.push(southMeinong(item, issues));
   }
-  const assigned = new Map<number, string>();
+  const south = new Map<number, string>();
+  const meinong = new Map<number, string>();
   for (const r of readings) {
-    const free = base.map((_, i) => i).filter((i) => !assigned.has(i));
-    const fits = free.filter((i) => lengthMatches(r.pinyin, hanziLength(base[i]!)));
+    const pinyin = (r.south ?? r.meinong)!;
+    const taken = r.south ? south : meinong;
+    const free = base.map((_, i) => i).filter((i) => !taken.has(i));
+    const fits = free.filter((i) => lengthMatches(pinyin, hanziLength(base[i]!)));
     const pool = fits.length ? fits : free;
     if (!pool.length) {
-      issues.push(`pinyin: 南四縣 reading ${r.pinyin} has no form left`);
+      issues.push(`pinyin: ${r.south ? "南四縣" : "美濃"} reading ${pinyin} has no form left`);
       continue;
     }
-    const best = pool.reduce((a, i) => (editDistance(r.pinyin, baseP[i]!) < editDistance(r.pinyin, baseP[a]!) ? i : a));
-    assigned.set(best, r.also ? alsoRead(baseP[best]!, r.pinyin) : r.pinyin);
+    const best = pool.reduce((a, i) => (editDistance(pinyin, baseP[i]!) < editDistance(pinyin, baseP[a]!) ? i : a));
+    if (r.south) south.set(best, r.south);
+    if (r.meinong) meinong.set(best, r.meinong);
   }
-  [...assigned].sort((a, b) => a[0] - b[0]).forEach(([i, pinyin]) => {
-    const f: Form = { hanzi: base[i]!, pinyin, variety: "南四縣" };
-    forms.push(i === 0 ? f : { ...f, synonym: true });
-  });
-  forms.push(...own);
+  const baseForms = (m: Map<number, string>, variety: string) =>
+    [...m].sort((a, b) => a[0] - b[0]).map(([i, pinyin]): Form => (i === 0 ? { hanzi: base[i]!, pinyin, variety } : { hanzi: base[i]!, pinyin, variety, synonym: true }));
+  forms.push(...baseForms(south, "南四縣"), ...ownSouth, ...baseForms(meinong, "美濃"), ...ownMeinong);
+}
+
+/**
+ * One 四縣 【】 reading: the 南四縣 reading and the 美濃 one in parentheses, either the whole form
+ * (「luˊ lonˋ (luˊ nonˋ)」, 「(gieˊ nonˋ gauˊ)」) or the one syllable that differs, after it
+ * (「ngaiˇ denˊ (nenˊ) tai gaˊ」 → 美濃 ngaiˇ nenˊ tai gaˊ).
+ */
+export function southMeinong(s: string, issues: string[] = []): { south?: string; meinong?: string } {
+  const text = s.trim();
+  const open = text.indexOf("(");
+  if (open < 0) return text ? { south: text } : {};
+  const close = matchingClose(text, open, "(", ")");
+  const inner = (close < 0 ? text.slice(open + 1) : text.slice(open + 1, close)).trim();
+  const before = text.slice(0, open).trim();
+  const after = close < 0 ? "" : text.slice(close + 1).trim();
+  if (after.includes("(")) issues.push(`pinyin: several 美濃 readings in 【${s}】`);
+  if (!before && !after) return { meinong: inner };
+  const n = syllableCount(inner);
+  if (n === 1) {
+    // Only the syllable itself: 「...denˊ(nenˊ)」 keeps its 「...」.
+    const join = (x: string) => [x, after].filter(Boolean).join(" ");
+    return { south: join(before), meinong: join(before.replace(/[a-z]+[ˊˇˋ^+]*$/i, inner)) };
+  }
+  if (!after) return { south: before, meinong: inner };
+  issues.push(`pinyin: cannot place the 美濃 reading in 【${s}】`);
+  return { south: [before, after].filter(Boolean).join(" ") };
 }
 
 function editDistance(a: string, b: string): number {
