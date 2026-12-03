@@ -558,12 +558,6 @@ a.fh {
   font-size: 0.95rem;
 }
 
-@media (max-width: 30rem) {
-  .matrix {
-    font-size: 0.78rem;
-  }
-}
-
 .matrix th,
 .matrix td {
   padding: 0.4rem 0.2rem;
@@ -584,6 +578,30 @@ a.fh {
 
 .matrix td.none {
   color: var(--muted);
+}
+.matrix .grp {
+  border-left: 1px solid var(--line);
+  padding-left: 0.4rem;
+}
+.matrix thead th[colspan] {
+  text-align: center;
+}
+
+@media (max-width: 30rem) {
+  .matrix {
+    font-size: 0.72rem;
+  }
+  .matrix th,
+  .matrix td {
+    padding-left: 0.1rem;
+    padding-right: 0.1rem;
+  }
+  .matrix .grp {
+    padding-left: 0.25rem;
+  }
+  .matrix thead th {
+    font-size: 0.7rem;
+  }
 }
 
 .matrix a {

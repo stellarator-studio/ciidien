@@ -655,20 +655,39 @@ function mainReadingIn(w: IndexWord, ci: number, d: number): string {
 const listHash = (l: number, d: number, v = 0) => `#/list/${lvParam(l)}/${d}${v ? `/${v}` : ""}`;
 const levelName = (l: number) => (l === UNLEVELED ? UNLEVELED_NAME : (idx.levels[l] ?? "?"));
 
-/** Overview: entries of every (level, dialect) list of the year, and the words without a level. */
+/**
+ * Concepts of level `l` where local variety `v` of dialect `d` has wordings of its own: hanzi other
+ * than the base headword's (六堆「鴨胲仔」 for 苗栗「電球仔」), the variety's fallback included.
+ */
+function varietyDiffers(ci: number, d: number, v: number): boolean {
+  const local = varietyWordings(ci, d, v);
+  if (!local) return false;
+  const base = headwordOf(ci, d)?.[1];
+  const mine = new Set(local.map((r) => wordsById.get(r[3])?.[1]));
+  return mine.size !== 1 || !mine.has(base);
+}
+
+/**
+ * Overview: entries of every (level, dialect) list of the year, and the words without a level.
+ * Dialects with local varieties (四縣, 饒平) get a column each: the base one counts the whole list,
+ * the others the entries where the variety's wording differs from the base; each links to the
+ * variety's whole list.
+ */
 function renderLists() {
   document.title = "各級各腔詞表・植碘 ciidien";
   const nd = idx.dialects.length;
   const nl = idx.levels.length;
-  const count = idx.levels.map(() => new Array<number>(nd).fill(0));
+  /** columns: [dialect, variety] (variety 0 = the dialect's base list) */
+  const columns: [number, number][] = idx.dialects.flatMap((_, d) => (idx.varieties[d] ?? [undefined]).map((__, v) => [d, v] as [number, number]));
+  const count = idx.levels.map(() => new Array<number>(columns.length).fill(0));
   const concepts = new Array<number>(nl).fill(0);
-  const everyDialect = new Array<number>(nl).fill(0);
   idx.concepts.forEach(([l], ci) => {
     // As on the 客委會 sheet: an entry with only a local variety's wording (四縣「【賭拗蠻】」) counts.
     const ds = new Set((wordsByConcept.get(ci) ?? []).flatMap((w) => listedIn(w, ci)));
     concepts[l]!++;
-    if (ds.size === nd) everyDialect[l]!++;
-    for (const d of ds) count[l]![d]!++;
+    columns.forEach(([d, v], k) => {
+      if (v ? varietyDiffers(ci, d, v) : ds.has(d)) count[l]![k]!++;
+    });
   });
   const unleveled = new Array<number>(nd).fill(0);
   let unleveledWords = 0;
@@ -683,24 +702,55 @@ function renderLists() {
       .filter(([sd, sl]) => sd === d && sl === l)
       .map(([, , f, sh]) => `${f}（${sh}）`)
       .join("\n");
-  const cell = (n: number, href: string, title = "") =>
-    n ? `<td><a href="${href}"${title ? ` title="${esc(title)}"` : ""}>${n}</a></td>` : `<td class="none">—</td>`;
+  const cell = (n: number, href: string, title = "", cls = "") =>
+    n
+      ? `<td${cls ? ` class="${cls}"` : ""}><a href="${href}"${title ? ` title="${esc(title)}"` : ""}>${n}</a></td>`
+      : `<td class="none${cls ? ` ${cls}` : ""}">—</td>`;
+  /** Tooltip of a variety's cell: what the number counts, then the source file. */
+  const varietyTitle = (d: number, v: number, l: number) =>
+    `用字和${varietyName(d, 0)}不同的詞條數；點選列出${varietyName(d, v)}的完整詞表\n${source(l, d)}`;
+  /** a dialect's first column starts a group (divider line); the others are its local varieties */
+  const sub = (k: number) => (columns[k]![1] ? "var" : "grp");
   const levelRows = idx.levels.map(
-    (name, l) => `<tr><th scope="row">${esc(name)}</th>${count[l]!.map((n, d) => cell(n, listHash(l, d), source(l, d))).join("")}
-      <td>${concepts[l]}</td><td>${everyDialect[l]}</td></tr>`,
+    (name, l) => `<tr><th scope="row">${esc(name)}</th>${columns
+      .map(([d, v], k) => cell(count[l]![k]!, listHash(l, d, v), v ? varietyTitle(d, v, l) : source(l, d), sub(k)))
+      .join("")}<td class="grp">${concepts[l]}</td></tr>`,
   );
-  const totals = idx.dialects.map((_, d) => sum(count.map((r) => r[d]!)));
+  const totals = columns.map((_, k) => sum(count.map((r) => r[k]!)));
+  const head1 = idx.dialects
+    .map((x, d) => {
+      const vs = idx.varieties[d];
+      return vs ? `<th scope="colgroup" colspan="${vs.length}" class="grp">${esc(x.name)}</th>` : `<th scope="col" rowspan="2" class="grp">${esc(x.name)}</th>`;
+    })
+    .join("");
+  const head2 = columns
+    .filter(([d]) => idx.varieties[d])
+    .map(([d, v]) => `<th scope="col" class="${v ? "var" : "grp"}"${v ? ` title="用字和${esc(varietyName(d, 0))}不同的詞條數"` : ""}>${esc(varietyName(d, v))}</th>`)
+    .join("");
+  const unleveledCells = idx.dialects
+    .map((_, d) => {
+      const span = idx.varieties[d]?.length ?? 1;
+      const n = unleveled[d]!;
+      const attrs = `${span > 1 ? ` colspan="${span}"` : ""} class="grp${n ? "" : " none"}"`;
+      return n ? `<td${attrs}><a href="${listHash(UNLEVELED, d)}">${n}</a></td>` : `<td${attrs}>—</td>`;
+    })
+    .join("");
+  const varietyNote = Object.entries(idx.varieties)
+    .map(([d, vs]) => `${esc(dialectName(Number(d)))}分${vs.map((x) => esc(x.name)).join("、")}`)
+    .join("，");
   app().innerHTML = `
     <article class="lists">
       <h1>各級各腔詞表</h1>
-      <p class="status">${idx.year} 年度客語能力認證基本詞彙。數字是各腔詞表的詞條數，點選可列出整份詞表；「—」表示沒有這份詞表。「詞義」是同級別同編號的詞義數，「五腔」是五腔都有詞條的詞義數。</p>
+      <p class="status">${idx.year} 年度客語能力認證基本詞彙。數字是各腔詞表的詞條數，點選可列出整份詞表；「—」表示沒有這份詞表。「詞義」是同級別同編號的詞義數。</p>
       <div class="matrix-wrap"><table class="matrix">
-        <thead><tr><th></th>${idx.dialects.map((x) => `<th scope="col">${esc(x.name)}</th>`).join("")}<th scope="col" title="同級別同編號為一個詞義">詞義</th><th scope="col" title="五腔都有詞條的詞義">五腔</th></tr></thead>
+        <thead><tr><th rowspan="2"></th>${head1}<th scope="col" rowspan="2" class="grp" title="同級別同編號為一個詞義">詞義</th></tr>
+          <tr>${head2}</tr></thead>
         <tbody>${levelRows.join("")}
-          <tr class="total"><th scope="row">合計</th>${totals.map((n) => `<td>${n}</td>`).join("")}<td>${sum(concepts)}</td><td>${sum(everyDialect)}</td></tr>
-          <tr class="unleveled"><th scope="row" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</th>${unleveled.map((n, d) => cell(n, listHash(UNLEVELED, d))).join("")}<td colspan="2">共 ${unleveledWords} 詞</td></tr>
+          <tr class="total"><th scope="row">合計</th>${totals.map((n, k) => `<td class="${sub(k)}">${n}</td>`).join("")}<td class="grp">${sum(concepts)}</td></tr>
+          <tr class="unleveled"><th scope="row" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</th>${unleveledCells}<td class="grp" title="未分級的詞數（各腔共有的詞算一個）">${unleveledWords}</td></tr>
         </tbody>
       </table></div>
+      <p class="note">${varietyNote}。第一欄是整份詞表的詞條數，其他地方的數字是用字和第一欄不同的詞條數（【】裡的地方說法，美濃沒有標示的沿用六堆），點選仍列出該地方的完整詞表。</p>
       <p class="note">${UNLEVELED_NAME}：${esc(UNLEVELED_TITLE)}。這些說法和主詞漢字不同，另立為詞，但不在認證詞彙表上，所以沒有級別。各腔的數字是該腔有這個說法的詞數，同一個詞可能多腔共有。</p>
       <details class="sources">
         <summary>原始檔案（${idx.sources.length} 份）</summary>
