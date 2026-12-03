@@ -11,6 +11,9 @@
  * data/mapping/corrections.tsv (fixes of single source cells).
  * A category whose number differs from the code's (「分類-流水號」) is replaced by the level's
  * category with that number.
+ * In lists whose part-of-speech column is unreliable (POS_FROM_OTHER_DIALECTS), a part of speech the
+ * other four dialects all agree on replaces the list's own; the changes go to
+ * .work/reports/pos-from-other-dialects-<year>.tsv.
  *
  * Usage: npm run extract -- [year ...]      (default: 115)
  * Parse issues go to .work/reports/extract-<year>.tsv for review.
@@ -98,6 +101,36 @@ function fixCategories(entries: Entry[], issues: Issue[]): number {
   return fixed;
 }
 
+/**
+ * Lists whose part-of-speech column is unreliable in the source: 115 詔安 中高級 differs from the
+ * other four dialects in 278 of the concepts they agree on (公務員、砂耙「動詞」, 窟「短語」), in
+ * runs of rows rather than a plain shift.
+ */
+const POS_FROM_OTHER_DIALECTS: { year: number; dialect: DialectId; level: Level }[] = [{ year: 115, dialect: "zhaoan", level: 3 }];
+
+/**
+ * Part of speech of the lists in POS_FROM_OTHER_DIALECTS: where every other dialect has the
+ * concept and they all give the same part of speech, use theirs. Returns the entries changed.
+ */
+function fixPosFromOtherDialects(entries: Entry[]): { entry: Entry; from: string[] }[] {
+  const byConcept = new Map<string, Entry[]>();
+  for (const e of entries) {
+    const k = `${e.year}|${e.level}|${e.code}`;
+    (byConcept.get(k) ?? byConcept.set(k, []).get(k)!).push(e);
+  }
+  const changed: { entry: Entry; from: string[] }[] = [];
+  for (const e of entries) {
+    if (!POS_FROM_OTHER_DIALECTS.some((l) => l.year === e.year && l.dialect === e.dialect && l.level === e.level)) continue;
+    const others = byConcept.get(`${e.year}|${e.level}|${e.code}`)!.filter((o) => o.dialect !== e.dialect);
+    if (others.length !== DIALECTS.length - 1) continue;
+    const pos = new Set(others.map((o) => o.pos.join("、")));
+    if (pos.size !== 1 || others[0]!.pos.length === 0 || others[0]!.pos.join("、") === e.pos.join("、")) continue;
+    changed.push({ entry: e, from: e.pos });
+    e.pos = [...others[0]!.pos];
+  }
+  return changed;
+}
+
 interface AliasRow {
   id: string;
   same_as: string;
@@ -138,6 +171,7 @@ function main(): void {
     }
     sortEntries(entries);
     const categoriesFixed = fixCategories(entries, issues);
+    const posFixed = fixPosFromOtherDialects(entries);
 
     const seen = new Set<string>();
     for (const e of entries) {
@@ -192,6 +226,8 @@ function main(): void {
     mkdirSync(REPORTS, { recursive: true });
     const report = ["where\tkind\tdetail", ...issues.map((i) => [i.where, i.kind, i.detail.replace(/\s+/g, " ")].join("\t"))];
     writeFileSync(join(REPORTS, `extract-${year}.tsv`), report.join("\n") + "\n");
+    const posReport = ["dialect\tlevel\tcode\theadword\tfrom\tto", ...posFixed.map(({ entry: e, from }) => [e.dialect, LEVELS[e.level], e.code, e.raw.headword, from.join("、"), e.pos.join("、")].join("\t"))];
+    writeFileSync(join(REPORTS, `pos-from-other-dialects-${year}.tsv`), posReport.join("\n") + "\n");
 
     const kinds = new Map<string, number>();
     for (const i of issues) kinds.set(i.kind, (kinds.get(i.kind) ?? 0) + 1);
@@ -199,6 +235,7 @@ function main(): void {
     console.log(`${year}: ${entries.length} entries from ${files.length} files → ${concepts.length} concepts, ${words} words (${added} new IDs)`);
     for (const d of DIALECTS) console.log(`  ${d.name}: ${entries.filter((e) => e.dialect === d.id).length}`);
     console.log(`  categories fixed from codes: ${categoriesFixed}`);
+    console.log(`  parts of speech taken from the other dialects: ${posFixed.length}`);
     console.log(`  issues: ${issues.length}`);
     for (const [k, n] of [...kinds].sort((a, b) => b[1] - a[1])) console.log(`    ${n}\t${k}`);
   }
