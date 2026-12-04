@@ -54,6 +54,12 @@ export function unpublishedIn(sources: Map<number, SourceFile[]>): Unpublished {
  */
 const spacing = (s: string) => s.replace(/\s+/g, " ").replace(/\s*([(（])\s*/g, "$1").replace(/\s*([)）])/g, "$1").trim();
 
+/**
+ * A category's name without its number: the old lists (109, 110 初級) number the categories in
+ * another order (3外在活動與動作, 15代詞) than those from 110 中級 on (4外在活動與動作, 3代詞).
+ */
+const categoryName = (c: string) => c.replace(/^\d+/, "");
+
 const HAN = new RegExp(`^[\\p{Script=Han}${PRIVATE_USE}]$`, "u");
 
 /**
@@ -140,7 +146,7 @@ export function changedFields(earlier: Entry, later: Entry, sound?: SameSound, u
   const same = (f: HistoryField) => {
     const a = fieldValue(earlier, f);
     const b = fieldValue(later, f);
-    return a === b || ((f === "headword" || f === "pinyin") && spacing(a) === spacing(b));
+    return a === b || ((f === "headword" || f === "pinyin") && spacing(a) === spacing(b)) || (f === "category" && categoryName(a) === categoryName(b));
   };
   const lines = (e: Entry, f: "text" | "translation") => e.examples.map((x) => x[f]);
   const headSwaps = same("pinyin") ? hanziSwaps(spacing(earlier.raw.headword), spacing(later.raw.headword)) : undefined;

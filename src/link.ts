@@ -3,7 +3,7 @@
  * continues. Matched per dialect, across levels (a word often changes level).
  *
  * Rules, tried in order; each pass only looks at earlier entries no previous pass linked:
- *   1. same place      same level, code and main hanzi
+ *   1. same place      same level, code and main hanzi (the old 初級's codes are not the new ones)
  *   2. same code       same level and code, other hanzi, meaning or reading alike (濞 → 鼻)
  *   3. same word       same main hanzi elsewhere (level or code changed), meaning or reading alike
  *   4. alternate       the old main hanzi is one of the new entry's other wordings （）【】, or the
@@ -15,7 +15,7 @@
  * A later entry may continue several earlier ones: two entries merged into one (睡「睡覺」 and
  * 睡「睡；躺」 → 睡「睡；躺」).
  */
-import { DIALECTS, headHanzi, type Entry } from "./model.ts";
+import { DIALECTS, headHanzi, oldBeginnerList, sameLevel, type Entry } from "./model.ts";
 import { hanziLength, pinyinAlternatives, toneless } from "./notation.ts";
 
 export type LinkRule = "same place" | "same word" | "alternate" | "same code" | "concept" | "meaning";
@@ -39,7 +39,8 @@ export interface YearLinks {
   removed: Entry[];
 }
 
-const place = (e: Entry) => `${e.level}|${e.code}`;
+/** Level and code; the old 初級's codes (oldBeginnerList) are not the new ones. */
+const place = (e: Entry) => `${oldBeginnerList(e.year, e.level) ? "old " : ""}${e.level}|${e.code}`;
 const allHanzi = (e: Entry) => new Set([...e.forms.map((f) => f.hanzi), ...(e.mentions ?? [])]);
 
 const readingCache = new WeakMap<Entry, [Set<string>, Set<string>]>();
@@ -199,25 +200,29 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
 }
 
 /**
- * The word lists in force just before `year`: for each level, the latest earlier year that
- * published it. 客委會 republishes only some levels each year (114: 基礎級–中高級, 113: 高級), so
- * a word moving from 高級 to 中級 in 115 shows up only against 113's 高級.
+ * The word lists in force just before `year`: for each level and dialect, the latest earlier year
+ * that published it. 客委會 republishes only some levels each year (114: 基礎級–中高級, 113: 高級),
+ * so a word moving from 高級 to 中級 in 115 shows up only against 113's 高級; 112 has no 大埔
+ * 基礎級 or 初級, so 114's are against 110's 初級.
  */
 export function previousState(snapshots: Map<number, Entry[]>, year: number): Entry[] {
   const out: Entry[] = [];
-  const done = new Set<number>();
+  const done = new Set<string>();
   for (const y of [...snapshots.keys()].filter((y) => y < year).sort((a, b) => b - a)) {
-    const entries = snapshots.get(y)!.filter((e) => !done.has(e.level));
-    for (const e of entries) done.add(e.level);
+    const entries = snapshots.get(y)!.filter((e) => !done.has(list(e)));
+    for (const e of entries) done.add(list(e));
     out.push(...entries);
   }
   return out;
 }
 
+/** The list an entry is in, as published or not in a year: its level and dialect. */
+const list = (e: Entry) => `${e.level}|${e.dialect}`;
+
 /**
  * The links of every year to the state just before it (previousState), oldest year first.
- * - A year that publishes only some levels (113: 高級; 114: 基礎級–中高級) does not take an
- *   earlier entry of a level it leaves out while the next list of that level continues it at that
+ * - A year that publishes only some lists (113: 高級; 114: 基礎級–中高級; 112: no 大埔 基礎級,
+ *   初級) does not take an earlier entry of a list it leaves out while the next list of that level continues it at that
  *   level: the word is listed at both levels (準則, 中級 9-244 and 高級 8-372, every year), it did
  *   not move. One the next list no longer has there may have moved into the year (發脹, 113 高級 →
  *   114 中高級). Whether the next list continues it: that year linked on its own.
@@ -226,26 +231,29 @@ export function previousState(snapshots: Map<number, Entry[]>, year: number): En
  */
 export function linkSnapshots(snapshots: Map<number, Entry[]>): Map<number, Link[]> {
   const years = [...snapshots.keys()].sort((a, b) => a - b);
-  const levels = new Map(years.map((y) => [y, new Set(snapshots.get(y)!.map((e) => e.level))]));
-  /** per year, the earlier entries it continues at their own level, linked with nothing left out */
+  const lists = new Map(years.map((y) => [y, new Set(snapshots.get(y)!.map(list))]));
+  /**
+   * per year, the earlier entries it continues at their own level (the old 初級's in 基礎級 or
+   * 初級), linked with nothing left out
+   */
   const keeps = new Map<number, Set<Entry>>();
   const keptBy = (z: number) => {
     let k = keeps.get(z);
     if (!k) {
-      k = new Set(linkYears(previousState(snapshots, z), snapshots.get(z)!).links.filter((l) => l.to.level === l.from.level).map((l) => l.from));
+      k = new Set(linkYears(previousState(snapshots, z), snapshots.get(z)!).links.filter((l) => sameLevel(l.from, l.to)).map((l) => l.from));
       keeps.set(z, k);
     }
     return k;
   };
   const listedLater = (e: Entry, year: number) => {
-    const next = years.find((z) => z > year && levels.get(z)!.has(e.level));
+    const next = years.find((z) => z > year && lists.get(z)!.has(list(e)));
     return next !== undefined && keptBy(next).has(e);
   };
   const taken = new Set<Entry>();
   const out = new Map<number, Link[]>();
   for (const y of years.slice(1)) {
-    const own = levels.get(y)!;
-    const older = previousState(snapshots, y).filter((e) => !taken.has(e) && (own.has(e.level) || !listedLater(e, y)));
+    const own = lists.get(y)!;
+    const older = previousState(snapshots, y).filter((e) => !taken.has(e) && (own.has(list(e)) || !listedLater(e, y)));
     const { links } = linkYears(older, snapshots.get(y)!);
     for (const l of links) taken.add(l.from);
     out.set(y, links);

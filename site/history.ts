@@ -10,7 +10,7 @@
 import type { DetailEntry, PackedHistoryStep, SiteHistoryStep, Snapshot } from "../src/site-data.ts";
 import { esc } from "./html.ts";
 import { hanziSwaps } from "../src/history.ts";
-import { compareCodes } from "../src/model.ts";
+import { compareCodes, stayed } from "../src/model.ts";
 import { linesChange, readingChange, swapChange, textChange, wholeChange } from "./textdiff.ts";
 
 /** Field names in HISTORY_FIELDS order (src/history.ts). */
@@ -348,8 +348,11 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
           return `${sameYear ? "" : `${e.from.year} 年度・`}${hl(`${short ? "" : `${esc(ctx.levelName(e.from.level))} `}${esc(e.from.code)}`)}`;
         });
         add(d, 0, `合併：${at.join("、")}${unchanged}`, "attr", ["合併"]);
-      } else if (mine.length === 1 && mine[0]!.from.level === place.level && mine[0]!.from.code === place.code) {
-        add(d, 0, `沿用 ${hl(`${mine[0]!.from.year} 年度`)}${unchanged}`);
+      } else if (mine.length === 1 && stayed(mine[0]!.from, place)) {
+        // From the old 初級 (another code): 沿用 110 年度・初級 3-46.
+        const from = mine[0]!.from;
+        const old = from.level !== place.level || from.code !== place.code ? `・${esc(ctx.levelName(from.level))} ${esc(from.code)}` : "";
+        add(d, 0, `沿用 ${hl(`${from.year} 年度`)}${old}${unchanged}`);
       } else {
         // 改列：113 年度・高級 8-156 → 中級, levels and codes marked.
         const from = mine.map((e) => `${e.from.year} 年度・${hl(`${esc(ctx.levelName(e.from.level))} ${esc(e.from.code)}`)}`).join("、");
@@ -357,7 +360,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
           mine.some((e) => e.from.level !== place.level) ? "換級別" : "換編號",
         ]);
       }
-      const kept = mine.length === 1 && !mine[0]!.merged && mine[0]!.from.level === place.level && mine[0]!.from.code === place.code;
+      const kept = mine.length === 1 && !mine[0]!.merged && stayed(mine[0]!.from, place);
       if (mine.length && !kept) {
         classes.add("attr");
         involved.add(d);

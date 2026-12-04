@@ -130,4 +130,18 @@ describe("linkSnapshots", () => {
     ]);
     expect(shown(linkSnapshots(snaps))).toEqual(["114: 113/4/1-33 → 3/11-18", "115: 114/3/11-18 → 3/11-18"]);
   });
+
+  it("the old 初級 goes on in 基礎級 and 初級, with other codes", () => {
+    // 左片: 110 初級 18-143 (the old list), 112 基礎級. 111 has only 高級, with a word like it: 111
+    // does not take 左片, which goes on in 112.
+    const snaps = new Map([
+      [110, [e(110, 1, "18-143", "左片"), e(110, 1, "1-8", "發燒")]],
+      [111, [e(111, 4, "1-222", "左片")]],
+      [112, [e(112, 0, "11-3", "左片"), e(112, 1, "1-8", "發燒"), e(112, 4, "1-222", "左片")]],
+    ]);
+    expect(shown(linkSnapshots(snaps))).toEqual(["111: ", "112: 111/4/1-222 → 4/1-222, 110/1/18-143 → 0/11-3, 110/1/1-8 → 1/1-8"]);
+    const links = linkSnapshots(snaps).get(112)!;
+    // the same code says nothing between the old 初級 and the new: 1-8 is not the same place
+    expect(links.map((l) => l.kind)).toEqual(["same", "moved", "moved"]);
+  });
 });

@@ -40,6 +40,34 @@ export const LEVELS = ["基礎級", "初級", "中級", "中高級", "高級"] a
 export type Level = 0 | 1 | 2 | 3 | 4;
 
 /**
+ * 初級 before 112 (109, 110) is the old list: about 1,283 words in one list, with codes and category
+ * numbers of its own. 112 split its words into 基礎級 and 初級 with new codes, so an old code says
+ * nothing of a new one, and a word of the old 初級 now in 基礎級 or 初級 stayed where it was.
+ */
+export const oldBeginnerList = (year: number, level: number) => level === 1 && year < 112;
+
+interface ListPlace {
+  year: number;
+  level: number;
+  code: string;
+}
+
+/** An entry kept its level: the same, or from the old 初級 into 基礎級 or 初級. */
+export function sameLevel(from: ListPlace, to: ListPlace): boolean {
+  if (oldBeginnerList(from.year, from.level) && !oldBeginnerList(to.year, to.level)) return to.level <= 1;
+  return from.level === to.level;
+}
+
+/**
+ * An entry stayed where it was: same level and code, or from the old 初級 into 基礎級 or 初級 (the
+ * code then says nothing).
+ */
+export function stayed(from: ListPlace, to: ListPlace): boolean {
+  if (oldBeginnerList(from.year, from.level) && !oldBeginnerList(to.year, to.level)) return to.level <= 1;
+  return from.level === to.level && from.code === to.code;
+}
+
+/**
  * One written form of an entry.
  * - `variety` absent: the dialect's base variety (四縣 = 北四縣, 饒平 = 新竹).
  * - `synonym`: an alternative wording given in （）.

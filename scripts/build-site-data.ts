@@ -27,7 +27,7 @@ import { linkSnapshots, previousState } from "../src/link.ts";
 import { groupConcepts, parseIds, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
 import { parseTsv } from "../src/tsv.ts";
-import { compareCodes, DIALECTS, headHanzi, LEVELS, VARIETIES, type Entry, type Form, type SourceFile, type Variety } from "../src/model.ts";
+import { compareCodes, DIALECTS, headHanzi, LEVELS, stayed, VARIETIES, type Entry, type Form, type SourceFile, type Variety } from "../src/model.ts";
 import type {
   ChangeEntry,
   DetailChunk,
@@ -364,7 +364,6 @@ const yearLists: YearLists[] = years.slice(0, -1).map((y) => {
 // 異動紀錄 of every year with an earlier list. A concept goes in when one of its entries is new
 // (its level was published before), moved, merged or edited: what makes a record with a change on
 // the site; then all its entries go in, as the record lists every dialect.
-const publishedLevels = new Map([...snapshots].map(([y, es]) => [y, new Set(es.map((e) => e.level))]));
 /** "level|dialect" of the lists each year published */
 const publishedLists = new Map([...snapshots].map(([y, es]) => [y, new Set(es.map((e) => `${e.level}|${e.dialect}`))]));
 /** earlier entry → the year that continues it */
@@ -381,7 +380,7 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
   const changed = (e: Entry) => {
     const ss = steps.get(e) ?? [];
     if (!ss.length) return coveredBefore(e);
-    return ss.length > 1 || ss.some((s) => s.merged || s.entry.level !== e.level || s.entry.code !== e.code || s.changes.some(([, k]) => k !== 5));
+    return ss.length > 1 || ss.some((s) => s.merged || !stayed(s.entry, e) || s.changes.some(([, k]) => k !== 5));
   };
   const concepts = groupConcepts(snapshots.get(y)!)
     .filter((c) => c.entries.some(changed))
@@ -401,11 +400,11 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
         packHistory(e, steps.get(e) ?? []),
       ]),
     ]);
-  // Removed: entries of the lists before, of the levels this year publishes, no year up to it continues.
-  const own = publishedLevels.get(y)!;
+  // Removed: entries of the lists before, of the lists this year publishes, no year up to it continues.
+  const own = publishedLists.get(y)!;
   const gone = new Map<string, Entry[]>();
   for (const e of previousState(snapshots, y)) {
-    if (!own.has(e.level) || (takenIn.get(e) ?? Infinity) <= y) continue;
+    if (!own.has(`${e.level}|${e.dialect}`) || (takenIn.get(e) ?? Infinity) <= y) continue;
     const k = `${e.year}|${e.level}|${e.code}`;
     (gone.get(k) ?? gone.set(k, []).get(k)!).push(e);
   }
