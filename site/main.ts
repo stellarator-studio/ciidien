@@ -166,6 +166,7 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 const app = () => $("#app");
 
 const levelBadge = (l: number) => `<span class="badge lv${l}" title="${esc(idx.levels[l] ?? "")}">${LEVEL_SHORT[l]}</span>`;
+const posBadge = (p: string) => `<span class="badge pos">${esc(p)}</span>`;
 /** "1人體與醫療" → "人體與醫療" */
 const categoryName = (k: string) => k.replace(/^\d+/, "");
 
@@ -404,7 +405,7 @@ function renderSearch(q: string, lv: Set<number>) {
       const tag =
         via === "variant" ? `<span class="via">其他說法符合</span>` : certified(w) ? "" : `<span class="via">${w[3].length ? "其他說法" : "見於詞義說明"}</span>`;
       return `<li><a href="#/w/${w[0]}">
-        <span class="hw">${esc(w[1])}</span>${certified(w) ? levels.map(levelBadge).join("") : ""}${tag}
+        <span class="hw">${esc(w[1])}</span>${certified(w) ? levels.map(levelBadge).join("") + posOfWord(w).map(posBadge).join("") : ""}${tag}
         <span class="rds">${rd}</span>
         <span class="gl">${esc(gloss)}</span></a></li>`;
   };
@@ -463,6 +464,17 @@ const listedIn = (x: IndexWord, ci: number) => {
   const r = roleIn(x, ci);
   return [...new Set([...r.heads, ...r.varieties])];
 };
+
+/** Parts of speech of the word: those of the dialects listing it, in each of its concepts. */
+function posOfWord(w: IndexWord): string[] {
+  const out = new Set<string>();
+  for (const ci of conceptsOf(w)) {
+    const pos = idx.concepts[ci]![4];
+    const perDialect = Array.isArray(pos[0]);
+    for (const d of listedIn(w, ci)) for (const p of (perDialect ? (pos as number[][])[d] : (pos as number[])) ?? []) out.add(idx.pos[p]!);
+  }
+  return [...out];
+}
 
 const varietyName = (d: number, v: number) => idx.varieties[d]?.[v]?.name ?? "";
 
@@ -708,19 +720,16 @@ async function renderEntry(id: number) {
   if (certified(w)) {
     const levels = new Set<number>();
     const cats = new Set<string>();
-    const pos = new Set<string>();
-    cis.forEach((ci, k) => {
+    for (const ci of cis) {
       const [level, , cat] = idx.concepts[ci]!;
       levels.add(level);
       if (cat >= 0) cats.add(categoryName(idx.categories[cat] ?? ""));
-      const byDialect = new Map(details[k]!.map((e) => [e[0], e]));
-      for (const d of listedIn(w, ci)) for (const p of byDialect.get(d)?.[4] ?? []) pos.add(p);
-    });
+    }
     const vs = [...new Set((varietyHeads.get(id) ?? []).map(([, d, v]) => `${dialectName(d)}${varietyName(d, v)}`))];
     meta = `<p class="meta">${[...levels].map(levelBadge).join("")}
       ${vs.map((v) => `<span class="badge variety-head" title="地方說法，列在${esc(v)}詞表">${esc(v)}</span>`).join("")}
       ${[...cats].map((c) => `<span class="badge">${esc(c)}</span>`).join("")}
-      ${[...pos].map((p) => `<span class="badge pos">${esc(p)}</span>`).join("")}</p>`;
+      ${posOfWord(w).map(posBadge).join("")}</p>`;
   } else {
     const ci = w[2];
     const parents = (wordsByConcept.get(ci) ?? []).filter((x) => x !== w && dialectsOf(w).some((d) => roleIn(x, ci).heads.includes(d)));
