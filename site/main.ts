@@ -1,6 +1,8 @@
 import "./style.css";
 import type { DetailChunk, DetailEntry, HistoryChunk, IndexWord, PackedHistoryStep, SiteErratum, SiteForm, SiteIndex, VarietyRow, YearLists } from "../src/site-data.ts";
+import { ERRATUM_KINDS } from "../src/errata.ts";
 import { addReadings, splitAlso } from "./also.ts";
+import { esc } from "./html.ts";
 import { analyze, makeLexicon, tokenAt, type Lexicon, type Token } from "./analyze.ts";
 import {
   CHANGE_KINDS,
@@ -161,11 +163,11 @@ function saveDialects(s: Set<number>) {
 
 // ------------------------------------------------------------ html helpers
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const app = () => $("#app");
 
 const levelBadge = (l: number) => `<span class="badge lv${l}" title="${esc(idx.levels[l] ?? "")}">${LEVEL_SHORT[l]}</span>`;
+const posBadge = (p: string) => `<span class="badge pos">${esc(p)}</span>`;
 /** "1人體與醫療" → "人體與醫療" */
 const categoryName = (k: string) => k.replace(/^\d+/, "");
 
@@ -404,7 +406,7 @@ function renderSearch(q: string, lv: Set<number>) {
       const tag =
         via === "variant" ? `<span class="via">其他說法符合</span>` : certified(w) ? "" : `<span class="via">${w[3].length ? "其他說法" : "見於詞義說明"}</span>`;
       return `<li><a href="#/w/${w[0]}">
-        <span class="hw">${esc(w[1])}</span>${certified(w) ? levels.map(levelBadge).join("") : ""}${tag}
+        <span class="hw">${esc(w[1])}</span>${certified(w) ? levels.map(levelBadge).join("") + posOfWord(w).map(posBadge).join("") : ""}${tag}
         <span class="rds">${rd}</span>
         <span class="gl">${esc(gloss)}</span></a></li>`;
   };
@@ -463,6 +465,17 @@ const listedIn = (x: IndexWord, ci: number) => {
   const r = roleIn(x, ci);
   return [...new Set([...r.heads, ...r.varieties])];
 };
+
+/** Parts of speech of the word: those of the dialects listing it, in each of its concepts. */
+function posOfWord(w: IndexWord): string[] {
+  const out = new Set<string>();
+  for (const ci of conceptsOf(w)) {
+    const pos = idx.concepts[ci]![4];
+    const perDialect = Array.isArray(pos[0]);
+    for (const d of listedIn(w, ci)) for (const p of (perDialect ? (pos as number[][])[d] : (pos as number[])) ?? []) out.add(idx.pos[p]!);
+  }
+  return [...out];
+}
 
 const varietyName = (d: number, v: number) => idx.varieties[d]?.[v]?.name ?? "";
 
@@ -708,19 +721,16 @@ async function renderEntry(id: number) {
   if (certified(w)) {
     const levels = new Set<number>();
     const cats = new Set<string>();
-    const pos = new Set<string>();
-    cis.forEach((ci, k) => {
+    for (const ci of cis) {
       const [level, , cat] = idx.concepts[ci]!;
       levels.add(level);
       if (cat >= 0) cats.add(categoryName(idx.categories[cat] ?? ""));
-      const byDialect = new Map(details[k]!.map((e) => [e[0], e]));
-      for (const d of listedIn(w, ci)) for (const p of byDialect.get(d)?.[4] ?? []) pos.add(p);
-    });
+    }
     const vs = [...new Set((varietyHeads.get(id) ?? []).map(([, d, v]) => `${dialectName(d)}${varietyName(d, v)}`))];
     meta = `<p class="meta">${[...levels].map(levelBadge).join("")}
       ${vs.map((v) => `<span class="badge variety-head" title="地方說法，列在${esc(v)}詞表">${esc(v)}</span>`).join("")}
       ${[...cats].map((c) => `<span class="badge">${esc(c)}</span>`).join("")}
-      ${[...pos].map((p) => `<span class="badge pos">${esc(p)}</span>`).join("")}</p>`;
+      ${posOfWord(w).map(posBadge).join("")}</p>`;
   } else {
     const ci = w[2];
     const parents = (wordsByConcept.get(ci) ?? []).filter((x) => x !== w && dialectsOf(w).some((d) => roleIn(x, ci).heads.includes(d)));
@@ -1665,9 +1675,11 @@ const ERRATUM_INFO: [string, string][] = [
   ["分類", "分類欄的編號和詞目編號（分類-流水號）不一致時，以編號為準，改用同級別該編號的分類。"],
   ["詞性", "詞性欄大量錯誤的詞表（不是整欄錯位），在其他四腔都收錄且詞性一致時，改用四腔的詞性。"],
   ["造字", "原始檔中的造字（私用區字元）改為 Unicode 漢字；「刪除」是詞目或例句多出的造字。"],
+  ["註記", "原始檔照原樣收錄、沒有更正，但有誤植或疑義的詞條（data/mapping/remarks.tsv）。"],
 ];
-/** Display order of the kinds: the long part-of-speech list last. */
-const ERRATUM_ORDER = [0, 1, 3, 2];
+const REMARK = ERRATUM_KINDS.indexOf("remark");
+/** Display order of the kinds: remarks after the fixes of single cells, the long part-of-speech list last. */
+const ERRATUM_ORDER = [0, REMARK, 1, 3, 2];
 const FIELD_NAME: Record<string, string> = {
   code: "編號",
   headword: "詞目",
@@ -1732,6 +1744,8 @@ async function renderErrata(year?: number) {
     const shared = reasons.size === 1;
     const items = list
       .map((e) => {
+        // A remark changes nothing: where, and why.
+        if (k === REMARK) return `<li><div class="where">${where(e)}</div><p class="why">${esc(e[8])}</p></li>`;
         const from = k === 3 ? `<code>${esc(e[6])}</code>` : value(e[6], "（空白）");
         const to = value(e[7], k === 3 ? "（刪除）" : "（空白）");
         return `<li><div class="where">${where(e)}<span class="field">${esc(fieldName(e))}</span></div>
@@ -1739,10 +1753,13 @@ async function renderErrata(year?: number) {
           ${shared || !e[8] ? "" : `<p class="why">${esc(e[8])}</p>`}</li>`;
       })
       .join("");
-    const body = `<p class="what">${esc(what)}${shared && list[0]![8] && k !== 1 && k !== 2 ? `<br>${esc(list[0]![8])}` : ""}</p><ol class="errata">${items}</ol>`;
+    const body = `<p class="what">${esc(what)}${shared && list[0]![8] && k !== 1 && k !== 2 && k !== REMARK ? `<br>${esc(list[0]![8])}` : ""}</p><ol class="errata">${items}</ol>`;
     return `<details class="errata-group"><summary><h2>${esc(title)}（${list.length}）</h2></summary>${body}</details>`;
   }).join("");
-  const counts = ERRATUM_ORDER.map((k) => [k, rows.filter((e) => e[0] === k).length] as const)
+  const fixes = rows.filter((e) => e[0] !== REMARK);
+  const remarks = rows.length - fixes.length;
+  const counts = ERRATUM_ORDER.filter((k) => k !== REMARK)
+    .map((k) => [k, rows.filter((e) => e[0] === k).length] as const)
     .filter(([, n]) => n)
     .map(([k, n]) => `${ERRATUM_INFO[k]![0]} ${n}`)
     .join("、");
@@ -1751,7 +1768,7 @@ async function renderErrata(year?: number) {
       <a class="back" href="${listsHash(y)}">← ${y === idx.year ? "" : `${y} 年度`}各級各腔詞表</a>
       <h1>勘誤表</h1>
       ${yearChips(y, (x) => `#/errata/${x}`, years)}
-      <p class="status">本站整理 ${y} 年度原始檔時所做的更正，共 ${rows.length} 筆：${counts}。詞目是原始檔的寫法${y === idx.year ? "，點選看詞條" : ""}。</p>
+      <p class="status">本站整理 ${y} 年度原始檔時所做的更正，共 ${fixes.length} 筆：${counts}${remarks ? `；另有註記 ${remarks} 筆（照原樣收錄）` : ""}。詞目是原始檔的寫法${y === idx.year ? "，點選看詞條" : ""}。</p>
       <p class="note">以下不逐筆列出的一般整理：全形與半形標點、多餘的空白與換行、相容漢字與零寬字元、歇後語破折號統一為「——」、例句和翻譯其中一句以句號結尾時兩句都補上句號、詞性1 和詞性2 相同時只留一個。原始資料仍以<a href="${DOWNLOAD_PAGE}" rel="noopener">客家委員會公布的檔案</a>為準。</p>
       ${sections}
     </article>`;
@@ -1814,7 +1831,7 @@ function renderAbout() {
 
 // ------------------------------------------------------------ boot
 
-/** 「v0.1.1（abc1234）」 */
+/** 「v0.1.2（abc1234）」 */
 const versionText = () => `v${__APP_VERSION__}${__APP_COMMIT__ ? `（${__APP_COMMIT__}）` : ""}`;
 
 /** Version and commit beside the logo. */

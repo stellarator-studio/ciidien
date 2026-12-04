@@ -76,6 +76,8 @@ const dIdx = new Map(DIALECTS.map((d, i) => [d.id, i]));
 const concepts = groupConcepts(entries);
 const categories = [...new Set(entries.map((e) => e.category).filter(Boolean))].sort((a, b) => parseInt(a) - parseInt(b) || a.localeCompare(b));
 const catIdx = new Map(categories.map((c, i) => [c, i]));
+const posNames = [...new Set(entries.flatMap((e) => e.pos))];
+const posIdx = new Map(posNames.map((p, i) => [p, i]));
 
 const indexConcepts: IndexConcept[] = [];
 const words: IndexWord[] = [];
@@ -113,7 +115,12 @@ const varietyOnly = (e: Entry) => e.forms.length > 0 && !e.forms.some((f) => !f.
 
 concepts.forEach((c, ci) => {
   const first = c.entries[0]!;
-  indexConcepts.push([c.level, c.code, catIdx.get(first.category) ?? -1, first.gloss]);
+  // Parts of speech: one list when the dialects agree (all but a few concepts), else one per dialect.
+  const posOf = (e: Entry | undefined) => (e?.pos ?? []).map((p) => posIdx.get(p)!);
+  const pos = c.entries.every((e) => e.pos.join() === first.pos.join())
+    ? posOf(first)
+    : DIALECTS.map((d) => posOf(c.entries.find((e) => e.dialect === d.id)));
+  indexConcepts.push([c.level, c.code, catIdx.get(first.category) ?? -1, first.gloss, pos]);
   // Dialects whose entry has only a variety wording: that variety's headword, not the dialect's.
   const baseless = new Set(c.entries.filter(varietyOnly).map((e) => e.dialect));
   for (const w of c.words) {
@@ -308,6 +315,7 @@ const index: SiteIndex = {
   dialects: DIALECTS.map((d) => ({ id: d.id, name: d.name })),
   levels: [...LEVELS],
   categories,
+  pos: posNames,
   chunkSize: CHUNK,
   sources: sources.map((s) => [dIdx.get(s.dialect)!, s.level, s.file, s.sheet]),
   concepts: indexConcepts,

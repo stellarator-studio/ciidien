@@ -2,7 +2,7 @@
  * Each entry's history: the entries of earlier years it continues (src/link.ts), back as far as
  * the snapshots go, with the fields that changed at each step.
  */
-import { linkYears, mainHanzi, previousState } from "./link.ts";
+import { linkSnapshots, mainHanzi } from "./link.ts";
 import type { Entry } from "./model.ts";
 
 /** Fields compared between an entry and the earlier one it continues (index = field number on the site). */
@@ -58,13 +58,12 @@ export interface HistoryStep {
 
 /**
  * For every entry of the latest year: its earlier versions, newest first, each linked to the
- * version it became. Every year is linked to the state just before it (`previousState`).
+ * version it became. Every year is linked to the state just before it (`linkSnapshots`).
  */
 export function buildHistory(snapshots: Map<number, Entry[]>): Map<Entry, HistoryStep[]> {
   const years = [...snapshots.keys()].sort((a, b) => a - b);
   const preds = new Map<Entry, { from: Entry; merged: boolean }[]>();
-  for (const y of years.slice(1)) {
-    const { links } = linkYears(previousState(snapshots, y), snapshots.get(y)!);
+  for (const links of linkSnapshots(snapshots).values()) {
     for (const l of links) preds.set(l.to, [...(preds.get(l.to) ?? []), { from: l.from, merged: l.merged }]);
   }
   const out = new Map<Entry, HistoryStep[]>();

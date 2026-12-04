@@ -8,8 +8,12 @@ import type { DialectId, Variety } from "./model.ts";
 /** [hanzi, pinyin, variety ("" = base), synonym (1/0)] */
 export type SiteForm = [string, string, string, number];
 
-/** [level, code, category index, gloss of the first dialect] */
-export type IndexConcept = [number, string, number, string];
+/**
+ * [level, code, category index, gloss of the first dialect, parts of speech]
+ * - parts of speech: indices into SiteIndex.pos, in the source's order; one list when every
+ *   dialect's entry has the same, else a list per dialect index (empty for a dialect with no entry)
+ */
+export type IndexConcept = [number, string, number, string, number[] | number[][]];
 
 /**
  * [id, hanzi, concept index, readings, alternative hanzi, headword dialects, mentioned by?, also in?, also headword in?]
@@ -56,6 +60,8 @@ export interface SiteIndex {
   dialects: { id: DialectId; name: string }[];
   levels: string[];
   categories: string[];
+  /** parts of speech (詞性), referenced by IndexConcept */
+  pos: string[];
   /** concepts per detail chunk: concept i is in concepts/<floor(i / chunkSize)>.json */
   chunkSize: number;
   /** [dialect index, level, file name, sheet name] */

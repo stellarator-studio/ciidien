@@ -13,9 +13,11 @@ export type ErratumKind =
   /** part of speech of an unreliable list replaced by the one the other four dialects agree on */
   | "pos"
   /** private-use character (造字) replaced by data/mapping/pua.tsv */
-  | "pua";
+  | "pua"
+  /** an entry kept as the source has it, with a remark (data/mapping/remarks.tsv); no field, from or to */
+  | "remark";
 
-export const ERRATUM_KINDS: ErratumKind[] = ["cell", "category", "pos", "pua"];
+export const ERRATUM_KINDS: ErratumKind[] = ["cell", "category", "pos", "pua", "remark"];
 
 export interface Erratum {
   kind: ErratumKind;

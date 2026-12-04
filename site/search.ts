@@ -2,6 +2,9 @@
 import { hanziLength, toneless } from "../src/notation.ts";
 import type { IndexWord, SiteIndex } from "../src/site-data.ts";
 
+/** Level filter value for words not on the certified list (they have no level of their own). */
+export const UNLEVELED = -1;
+
 export interface Indexed {
   w: IndexWord;
   /** lowest level of the word's concepts for certified words; -1 for synonyms, local wordings and gloss mentions */
@@ -47,10 +50,6 @@ export function readings(pinyin: string, length: number, limit = 16): string[] {
   return out.map((r) => ` ${r} `);
 }
 
-export function buildIndex(index: SiteIndex): Indexed[] {
-  return [...indexBatches(index, Infinity)].flat();
-}
-
 /**
  * The search index in batches of `size` words, so it can be built a little at a time while the
  * browser is idle instead of in one long task at start-up.
@@ -69,15 +68,12 @@ export function* indexBatches(index: SiteIndex, size = 500): Generator<Indexed[]
     const dialects = [...new Set([...w[3].map(([d]) => d), ...(w[6] ?? []), ...(w[8] ?? []).flatMap(([, , m]) => m)])];
     // Only certified words are found by their gloss: the others share it with their headword.
     const glossText = certified ? gloss : "";
-    return { w, level: certified ? Math.min(...levels) : -1, levels, dialects, gloss: glossText, glossParts: glossText.split(/[，、；;。．\s（）()「」]+/).filter(Boolean), pinyin };
+    return { w, level: certified ? Math.min(...levels) : UNLEVELED, levels, dialects, gloss: glossText, glossParts: glossText.split(/[，、；;。．\s（）()「」]+/).filter(Boolean), pinyin };
   };
   for (let i = 0; i < index.words.length; i += size) yield index.words.slice(i, i + size).map(item);
 }
 
 const HAS_LATIN = /[a-z]/i;
-
-/** Level filter value for words not on the certified list (they have no level of their own). */
-export const UNLEVELED = -1;
 
 /** `dialects` and `levels` empty = no filter; `levels` may include UNLEVELED. */
 export function search(items: Indexed[], query: string, levels: Set<number>, dialects: Set<number>, limit = 200): { hits: Hit[]; total: number } {

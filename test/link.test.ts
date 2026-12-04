@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkYears, previousState, textSimilarity, type Link } from "../src/link.ts";
+import { linkSnapshots, linkYears, previousState, textSimilarity, type Link } from "../src/link.ts";
 import type { DialectId, Entry, Form, Level } from "../src/model.ts";
 
 function entry(year: number, dialect: DialectId, level: Level, code: string, forms: (string | Form)[], gloss: string, pinyin = "x"): Entry {
@@ -99,5 +99,35 @@ describe("previousState", () => {
     ]);
     expect(previousState(snaps, 115).map((x) => `${x.year}/${x.level}`)).toEqual(["114/0", "114/3", "113/4"]);
     expect(previousState(snaps, 114).map((x) => `${x.year}/${x.level}`)).toEqual(["113/4"]);
+  });
+});
+
+describe("linkSnapshots", () => {
+  const e = (year: number, level: Level, code: string, hanzi: string) => entry(year, "sixian", level, code, [hanzi], hanzi, "x");
+  const shown = (links: Map<number, Link[]>) => [...links].map(([y, ls]) => `${y}: ${ls.map((l) => `${l.from.year}/${l.from.level}/${l.from.code} → ${l.to.level}/${l.to.code}${l.merged ? " merged" : ""}`).join(", ")}`);
+
+  it("a year with some levels does not take the others' entries that go on", () => {
+    // 準則 is listed at 中級 and 高級 every year; 113 has only 高級, 114 only 中級.
+    const snaps = new Map([
+      [112, [e(112, 2, "9-244", "準則"), e(112, 4, "8-372", "準則")]],
+      [113, [e(113, 4, "8-372", "準則")]],
+      [114, [e(114, 2, "9-244", "準則")]],
+      [115, [e(115, 2, "9-244", "準則"), e(115, 4, "8-372", "準則")]],
+    ]);
+    expect(shown(linkSnapshots(snaps))).toEqual([
+      "113: 112/4/8-372 → 4/8-372",
+      "114: 112/2/9-244 → 2/9-244",
+      "115: 114/2/9-244 → 2/9-244, 113/4/8-372 → 4/8-372",
+    ]);
+  });
+
+  it("an entry its own level no longer lists may have moved into such a year", () => {
+    // 發脹: 113 高級 1-33, then 中高級 11-18 from 114 on; 115 高級 no longer has it.
+    const snaps = new Map([
+      [113, [e(113, 4, "1-33", "發脹")]],
+      [114, [e(114, 3, "11-18", "發脹")]],
+      [115, [e(115, 3, "11-18", "發脹"), e(115, 4, "1-34", "其他")]],
+    ]);
+    expect(shown(linkSnapshots(snaps))).toEqual(["114: 113/4/1-33 → 3/11-18", "115: 114/3/11-18 → 3/11-18"]);
   });
 });

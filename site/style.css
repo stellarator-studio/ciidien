@@ -428,12 +428,6 @@ button[aria-pressed="true"] {
   margin: 0.3rem 0 0;
 }
 
-.entry header .py {
-  font-size: 1.2rem;
-  color: var(--muted);
-  margin: 0.1rem 0 0.4rem;
-}
-
 .entry h2 {
   font-size: 0.85rem;
   color: var(--muted);
@@ -1270,6 +1264,15 @@ a.fh {
 }
 .hist-items .del {
   text-decoration: line-through;
+}
+/* A year with no change: a plain row, lined up with the headings of the folded ones. */
+.hist-same {
+  border-bottom: 1px solid var(--line);
+  padding: 0.3rem 0 0.3rem 1.1em;
+}
+.hist-same .hl {
+  color: var(--fg);
+  margin-left: 0.6em;
 }
 /* The dialects the bullets below are about. */
 .hist-who {

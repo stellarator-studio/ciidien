@@ -206,3 +206,42 @@ export function previousState(snapshots: Map<number, Entry[]>, year: number): En
   }
   return out;
 }
+
+/**
+ * The links of every year to the state just before it (previousState), oldest year first.
+ * - A year that publishes only some levels (113: 高級; 114: 基礎級–中高級) does not take an
+ *   earlier entry of a level it leaves out while the next list of that level continues it at that
+ *   level: the word is listed at both levels (準則, 中級 9-244 and 高級 8-372, every year), it did
+ *   not move. One the next list no longer has there may have moved into the year (發脹, 113 高級 →
+ *   114 中高級). Whether the next list continues it: that year linked on its own.
+ * - An earlier entry a year has continued is not offered to the later years again (發脹 113 高級
+ *   is in force before 115 too, but 114 has taken it).
+ */
+export function linkSnapshots(snapshots: Map<number, Entry[]>): Map<number, Link[]> {
+  const years = [...snapshots.keys()].sort((a, b) => a - b);
+  const levels = new Map(years.map((y) => [y, new Set(snapshots.get(y)!.map((e) => e.level))]));
+  /** per year, the earlier entries it continues at their own level, linked with nothing left out */
+  const keeps = new Map<number, Set<Entry>>();
+  const keptBy = (z: number) => {
+    let k = keeps.get(z);
+    if (!k) {
+      k = new Set(linkYears(previousState(snapshots, z), snapshots.get(z)!).links.filter((l) => l.to.level === l.from.level).map((l) => l.from));
+      keeps.set(z, k);
+    }
+    return k;
+  };
+  const listedLater = (e: Entry, year: number) => {
+    const next = years.find((z) => z > year && levels.get(z)!.has(e.level));
+    return next !== undefined && keptBy(next).has(e);
+  };
+  const taken = new Set<Entry>();
+  const out = new Map<number, Link[]>();
+  for (const y of years.slice(1)) {
+    const own = levels.get(y)!;
+    const older = previousState(snapshots, y).filter((e) => !taken.has(e) && (own.has(e.level) || !listedLater(e, y)));
+    const { links } = linkYears(older, snapshots.get(y)!);
+    for (const l of links) taken.add(l.from);
+    out.set(y, links);
+  }
+  return out;
+}

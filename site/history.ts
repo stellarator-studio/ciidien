@@ -8,12 +8,11 @@
  * lists the same for every concept of a year. Dialects are marked with chips where not all share it.
  */
 import type { DetailEntry, PackedHistoryStep, SiteHistoryStep } from "../src/site-data.ts";
+import { esc } from "./html.ts";
 import { linesChange, readingChange, swapChange, textChange, wholeChange } from "./textdiff.ts";
 
 /** Field names in HISTORY_FIELDS order (src/history.ts). */
 const FIELD_NAMES = ["詞目", "讀音", "詞義", "例句", "翻譯", "詞性", "分類", "備註"];
-
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** Main wording of a source headword: 「𢼛門（搉門）」 → 𢼛門. */
 export const rawMain = (s: string) => s.split(/[（(【]/)[0]!.trim();
@@ -407,7 +406,12 @@ export function historyHtml(concepts: HistoryInput[], ctx: HistoryContext): Hist
     sources: past.map((p) => versionsHtml(ctx, `${esc(placeLabel(ctx, p.place))}${esc(p.heads)}`, p.versions)).join(""),
     record: records.length
       ? `<section class="source history"><h2>異動紀錄</h2><ul class="hist-record">${records
-          .map((r) => `<li><details><summary>${esc(placeLabel(ctx, r.place))}</summary>${recordItemsHtml(r, ctx)}</details></li>`)
+          .map((r) =>
+            // Kept as it was: nothing to unfold, the heading says so.
+            r.classes.size
+              ? `<li><details><summary>${esc(placeLabel(ctx, r.place))}</summary>${recordItemsHtml(r, ctx)}</details></li>`
+              : `<li class="hist-same">${esc(placeLabel(ctx, r.place))}<span class="hl">無更動</span></li>`,
+          )
           .join("")}</ul><p class="hist-scope">${esc(scopeNote(ctx))}</p></section>`
       : "",
   };

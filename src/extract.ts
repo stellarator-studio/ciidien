@@ -382,7 +382,3 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
   for (const c of pending) issues.push({ where: `${dialect} ${LEVELS[level]} ${c.code}`, kind: "correction not applied", detail: `no such entry (${c.field})` });
   return { entries, issues, privateUse, level, dialect };
 }
-
-export function levelName(level: Level): string {
-  return LEVELS[level];
-}

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildIndex, indexBatches, readings, search, Searcher, UNLEVELED } from "../site/search.ts";
+import { indexBatches, readings, search, Searcher, UNLEVELED } from "../site/search.ts";
 import type { SiteIndex } from "../src/site-data.ts";
+
+const buildIndex = (index: SiteIndex) => [...indexBatches(index, Infinity)].flat();
 
 describe("search readings", () => {
   it("expands per-syllable and whole-form alternatives", () => {
@@ -21,9 +23,10 @@ describe("level filter", () => {
     dialects: [{ id: "sixian", name: "四縣" }],
     levels: ["基礎級", "初級"],
     categories: ["1人體"],
+    pos: ["動詞", "名詞"],
     chunkSize: 100,
     sources: [],
-    concepts: [[1, "1-1", 0, "發燒"]],
+    concepts: [[1, "1-1", 0, "發燒", [0]]],
     words: [
       [1, "發燒", 0, [[0, "fad seuˊ"]], [], [0]],
       [2, "發熱", 0, [[0, "fad ngiadˋ"]], [], []],
@@ -58,11 +61,12 @@ describe("typing", () => {
     dialects: [{ id: "sixian", name: "四縣" }, { id: "hailu", name: "海陸" }],
     levels: ["基礎級", "初級"],
     categories: ["1人體"],
+    pos: ["動詞", "名詞"],
     chunkSize: 100,
     sources: [],
     concepts: [
-      [0, "1-1", 0, "發燒"],
-      [1, "1-2", 0, "肚子"],
+      [0, "1-1", 0, "發燒", [0]],
+      [1, "1-2", 0, "肚子", [1]],
     ],
     words: [
       [1, "發燒", 0, [[0, "fad seuˊ"], [1, "fad shauˋ"]], [], [0, 1]],
