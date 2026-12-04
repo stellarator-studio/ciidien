@@ -1217,13 +1217,16 @@ function listPageHtml(year: number, level: number, d: number, v: number, n: numb
     </article>`;
 }
 
-/** Groups list rows by category heading, in order. */
+/** Groups list rows by category heading, in order: each a folded card with its count. */
 function categorySections() {
   const sections: string[] = [];
   let heading = "";
   let rows: string[] = [];
   const flush = () => {
-    if (rows.length) sections.push(`<h2>${esc(heading)}</h2><ol class="wordlist">${rows.join("")}</ol>`);
+    if (rows.length)
+      sections.push(
+        `<details class="fold-card"><summary><h2>${esc(heading)}</h2><span class="fold-count">${rows.length}</span></summary><ol class="wordlist">${rows.join("")}</ol></details>`,
+      );
     rows = [];
   };
   return {

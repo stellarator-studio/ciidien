@@ -1398,6 +1398,10 @@ a.fh {
 .fold-card > .wordlist {
   margin: 0 0.9rem 0.6rem;
 }
+/* A list's category: its rows straight under the heading. */
+.fold-card[open] > summary + .wordlist {
+  border-top: 1px solid var(--line);
+}
 .cg-subs {
   border-top: 1px solid var(--line);
 }
