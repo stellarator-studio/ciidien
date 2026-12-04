@@ -21,6 +21,8 @@
   --line: #e3e0d6;
   --accent: #2f6b4f;
   --accent-soft: #e4efe8;
+  /* what a change removed (異動) */
+  --del: #c0392b;
   --radius: 10px;
   /* Han Ext: 全字庫正宋體 subset for the rare hanzi in the data (scripts/build-font.ts). */
   --han: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", "Han Ext", system-ui, sans-serif;
@@ -36,6 +38,7 @@
     --line: #2d3430;
     --accent: #7cc4a0;
     --accent-soft: #23362c;
+    --del: #f07a68;
   }
 }
 
@@ -1339,6 +1342,7 @@ a.fh {
   color: var(--fg);
 }
 .hist-items .del {
+  color: var(--del);
   text-decoration: line-through;
 }
 /* The dialects the bullets below are about. */
