@@ -17,9 +17,10 @@
  * other four dialects all agree on replaces the list's own.
  *
  * Usage: npm run extract -- [year ...]      (default: 115)
+ * Only the latest year (of those given and data/snapshots) gets word IDs.
  * Parse issues go to .work/reports/extract-<year>.tsv for review.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { ERRATUM_KINDS, formatErrata, type Erratum } from "../src/errata.ts";
 import { extractSheet, type Correction, type Field, type PrivateUseHit, type PuaMap } from "../src/extract.ts";
@@ -222,6 +223,9 @@ function sortEntries(list: Entry[]): Entry[] {
 function main(): void {
   const years = process.argv.slice(2).filter((a) => /^\d{3}$/.test(a));
   if (years.length === 0) years.push("115");
+  /** the latest year, whose words get IDs: of those given and those in data/snapshots */
+  const snapshotYears = existsSync(join(DATA, "snapshots")) ? readdirSync(join(DATA, "snapshots")).filter((y) => /^\d{3}$/.test(y)) : [];
+  const latest = [...years, ...snapshotYears].sort().at(-1)!;
   const manifest = readTsv<ManifestRow>(join(RAW, "manifest.tsv"));
   const ids = existsSync(IDS) ? parseIds(readFileSync(IDS, "utf8")) : [];
   const aliases = existsSync(ALIASES) ? readTsv<AliasRow>(ALIASES) : [];
@@ -241,7 +245,14 @@ function main(): void {
         const res = extractSheet(Number(year), f.saved_path, sheet, { pua, contractions, corrections });
         if (res.skipped) issues.push({ where: `${f.saved_path}#${sheet.name}`, kind: "skipped sheet", detail: res.skipped });
         if (res.entries.length && res.level !== undefined && res.dialect) {
-          sources.push({ dialect: res.dialect, level: res.level, file: basename(f.saved_path), sheet: sheet.name.trim(), zipUrl: f.zip_url });
+          sources.push({
+            dialect: res.dialect,
+            level: res.level,
+            file: basename(f.saved_path),
+            sheet: sheet.name.trim(),
+            zipUrl: f.zip_url,
+            ...(res.unpublished ? { unpublished: res.unpublished } : {}),
+          });
         }
         entries.push(...res.entries);
         issues.push(...res.issues);
@@ -281,7 +292,8 @@ function main(): void {
     writeFileSync(join(outDir, "errata.tsv"), formatErrata(errata));
 
     const concepts = groupConcepts(entries);
-    const added = assignWordIds(concepts, ids);
+    // Word IDs are for the latest year's words, the site's pages; earlier years link to those.
+    const added = year === latest ? assignWordIds(concepts, ids) : 0;
 
     // IDs of this year whose word no longer exists: a correction changed its hanzi.
     // When the corrected key has an ID of its own, the old one becomes an alias of it.
@@ -292,7 +304,7 @@ function main(): void {
     // 「A、B」 or 「A／B」 parsed as one wording before it was split (四縣【A、B】, 「毋好䀴相（毋好看相／毋好䀴相）」): now the word A.
     const splitKey = (key: string) => key.replace(/^((?:[^:]*:){3}[^、／]*)[、／].*$/, "$1");
     for (const r of ids) {
-      if (!r.key.startsWith(`${year}:`) || current.has(r.key) || aliased.has(r.id)) continue;
+      if (year !== latest || !r.key.startsWith(`${year}:`) || current.has(r.key) || aliased.has(r.id)) continue;
       const fix = [
         { key: fixKey(r.key), reason: "private-use character fixed" },
         { key: splitKey(r.key), reason: "several wordings split" },

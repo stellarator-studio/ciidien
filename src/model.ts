@@ -112,7 +112,12 @@ export interface SourceFile {
   file: string;
   sheet: string;
   zipUrl: string;
+  /** fields of the entries the list has no column for (111 高級: translations; 四縣 also part of speech) */
+  unpublished?: UnpublishedField[];
 }
+
+/** Fields of an entry a list may not publish at all (src/history.ts HISTORY_FIELDS). */
+export type UnpublishedField = "pos" | "translations" | "note" | "category";
 
 export interface Issue {
   where: string;

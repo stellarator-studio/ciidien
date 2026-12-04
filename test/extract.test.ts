@@ -178,4 +178,18 @@ describe("extractSheet", () => {
     });
     expect(res.entries[0]!.pos).toEqual(["名詞"]);
   });
+
+  it("111 高級: columns it ignores, the total row, fields it does not publish", () => {
+    const res = extractSheet(111, "x.ods", {
+      name: "高級-四縣",
+      rows: [
+        ["編碼", "四縣客語詞彙", "四縣客語音標", "南四縣客語", "南四縣音標", "四縣腔華語辭義／客語舉例", "備註", "分類", "修正註記", "中央討論結果"],
+        ["1-1", "鴨公聲", "abˋ gungˊ sangˊ", "", "", "男性青春期所發出的低沉聲音。", "", "1人體與醫療"],
+        ["共1"],
+      ],
+    });
+    expect(res.issues).toEqual([]);
+    expect(res.entries.map((e) => e.code)).toEqual(["1-1"]);
+    expect(res.unpublished).toEqual(["pos", "translations"]);
+  });
 });
