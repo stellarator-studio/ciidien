@@ -1095,7 +1095,8 @@ const listColumns = (): [number, number][] =>
 const yearChips = (current: number, href: (y: number) => string, years = listYears()) =>
   `<nav class="chips" aria-label="年度">${[...years]
     .sort((a, b) => b - a)
-    .map((y) => `<a href="${href(y)}"${y === current ? ` aria-current="page"` : ""}>${y} 年度</a>`)
+    // Phones show the number only (the unit hidden by style.css).
+    .map((y) => `<a href="${href(y)}"${y === current ? ` aria-current="page"` : ""} title="${y} 年度">${y}<span class="yr-unit"> 年度</span></a>`)
     .join("")}</nav>`;
 
 /** The 詞表 pages, one tab each: 總覽, 異動紀錄 and 勘誤表 of a year. */
