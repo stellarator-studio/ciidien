@@ -477,6 +477,29 @@ function dedupe(forms: Form[]): Form[] {
   });
 }
 
+/**
+ * The readings a romanisation allows, tones kept, each once. " / " always separates whole forms
+ * ("nai eˋ / lai eˊ"). Within a form, "/" separates whole forms when its parts all have the same
+ * number of syllables: `length` (the hanzi count) when given, else more than one ("lo^ sid/lo^ siid");
+ * otherwise it gives per-syllable alternatives ("zuiˇ/zuiˊ muiˋ" → "zuiˇ muiˋ", "zuiˊ muiˋ"), at
+ * most `limit` per form.
+ */
+export function pinyinAlternatives(pinyin: string, length?: number, limit = Infinity): string[] {
+  const syllables = (s: string) => s.trim().split(/\s+/).filter(Boolean);
+  const out = pinyin.split(" / ").flatMap((form) => {
+    const whole = form.split("/").map(syllables);
+    const n = whole[0]!.length;
+    if (whole.length > 1 && whole.every((w) => w.length === n) && (length === undefined ? n > 1 : n === length)) return whole.map((w) => w.join(" "));
+    let rs = [""];
+    for (const s of syllables(form)) {
+      const alts = s.split("/").filter(Boolean);
+      rs = rs.flatMap((pre) => alts.map((a) => (pre ? `${pre} ${a}` : a))).slice(0, limit);
+    }
+    return rs;
+  });
+  return [...new Set(out)];
+}
+
 /** Lowercase, tone marks removed, alternatives kept: for search indexing. */
 export function toneless(pinyin: string): string {
   return pinyin.toLowerCase().replace(/[ˊˇˋ^+ˆ˖]/g, "").replace(/\s+/g, " ").trim();

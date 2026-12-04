@@ -1,5 +1,5 @@
 /** Client-side search over merged words. */
-import { hanziLength, toneless } from "../src/notation.ts";
+import { hanziLength, pinyinAlternatives, toneless } from "../src/notation.ts";
 import type { IndexWord, SiteIndex } from "../src/site-data.ts";
 
 /** Level filter value for words not on the certified list (they have no level of their own). */
@@ -27,27 +27,17 @@ export interface Hit {
 }
 
 /**
- * Expand "/" alternatives into separate readings, tones removed:
- * per-syllable ("shed/shid vud" → "shed vud", "shid vud") or, when every part
- * has `length` syllables, whole forms ("lo sid/lo siid" → "lo sid", "lo siid").
+ * The readings of a romanisation for search (pinyinAlternatives, `length` = the hanzi count), tones
+ * removed, each with a space before and after.
  */
 export function readings(pinyin: string, length: number, limit = 16): string[] {
-  // Most readings have no alternatives: one reading, tones removed (the search index is built from
-  // some 40,000 of them at start-up, so this path is kept cheap).
-  if (!pinyin.includes("/")) return [` ${toneless(pinyin.replace(/[、，,]/g, " "))} `];
-  // " / " separates whole-form alternatives written in parentheses in the source.
-  if (pinyin.includes(" / ")) return pinyin.split(" / ").flatMap((p) => readings(p, length, limit)).slice(0, limit);
-  const plain = toneless(pinyin).replace(/[、，,]/g, " ");
-  const whole = plain.split("/");
-  if (whole.length > 1 && whole.every((w) => w.trim().split(/\s+/).length === length)) {
-    return whole.map((w) => ` ${w.trim()} `);
-  }
-  let out = [""];
-  for (const s of plain.split(" ").filter(Boolean)) {
-    const alts = s.split("/").filter(Boolean);
-    out = out.flatMap((prefix) => alts.map((a) => (prefix ? `${prefix} ${a}` : a))).slice(0, limit);
-  }
-  return out.map((r) => ` ${r} `);
+  const plain = pinyin.replace(/[、，,]/g, " ");
+  // Most readings have no alternatives (the search index is built from some 40,000 of them at
+  // start-up, so this path is kept cheap).
+  if (!plain.includes("/")) return [` ${toneless(plain)} `];
+  return pinyinAlternatives(plain, length, limit)
+    .slice(0, limit)
+    .map((r) => ` ${toneless(r)} `);
 }
 
 /**

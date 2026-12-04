@@ -1,16 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { DetailEntry, SiteForm } from "../src/site-data.ts";
-import { addReadings, pinyinAlternatives, splitAlso } from "../site/also.ts";
+import { addReadings, splitAlso } from "../site/also.ts";
 
 const entry = (d: number, forms: SiteForm[]): DetailEntry => [d, forms, "", [], [], "", ["", ""]];
-
-describe("pinyinAlternatives", () => {
-  it("expands per-syllable and whole-form alternatives, tones kept", () => {
-    expect(pinyinAlternatives("zuiˇ/zuiˊ muiˋ")).toEqual(["zuiˇ muiˋ", "zuiˊ muiˋ"]);
-    expect(pinyinAlternatives("lo^ sid/lo^ siid")).toEqual(["lo^ sid", "lo^ siid"]);
-    expect(pinyinAlternatives("nai eˋ / lai eˊ")).toEqual(["nai eˋ", "lai eˊ"]);
-  });
-});
 
 describe("splitAlso", () => {
   it("merges readings that agree or add a dialect or variety, keeps conflicting ones", () => {

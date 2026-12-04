@@ -16,6 +16,7 @@
  * 睡「睡；躺」 → 睡「睡；躺」).
  */
 import { DIALECTS, headHanzi, type Entry } from "./model.ts";
+import { hanziLength, pinyinAlternatives, toneless } from "./notation.ts";
 
 export type LinkRule = "same place" | "same word" | "alternate" | "same code" | "concept" | "meaning";
 export type LinkKind = "same" | "moved" | "renamed";
@@ -41,11 +42,18 @@ export interface YearLinks {
 const place = (e: Entry) => `${e.level}|${e.code}`;
 const allHanzi = (e: Entry) => new Set([...e.forms.map((f) => f.hanzi), ...(e.mentions ?? [])]);
 
-/** Readings of the entry's main form: "a b/c d" alternatives split, as syllable strings. */
+const readingCache = new WeakMap<Entry, [Set<string>, Set<string>]>();
+
+/** Readings of the entry's main form (pinyinAlternatives), with or without tones. */
 function readings(e: Entry, tones: boolean): Set<string> {
-  const p = e.forms[0]?.pinyin ?? "";
-  const strip = (s: string) => (tones ? s : s.replace(/[ˊˇˋ^+]/g, "")).replace(/\s+/g, " ").trim();
-  return new Set([p, ...p.split(/\s*\/\s*/)].map(strip).filter(Boolean));
+  let r = readingCache.get(e);
+  if (!r) {
+    const main = e.forms[0];
+    const all = main ? pinyinAlternatives(main.pinyin, hanziLength(main.hanzi)).filter(Boolean) : [];
+    r = [new Set(all), new Set(all.map(toneless))];
+    readingCache.set(e, r);
+  }
+  return r[tones ? 0 : 1];
 }
 
 const sameReading = (a: Entry, b: Entry, tones = true) => {

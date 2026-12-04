@@ -4,7 +4,7 @@
  */
 import { linkSnapshots } from "./link.ts";
 import { headHanzi, type Entry } from "./model.ts";
-import { PRIVATE_USE } from "./notation.ts";
+import { pinyinAlternatives, PRIVATE_USE } from "./notation.ts";
 
 /** Fields compared between an entry and the earlier one it continues (index = field number on the site). */
 export const HISTORY_FIELDS = ["headword", "pinyin", "gloss", "examples", "translations", "pos", "category", "note"] as const;
@@ -95,16 +95,16 @@ export function sameSound(snapshots: Map<number, Entry[]>): SameSound {
     for (const e of es) {
       for (const f of e.forms) {
         const hs = [...f.hanzi];
-        const ss = f.pinyin.trim().split(/\s+/);
-        if (hs.length !== ss.length) continue;
-        hs.forEach((h, i) => {
-          for (const alt of ss[i]!.split("/")) {
-            const r = alt.replace(/[^a-z]/g, "");
-            if (!r) continue;
+        for (const reading of pinyinAlternatives(f.pinyin, hs.length)) {
+          const ss = reading.split(" ");
+          if (ss.length !== hs.length) continue;
+          hs.forEach((h, i) => {
+            const r = ss[i]!.replace(/[^a-z]/g, "");
+            if (!r) return;
             add(byDialect, `${e.dialect}|${h}`, r);
             add(anywhere, h, r);
-          }
-        });
+          });
+        }
       }
     }
   }
