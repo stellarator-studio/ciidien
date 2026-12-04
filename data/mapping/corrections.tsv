@@ -1,12 +1,12 @@
 year	dialect	level	code	field	from	to	reason
 112,114,115	zhaoan	3	9-161	pinyin	1oo	loo	數字 1 誤植為 l
-112,114,115	zhaoan	3	9-247	examples	塞塞」。	塞塞。	例句多一個「」」
-112,114,115	raoping	2	18-57	examples	學尞	學寮	例句「學尞」為詞目「學寮」之誤
+110,112,114,115	zhaoan	3	9-247	examples	塞塞」。	塞塞。	例句多一個「」」
+110,112,114,115	raoping	2	18-57	examples	學尞	學寮	例句「學尞」為詞目「學寮」之誤
 115	hailu	4	8-519	translations		他笨歸笨，不過很願意做事。	翻譯缺漏；例句與饒平 8-519 相同，取其翻譯
 112,113,115	zhaoan	4	7-89	translations	這麼大鍋	早上吃了兩碗粥，水分太多，還沒出門就餓了，哪有力氣能夠工作！\n這麼大鍋	第一句例句缺翻譯；取四縣、海陸、大埔、饒平 7-89 第一句的翻譯
 112,113,115	zhaoan	4	8-322	pos1		形容詞	詞性缺漏；他腔 8-322 皆為形容詞
 112,114,115	raoping	3	1-83	examples	灼傷皮膚，例如：「分蟲仔蜒著」。	灼傷皮膚，如「分蟲仔蜒著」。	「例如：」後的引號句是詞義中的短語；改為他腔的「，如「…」」寫法
-112,114,115	dabu	3	4-154	examples	包起或捲起，\n例如	包起或捲起。\n例如	詞義結尾為逗號；饒平 4-154 為句號
+110,112,114,115	dabu	3	4-154	examples	包起或捲起，\n例如	包起或捲起。\n例如	詞義結尾為逗號；饒平 4-154 為句號
 112,114,115	sixian	0	1-23	pinyin	duˋ siiˋ	duˋ siiˋ【duˋ siiˋ】	六堆「肚笥」未標音；照「肚屎」讀音
 112,114,115	sixian	1	1-16	pinyin	tai duˋ siiˋ	tai duˋ siiˋ【tai duˋ siiˋ】	六堆「大肚笥」未標音；照「大肚屎」讀音
 112,114,115	hailu	1	8-13	pos1	名詞	動詞	詞性誤植；詞義「（狗的）叫」，他腔 8-13 皆為動詞
@@ -15,10 +15,44 @@ year	dialect	level	code	field	from	to	reason
 112,113,115	sixian	4	3-110	pos1	形容詞	動詞	詞性與 3-109 對調；他腔 3-110 汩落去 皆為動詞
 112	sixian	1	7-34	headword	眼鏡／眼架仔	眼鏡、眼架仔	【】內兩個六堆說法以「／」分隔，會和讀音的又讀「/」混淆；114 起寫「、」
 112	sixian	1	7-34	pinyin	ngianˋ giang/ngianˋ gaˊ eˋ	ngianˋ giang、ngianˋ gaˊ eˋ	【】內兩個六堆說法以「/」分隔，會和又讀混淆；114 起寫「、」
-112	sixian	2	17-41	pinyin	】、【	】【	兩個【】之間多一個「、」；114 沒有
-112	raoping	2	12-60	pinyin	ngangˊ ngangˊ、ngiangˊ ngiangˊ	ngangˊ ngangˊ(ngiangˊ ngiangˊ)	「硬硬」只有一個同義詞，兩個讀音是它的又讀；114 起寫成 ngangˊ ngangˊ(ngiangˊ ngiangˊ)
+110,112	sixian	2	17-41	pinyin	】、【	】【	兩個【】之間多一個「、」；114 沒有
+110,112	raoping	2	12-60	pinyin	ngangˊ ngangˊ、ngiangˊ ngiangˊ	ngangˊ ngangˊ(ngiangˊ ngiangˊ)	「硬硬」只有一個同義詞，兩個讀音是它的又讀；114 起寫成 ngangˊ ngangˊ(ngiangˊ ngiangˊ)
 112	dabu	4	10-550	translations	他最近腸胃	他很貪吃，什麼東西拿了就吃。\n他最近腸胃	第一句例句缺翻譯，第二句的翻譯排到第一句；取四縣、海陸、饒平 112 高級 10-550 第一句的翻譯
 111	sixian	4	10-81	pinyin	doˋ gaˊ nginˇ	doˋ nginˇ	拼音多一個「gaˊ」，詞目「觸著人」只有三字；112 作 cugˋ doˋ nginˇ
 111	raoping	4	8-243	pinyin	【longˋ longˋ ludˋ ludˋ】	【longˋ longˋ ludˋ ludˋ/longˋ longˋ ludˋ ludˋ】	詞目【】有兩種寫法，拼音【】只有一個讀音；兩種寫法同音，112 詞目改作【郎郎㪐㪐】，拼音同
 111	raoping	4	10-560	pinyin	(dau)	(shangˊ dau)	括號裡的又讀只寫了第二字；112 作 (shangˊ dau)
 111	raoping	4	10-671	pinyin	kongˋ miangˊ zeuˋ	zeuˋ	拼音前面多了上一詞的「kongˋ miangˊ」；112 作 zeuˋ mo kungˇ kongˋ
+110	raoping	2	12-60	pinyin	kiongˋ kiongˋ(ngiang ngiang)	kiongˋ kiongˋ(ngiang ngiang)】	【】缺右括號；112 有
+110	raoping	3	1-83	examples	灼傷皮膚，例如：「分蟲仔蜒着」。	灼傷皮膚，如「分蟲仔蜒着」。	「例如：」後的引號句是詞義中的短語；改為他腔的「，如「…」」寫法
+110	sixian	3	15-22	headword	起（許）福	起福（許福）	「（許）」只替換「起」一字，括號後還有字；112 起作「起福（許福）」
+110	hailu	3	15-22	headword	起(許)福	起福（許福）	「(許)」只替換「起」一字，括號後還有字；112 起作「起福（許福）」
+110	dabu	3	15-22	headword	起（祈）福	起福（祈福）	「（祈）」只替換「起」一字，括號後還有字；112 起作「起福（祈福）」
+110	dabu	2	12-11	headword	昨（晡）暗晡	昨暗晡（昨晡暗晡）	「（晡）」是可加可不加的字，寫在詞中間；112 起作「昨暗晡」，例句也是「昨暗晡」
+110	dabu	2	12-11	pinyin	caˇ (bi+ ) amˋ bu+	caˇ amˋ bu+ (caˇ bi+ amˋ bu+)	同上，「(bi+)」是可加可不加的音節
+110	sixian	3	17-33	pinyin	fo giogˋ eˇ【fo giogˋ eˋ】(fo miˊ、fo daiˋ)	fo giogˋ eˇ (fo miˊ、fo daiˋ)【fo giogˋ eˋ】	同義詞讀音寫在六堆讀音【】之後；112 起寫在【】之前
+110	sixian	3	17-37	headword	雞塒（棲）	雞塒（雞棲）	「（棲）」只替換一字；112 作「雞塒（雞棲）」
+110	raoping	3	11-293	pinyin	gai^\ tiauˋ	gai^/tiauˋ	兩個讀音之間誤打「\」；112 起作「/」
+110	hailu	3	2-50	headword	囓牙齒星齒	囓牙𫠛齒	造字「𫠛」（⿰齒星，senˇ）拆成「齒星」兩字；112 起作「齧牙𫠛齒」
+110	hailu	3	2-50	examples	囓牙齒星齒	囓牙𫠛齒	同上
+110	dabu	3	4-265	headword	嘴都合毋密微	嘴都合毋密	詞目多一個「微」，讀音只有五個音節；112 起作「嘴都合毋密」
+110	dabu	3	4-265	examples	嘴都合毋密微	嘴都合毋密	同上
+110	zhaoan	3	9-285	examples	\n※		例句欄最後多一個「※」，沒有翻譯；112 起沒有
+110	zhaoan	3	13-27	examples	\nExcel修正即可例句…統一		例句欄最後多一行編輯註記「Excel修正即可例句…統一」；112 起沒有
+110	sixian	1	6-55	headword	講笑【講】	講笑【講㖸】	PDF 文字層沒有這個字（以圖形繪出）；109 作「講笑【講㖸】」
+110	sixian	1	6-55	examples	講〓	講㖸	PDF 文字層沒有這個字（以圖形繪出）；同詞目
+110	sixian	1	7-29	pinyin	gieˊ lonˋ gauˊ【geˊ lonˋ gauˊ(geˊ nonˋ gauˊ)】(lonˋ gauˊ)	gieˊ lonˋ gauˊ (lonˋ gauˊ)【geˊ lonˋ gauˊ (geˊ nonˋ gauˊ)】	同義詞的讀音排在六堆讀音【】之後（PDF 分行）；109 寫在【】之前
+110	sixian	1	7-98	pinyin	suˋ beuˋ eˇ【suˋ beuˊ eˋ】(siiˇ beuˋ eˇ)	suˋ beuˋ eˇ (siiˇ beuˋ eˇ)【suˋ beuˊ eˋ】	同義詞的讀音排在六堆讀音【】之後（PDF 分行）；109 寫在【】之前
+110	sixian	1	8-33	pinyin	【(cunˊ)】【(nonˋ)】	【(nonˋ)】【(cunˊ)】	兩個【】順序顛倒：第一個是六堆「卵」的讀音，第二個是美濃「春」的讀音；109、112 起都是 【(nonˋ)】【(cunˊ)】
+110	sixian	1	7-60	headword	眼鏡／眼架仔	眼鏡、眼架仔	【】內兩個六堆說法以「／」分隔，會和讀音的又讀「/」混淆；114 起寫「、」
+110	sixian	1	7-60	pinyin	ngianˋ giang/ ngianˋ gaˊ eˋ	ngianˋ giang、ngianˋ gaˊ eˋ	【】內兩個六堆說法以「/」分隔，會和又讀混淆；114 起寫「、」
+110	hailu	1	3-2	headword		𢱤	PDF 文字層沒有這個字（以圖形繪出）；109 作「𢱤」
+110	hailu	1	3-2	examples	毋好〓分	毋好𢱤分	PDF 文字層沒有這個字（以圖形繪出）；同詞目
+110	hailu	1	3-2	examples	下來〓車	下來𢱤車	PDF 文字層沒有這個字（以圖形繪出）；同詞目
+110	hailu	1	3-41	examples	〓完全聽毋識	𠊎完全聽毋識	PDF 文字層沒有這個字（以圖形繪出）；翻譯「我完全聽不懂」，他腔同句作「𠊎」
+110	hailu	1	7-34	examples	高〓鞋	高㬹鞋	PDF 文字層沒有這個字（以圖形繪出）；翻譯「高跟鞋」，他腔同句作「高㬹鞋」
+110	dabu	1	17-14	pinyin	rha+ heˋ rha+	rha+ heˋ (rha+)	同義詞「抑」的讀音和詞目讀音排在同一行，沒有括號；109 作 (rha+)
+110	zhaoan	1	17-14	pinyin	ia^ he ia^	ia^ he (ia^)	同義詞「抑」的讀音和詞目讀音排在同一行，沒有括號；109 作 (ia^)
+110	dabu	1	18-139	headword	朝晨（朝脣）（朝晨頭）（朝脣頭）	朝晨（朝脣、朝晨頭、朝脣頭）	三組括號連寫；112 作「朝晨（朝脣）」，114 基礎級作「朝脣（朝脣頭）」
+110	dabu	1	18-139	pinyin	zheu+ shunˇ(zheu+ shunˇ teuˇ)	zheu+ shunˇ (zheu+ shunˇ、zheu+ shunˇ teuˇ、zheu+ shunˇ teuˇ)	同上；「晨」「脣」同音
+110	raoping	1	1-44	pinyin	/(du^ sii^)	/du^ sii^	平鎮「肚屎」的讀音多一組括號，像是同義詞；109 沒有
+110	raoping	1	18-154	headword	哪央時（哪量時）哪央時哪央時（哪量時）	哪央時（哪量時）【哪央時／哪央時（哪量時）】	PDF 文字層沒有詞目的「【」「／」「】」；109 作「哪央時(哪量時)【哪央時／哪央時(哪量時)】」
