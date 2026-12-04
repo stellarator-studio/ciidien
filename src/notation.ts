@@ -35,7 +35,14 @@ interface Brackets {
   trailing: string;
 }
 
-const HAN_CHAR = /[\p{Script=Han}\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}ㄤ○〇]/gu;
+/** Private-use code points (造字 of the source files), as a regex character class body. */
+export const PRIVATE_USE = "\\u{E000}-\\u{F8FF}\\u{F0000}-\\u{FFFFD}\\u{100000}-\\u{10FFFD}";
+
+const PRIVATE_USE_CHAR = new RegExp(`^[${PRIVATE_USE}]$`, "u");
+/** Whether `ch` is a private-use character. */
+export const isPrivateUse = (ch: string) => PRIVATE_USE_CHAR.test(ch);
+
+const HAN_CHAR = new RegExp(`[\\p{Script=Han}${PRIVATE_USE}ㄤ○〇]`, "gu");
 
 export function normalizeHanzi(s: string): string {
   return s.replace(/[\s 　]+/g, "").trim();

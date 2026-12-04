@@ -24,9 +24,10 @@ import { dirname, join } from "node:path";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
 import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, sameSound, type HistoryStep } from "../src/history.ts";
 import { linkSnapshots, previousState } from "../src/link.ts";
-import { compareCodes, groupConcepts, headHanzi, parseIds, wordKey } from "../src/merge.ts";
+import { groupConcepts, parseIds, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
-import { DIALECTS, LEVELS, VARIETIES, type Entry, type SourceFile, type Variety } from "../src/model.ts";
+import { parseTsv } from "../src/tsv.ts";
+import { compareCodes, DIALECTS, headHanzi, LEVELS, VARIETIES, type Entry, type Form, type SourceFile, type Variety } from "../src/model.ts";
 import type {
   ChangeEntry,
   DetailChunk,
@@ -77,24 +78,20 @@ const history = buildHistory(snapshots, linked, sound);
 const readSources = (y: string) => JSON.parse(readFileSync(join(SNAP, y, "sources.json"), "utf8")) as SourceFile[];
 const sources = readSources(year);
 const ids = new Map(parseIds(readFileSync(join(ROOT, "data/ids.tsv"), "utf8")).map((r) => [r.key, r.id]));
-const aliases = readFileSync(join(ROOT, "data/id-aliases.tsv"), "utf8")
-  .split("\n")
-  .slice(1)
-  .filter(Boolean)
-  .map((l) => l.split("\t").slice(0, 2).map(Number) as [number, number]);
+const readTsv = (path: string) => parseTsv(readFileSync(join(ROOT, path), "utf8"));
+const aliases = readTsv("data/id-aliases.tsv").map((r): [number, number] => [Number(r.id), Number(r.same_as)]);
 
 /** other-wording word ID → the certified word it is folded into */
-const sameWord = new Map(
-  readFileSync(join(ROOT, "data/mapping/same-word.tsv"), "utf8")
-    .split("\n")
-    .slice(1)
-    .filter(Boolean)
-    .map((l) => l.split("\t").slice(0, 2).map(Number) as [number, number]),
-);
+const sameWord = new Map(readTsv("data/mapping/same-word.tsv").map((r) => [Number(r.id), Number(r.same_as)]));
 
 const dIdx = new Map(DIALECTS.map((d, i) => [d.id, i]));
 const concepts = groupConcepts(entries);
-const categories = [...new Set(entries.map((e) => e.category).filter(Boolean))].sort((a, b) => parseInt(a) - parseInt(b) || a.localeCompare(b));
+/** Examples as the site has them: [text, translation, tag]. */
+const siteExamples = (e: Entry): [string, string, string][] => e.examples.map((x) => [x.text, x.translation, x.tag ?? ""]);
+
+/** The categories of some entries, each once, by number (「1人體與醫療」). */
+const categoriesOf = (es: Entry[]) => [...new Set(es.map((e) => e.category).filter(Boolean))].sort((a, b) => parseInt(a) - parseInt(b) || a.localeCompare(b));
+const categories = categoriesOf(entries);
 const catIdx = new Map(categories.map((c, i) => [c, i]));
 const posNames = [...new Set(entries.flatMap((e) => e.pos))];
 const posIdx = new Map(posNames.map((p, i) => [p, i]));
@@ -133,6 +130,16 @@ function packHistory(e: Entry, steps: HistoryStep[]): PackedHistoryStep[] {
 /** An entry with no base wording, only a local variety's (四縣 高級 10-94「【賭拗蠻】」). */
 const varietyOnly = (e: Entry) => e.forms.length > 0 && !e.forms.some((f) => !f.variety);
 
+/**
+ * The wordings local variety `v` reads in the entry's 【】: its forms that are not synonyms, or the
+ * synonyms when 【】 reads only those (浴堂（洗身間）【seˋ siinˊ gianˊ】).
+ */
+function varietyForms(e: Entry, v: Variety): Form[] {
+  const mine = e.forms.filter((f) => f.variety && v.forms.includes(f.variety));
+  const words = mine.filter((f) => !f.synonym);
+  return words.length ? words : mine;
+}
+
 concepts.forEach((c, ci) => {
   const first = c.entries[0]!;
   // Parts of speech: one list when the dialects agree (all but a few concepts), else one per dialect.
@@ -163,8 +170,7 @@ concepts.forEach((c, ci) => {
     words.push(mentioned.length ? [id, w.hanzi, ci, readings, alt, heads, mentioned] : [id, w.hanzi, ci, readings, alt, heads]);
   }
   // Local varieties: the wordings each one reads in 【】, those differing from the base headword
-  // first. A wording shared by several varieties (饒平「卓蘭、平鎮」) is one row. A variety whose
-  // 【】 reads only synonyms (浴堂（洗身間）【seˋ siinˊ gianˊ】) has those synonyms as its wordings.
+  // first (varietyForms). A wording shared by several varieties (饒平「卓蘭、平鎮」) is one row.
   for (const e of c.entries) {
     const head = headHanzi(e);
     const own = !varietyOnly(e);
@@ -172,9 +178,7 @@ concepts.forEach((c, ci) => {
     const rows: VarietyRow[] = [];
     (VARIETIES[e.dialect] ?? []).forEach((v, vi) => {
       if (!vi) return;
-      const mine = e.forms.filter((f) => f.variety && v.forms.includes(f.variety));
-      const words = mine.filter((f) => !f.synonym);
-      const fs = words.length ? words : mine;
+      const fs = varietyForms(e, v);
       const seen = new Set<string>();
       for (const f of [...fs.filter((f) => f.hanzi !== head), ...fs.filter((f) => f.hanzi === head)]) {
         if (seen.has(f.hanzi)) continue;
@@ -192,7 +196,7 @@ concepts.forEach((c, ci) => {
     dIdx.get(e.dialect)!,
     e.forms.map((f) => [f.hanzi, f.pinyin, f.variety ?? "", f.synonym ? 1 : 0]),
     e.gloss,
-    e.examples.map((x) => [x.text, x.translation, x.tag ?? ""]),
+    siteExamples(e),
     e.pos,
     e.note,
     [e.raw.headword, e.raw.pinyin],
@@ -280,9 +284,7 @@ const latestWord = (e: Entry, hanzi: string): number => {
 };
 const yearLists: YearLists[] = years.slice(0, -1).map((y) => {
   const cs = groupConcepts(snapshots.get(Number(y))!);
-  const cats = [...new Set(cs.flatMap((c) => c.entries.map((e) => e.category)).filter(Boolean))].sort(
-    (a, b) => parseInt(a) - parseInt(b) || a.localeCompare(b),
-  );
+  const cats = categoriesOf(snapshots.get(Number(y))!);
   const concepts = cs.map((c): YearLists["concepts"][number] => {
     const rows: PackedYearRow[] = [];
     let prevId = 0;
@@ -298,9 +300,7 @@ const yearLists: YearLists[] = years.slice(0, -1).map((y) => {
       if (!varietyOnly(e)) add(1, headHanzi(e), e.forms[0]?.pinyin ?? "");
       (VARIETIES[e.dialect] ?? []).forEach((v, vi) => {
         if (!vi) return;
-        const fs = e.forms.filter((f) => f.variety && v.forms.includes(f.variety));
-        const words = fs.filter((f) => !f.synonym);
-        for (const f of words.length ? words : fs) add(1 << vi, f.hanzi, f.pinyin);
+        for (const f of varietyForms(e, v)) add(1 << vi, f.hanzi, f.pinyin);
       });
       // What the latest word, or the row before, has already is left out (PackedYearRow).
       for (const [bits, hanzi, pinyin, id] of mine.values()) {
@@ -363,7 +363,7 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
         latestWord(e, headHanzi(e)),
         [e.raw.headword, e.raw.pinyin],
         e.gloss,
-        e.examples.map((x) => [x.text, x.translation, x.tag ?? ""]),
+        siteExamples(e),
         e.pos,
         e.note,
         packHistory(e, steps.get(e) ?? []),

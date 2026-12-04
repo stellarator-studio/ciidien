@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { assignWordIds, compareCodes, formatIds, groupConcepts, parseIds } from "../src/merge.ts";
-import type { DialectId, Entry, Level } from "../src/model.ts";
+import { assignWordIds, formatIds, groupConcepts, parseIds } from "../src/merge.ts";
+import { compareCodes, type DialectId, type Entry, type Level } from "../src/model.ts";
 
 function entry(dialect: DialectId, level: Level, code: string, hanzi: string, pinyin = "x"): Entry {
   return {

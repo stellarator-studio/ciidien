@@ -10,6 +10,7 @@
 import type { DetailEntry, PackedHistoryStep, SiteHistoryStep, Snapshot } from "../src/site-data.ts";
 import { esc } from "./html.ts";
 import { hanziSwaps } from "../src/history.ts";
+import { compareCodes } from "../src/model.ts";
 import { linesChange, readingChange, swapChange, textChange, wholeChange } from "./textdiff.ts";
 
 /** Field names in HISTORY_FIELDS order (src/history.ts). */
@@ -337,7 +338,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
         // 合併：114 年度・基礎級 7-39、中級 11-134, newest first, levels and codes marked (the
         // headwords are under 資料來源).
         const es = [...mine].sort(
-          (x, y) => y.from.year - x.from.year || x.from.level - y.from.level || x.from.code.localeCompare(y.from.code, undefined, { numeric: true }),
+          (x, y) => y.from.year - x.from.year || x.from.level - y.from.level || compareCodes(x.from.code, y.from.code),
         );
         const at = es.map((e, i) => {
           const prev = es[i - 1]?.from;
@@ -459,7 +460,7 @@ function statusHtml(r: HistoryRecord | undefined): string {
 }
 
 const byPlace = (a: { place: Place }, b: { place: Place }) =>
-  b.place.year - a.place.year || a.place.level - b.place.level || a.place.code.localeCompare(b.place.code, undefined, { numeric: true });
+  b.place.year - a.place.year || a.place.level - b.place.level || compareCodes(a.place.code, b.place.code);
 
 /** 比對 113–115 年度的詞表（113：高級；…） */
 export function scopeNote(ctx: HistoryContext): string {

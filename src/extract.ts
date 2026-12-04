@@ -1,6 +1,6 @@
 /** Turn 客委會 vocabulary sheets into normalised entries. */
 import { DIALECTS, LEVELS, type DialectId, type Entry, type Example, type Issue, type Level } from "./model.ts";
-import { hanziLength, parseForms, type ParseOptions } from "./notation.ts";
+import { hanziLength, parseForms, PRIVATE_USE, type ParseOptions } from "./notation.ts";
 import type { Sheet } from "./raw/spreadsheet.ts";
 
 export type Field =
@@ -157,7 +157,7 @@ export function pairExamples(examples: string, translations: string, issues: str
 /** Private-use characters → replacement ("" deletes), from data/mapping/pua.tsv. */
 export type PuaMap = Map<string, string>;
 
-const PUA = /[\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/gu;
+const PUA = new RegExp(`[${PRIVATE_USE}]`, "gu");
 
 function cleaner(pua: PuaMap) {
   return (s: string | undefined) =>

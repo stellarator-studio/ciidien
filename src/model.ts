@@ -87,6 +87,24 @@ export interface Entry {
 }
 
 /** Where one (dialect, level) list of a year came from. */
+/** The entry's main wording: its first form, or the headword cell when it has none. */
+export const headHanzi = (e: Entry) => e.forms[0]?.hanzi ?? e.raw.headword;
+
+/** Sort key for 客委會 codes like "12-3" or "2-1762-ha": numbers as numbers. */
+export function compareCodes(a: string, b: string): number {
+  const pa = a.split("-");
+  const pb = b.split("-");
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] ?? "";
+    const y = pb[i] ?? "";
+    const nx = Number(x);
+    const ny = Number(y);
+    const d = x !== "" && y !== "" && !Number.isNaN(nx) && !Number.isNaN(ny) ? nx - ny : x.localeCompare(y);
+    if (d) return d;
+  }
+  return 0;
+}
+
 export interface SourceFile {
   dialect: DialectId;
   level: Level;

@@ -4,6 +4,7 @@
  * on the site's 勘誤表 page.
  */
 import type { DialectId, Level } from "./model.ts";
+import { formatTsv, parseTsv } from "./tsv.ts";
 
 export type ErratumKind =
   /** a fix of one cell from data/mapping/corrections.tsv */
@@ -35,19 +36,10 @@ export interface Erratum {
 
 const COLUMNS = ["kind", "dialect", "level", "code", "headword", "field", "from", "to", "reason"] as const;
 
-const escape = (s: string) => s.replace(/\\/g, "\\\\").replace(/\t/g, "\\t").replace(/\n/g, "\\n");
-const unescape = (s: string) => s.replace(/\\([\\tn])/g, (_, c: string) => (c === "n" ? "\n" : c === "t" ? "\t" : "\\"));
-
 export function formatErrata(rows: Erratum[]): string {
-  return [COLUMNS.join("\t"), ...rows.map((r) => COLUMNS.map((c) => escape(String(r[c]))).join("\t"))].join("\n") + "\n";
+  return formatTsv(COLUMNS, rows);
 }
 
 export function parseErrata(tsv: string): Erratum[] {
-  const [head, ...lines] = tsv.split("\n").filter(Boolean);
-  const cols = head!.split("\t");
-  return lines.map((l) => {
-    const cells = l.split("\t").map(unescape);
-    const r = Object.fromEntries(cols.map((c, i) => [c, cells[i] ?? ""])) as Record<string, string>;
-    return { ...r, level: Number(r.level) as Level } as unknown as Erratum;
-  });
+  return parseTsv<(typeof COLUMNS)[number]>(tsv).map((r) => ({ ...r, level: Number(r.level) as Level }) as Erratum);
 }

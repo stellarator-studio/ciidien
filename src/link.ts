@@ -15,7 +15,7 @@
  * A later entry may continue several earlier ones: two entries merged into one (睡「睡覺」 and
  * 睡「睡；躺」 → 睡「睡；躺」).
  */
-import { DIALECTS, type Entry } from "./model.ts";
+import { DIALECTS, headHanzi, type Entry } from "./model.ts";
 
 export type LinkRule = "same place" | "same word" | "alternate" | "same code" | "concept" | "meaning";
 export type LinkKind = "same" | "moved" | "renamed";
@@ -38,7 +38,6 @@ export interface YearLinks {
   removed: Entry[];
 }
 
-export const mainHanzi = (e: Entry) => e.forms[0]?.hanzi ?? e.raw.headword;
 const place = (e: Entry) => `${e.level}|${e.code}`;
 const allHanzi = (e: Entry) => new Set([...e.forms.map((f) => f.hanzi), ...(e.mentions ?? [])]);
 
@@ -93,7 +92,7 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
   const linkedTo = new Map<Entry, Link[]>();
 
   const link = (from: Entry, to: Entry, rule: LinkRule) => {
-    const kind: LinkKind = mainHanzi(from) !== mainHanzi(to) ? "renamed" : place(from) === place(to) ? "same" : "moved";
+    const kind: LinkKind = headHanzi(from) !== headHanzi(to) ? "renamed" : place(from) === place(to) ? "same" : "moved";
     const l: Link = { from, to, rule, kind, merged: linkedTo.has(to) };
     links.push(l);
     linkedFrom.add(from);
@@ -136,7 +135,7 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
     const byMain = new Map<string, Entry[]>();
     const byAny = new Map<string, Entry[]>();
     for (const e of news) {
-      byMain.set(mainHanzi(e), [...(byMain.get(mainHanzi(e)) ?? []), e]);
+      byMain.set(headHanzi(e), [...(byMain.get(headHanzi(e)) ?? []), e]);
       for (const h of allHanzi(e)) byAny.set(h, [...(byAny.get(h) ?? []), e]);
     }
     const atPlace = (a: Entry) => (byPlace.has(place(a)) ? [byPlace.get(place(a))!] : []);
@@ -144,13 +143,13 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
     /** Later entries whose main hanzi is one of the earlier entry's wordings, in list order. */
     const mainIsAnyOf = (a: Entry) => [...allHanzi(a)].flatMap((h) => byMain.get(h) ?? []).sort((x, y) => order.get(x)! - order.get(y)!);
 
-    pass("same place", olds, atPlace, (a, b) => mainHanzi(a) === mainHanzi(b));
+    pass("same place", olds, atPlace, (a, b) => headHanzi(a) === headHanzi(b));
     pass("same code", olds, atPlace, alike);
-    pass("same word", olds, (a) => byMain.get(mainHanzi(a)) ?? [], alike);
+    pass("same word", olds, (a) => byMain.get(headHanzi(a)) ?? [], alike);
     pass(
       "alternate",
       olds,
-      (a) => [...(byAny.get(mainHanzi(a)) ?? []), ...mainIsAnyOf(a)],
+      (a) => [...(byAny.get(headHanzi(a)) ?? []), ...mainIsAnyOf(a)],
       (a, b) => alike(a, b) || sharedWordingReadsAlike(a, b),
     );
   }

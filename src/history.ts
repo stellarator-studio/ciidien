@@ -2,8 +2,9 @@
  * Each entry's history: the entries of earlier years it continues (src/link.ts), back as far as
  * the snapshots go, with the fields that changed at each step.
  */
-import { linkSnapshots, mainHanzi } from "./link.ts";
-import type { Entry } from "./model.ts";
+import { linkSnapshots } from "./link.ts";
+import { headHanzi, type Entry } from "./model.ts";
+import { PRIVATE_USE } from "./notation.ts";
 
 /** Fields compared between an entry and the earlier one it continues (index = field number on the site). */
 export const HISTORY_FIELDS = ["headword", "pinyin", "gloss", "examples", "translations", "pos", "category", "note"] as const;
@@ -42,7 +43,7 @@ export type ChangeKind = 0 | 1 | 2 | 3 | 4;
  */
 const spacing = (s: string) => s.replace(/\s+/g, " ").replace(/\s*([(（])\s*/g, "$1").replace(/\s*([)）])/g, "$1").trim();
 
-const HAN = /^[\p{Script=Han}\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}]$/u;
+const HAN = new RegExp(`^[\\p{Script=Han}${PRIVATE_USE}]$`, "u");
 
 /**
  * The hanzi `b` writes instead of `a`'s, when it is `a` with some hanzi replaced one for one
@@ -141,7 +142,7 @@ export function changedFields(earlier: Entry, later: Entry, sound?: SameSound): 
     if (same(f)) return;
     const a = fieldValue(earlier, f);
     const b = fieldValue(later, f);
-    if (f === "headword") out.push([i, headSwaps ? 4 : mainHanzi(earlier) !== mainHanzi(later) ? 3 : 0]);
+    if (f === "headword") out.push([i, headSwaps ? 4 : headHanzi(earlier) !== headHanzi(later) ? 3 : 0]);
     else if (f === "examples" && exSound) out.push([i, 4]);
     else if (f === "translations" && trSwaps?.every(([p, q]) => swaps.has(p + q))) out.push([i, 4]);
     else out.push([i, !a ? 1 : !b ? 2 : 0]);

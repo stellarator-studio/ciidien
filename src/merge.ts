@@ -9,8 +9,9 @@
  *
  * Word IDs (data/ids.tsv) are keyed by `wordKey`.
  */
-import { DIALECTS, type DialectId, type Entry, type Level } from "./model.ts";
+import { compareCodes, DIALECTS, headHanzi, type DialectId, type Entry, type Level } from "./model.ts";
 import { hanziLength } from "./notation.ts";
+import { formatTsv, parseTsv } from "./tsv.ts";
 
 export interface Word {
   key: string;
@@ -33,24 +34,8 @@ export interface Concept {
   words: Word[];
 }
 
-export const headHanzi = (e: Entry) => e.forms[0]?.hanzi ?? e.raw.headword;
 export const conceptKey = (e: Pick<Entry, "year" | "level" | "code">) => `${e.year}:${e.level}:${e.code}`;
 export const wordKey = (concept: string, hanzi: string) => `${concept}:${hanzi}`;
-
-/** Sort key for 客委會 codes like "12-3" or "2-1762-ha". */
-export function compareCodes(a: string, b: string): number {
-  const pa = a.split("-");
-  const pb = b.split("-");
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const x = pa[i] ?? "";
-    const y = pb[i] ?? "";
-    const nx = Number(x);
-    const ny = Number(y);
-    const d = x !== "" && y !== "" && !Number.isNaN(nx) && !Number.isNaN(ny) ? nx - ny : x.localeCompare(y);
-    if (d) return d;
-  }
-  return 0;
-}
 
 const dialectOrder = new Map(DIALECTS.map((d, i) => [d.id, i]));
 
@@ -97,18 +82,11 @@ export interface IdRow {
 }
 
 export function parseIds(text: string): IdRow[] {
-  return text
-    .split("\n")
-    .slice(1)
-    .filter(Boolean)
-    .map((line) => {
-      const [id, key] = line.split("\t");
-      return { id: Number(id), key: key! };
-    });
+  return parseTsv<"id" | "word">(text).map((r) => ({ id: Number(r.id), key: r.word }));
 }
 
 export function formatIds(rows: IdRow[]): string {
-  return ["id\tword", ...[...rows].sort((a, b) => a.id - b.id).map((r) => `${r.id}\t${r.key}`)].join("\n") + "\n";
+  return formatTsv(["id", "word"], [...rows].sort((a, b) => a.id - b.id).map((r) => ({ id: r.id, word: r.key })));
 }
 
 /** Give every word without an ID the next free number, in concept order. Returns the number assigned. */
