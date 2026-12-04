@@ -15,7 +15,7 @@
  * A later entry may continue several earlier ones: two entries merged into one (睡「睡覺」 and
  * 睡「睡；躺」 → 睡「睡；躺」).
  */
-import { DIALECTS, headHanzi, oldBeginnerList, sameLevel, type Entry } from "./model.ts";
+import { DIALECTS, EDITIONS, headHanzi, oldBeginnerList, sameLevel, type Entry } from "./model.ts";
 import { hanziLength, pinyinAlternatives, toneless } from "./notation.ts";
 
 export type LinkRule = "same place" | "same word" | "alternate" | "same code" | "concept" | "meaning";
@@ -200,10 +200,37 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
 }
 
 /**
+ * The years' entries by edition (EDITIONS), each under its last year, the later year's entries
+ * first (as previousState lists them). A year no edition names is one of its own; years of one
+ * edition must not publish the same list (level × dialect).
+ */
+export function editions(snapshots: Map<number, Entry[]>, groups: readonly (readonly number[])[] = EDITIONS): Map<number, Entry[]> {
+  const out = new Map<number, Entry[]>();
+  const years = [...snapshots.keys()].sort((a, b) => a - b);
+  for (const y of years) {
+    const ys = (groups.find((g) => g.includes(y)) ?? [y]).filter((x) => snapshots.has(x));
+    const key = ys.at(-1)!;
+    if (out.has(key)) continue;
+    const seen = new Map<string, number>();
+    for (const x of ys)
+      for (const e of snapshots.get(x)!) {
+        const at = seen.get(list(e));
+        if (at !== undefined && at !== x) throw new Error(`edition ${ys.join("+")}: ${x} and ${at} both publish ${list(e)}`);
+        seen.set(list(e), x);
+      }
+    out.set(key, [...ys].reverse().flatMap((x) => snapshots.get(x)!));
+  }
+  return out;
+}
+
+/** The years of each edition (`editions`), under its last year. */
+export const editionYears = (editionEntries: Map<number, Entry[]>): Map<number, number[]> =>
+  new Map([...editionEntries].map(([y, es]) => [y, [...new Set(es.map((e) => e.year))].sort((a, b) => a - b)]));
+
+/**
  * The word lists in force just before `year`: for each level and dialect, the latest earlier year
- * that published it. 客委會 republishes only some levels each year (114: 基礎級–中高級, 113: 高級),
- * so a word moving from 高級 to 中級 in 115 shows up only against 113's 高級; 112 has no 大埔
- * 基礎級 or 初級, so 114's are against 110's 初級.
+ * (or edition, `editions`) that published it. 112 has no 大埔 基礎級 or 初級, so 114's are against
+ * 110's 初級.
  */
 export function previousState(snapshots: Map<number, Entry[]>, year: number): Entry[] {
   const out: Entry[] = [];
@@ -220,7 +247,8 @@ export function previousState(snapshots: Map<number, Entry[]>, year: number): En
 const list = (e: Entry) => `${e.level}|${e.dialect}`;
 
 /**
- * The links of every year to the state just before it (previousState), oldest year first.
+ * The links of every year (the site: every edition, `editions`) to the state just before it
+ * (previousState), oldest year first.
  * - A year that publishes only some lists (113: 高級; 114: 基礎級–中高級; 112: no 大埔 基礎級,
  *   初級) does not take an earlier entry of a list it leaves out while the next list of that level continues it at that
  *   level: the word is listed at both levels (準則, 中級 9-244 and 高級 8-372, every year), it did

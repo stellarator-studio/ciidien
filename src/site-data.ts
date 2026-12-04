@@ -90,6 +90,8 @@ export interface SiteIndex {
   errataYears: number[];
   /** every snapshot, oldest first: how far back history/ can look */
   snapshots: Snapshot[];
+  /** years published as one and compared as one (src/link.ts editions), oldest first: [[110, 111], [112], …] */
+  editions: number[][];
   /** headwords written with other hanzi in earlier years (OldHanzi), by word ID */
   oldHanzi: OldHanzi[];
 }
@@ -140,18 +142,21 @@ export type HistoryChunk = [number, PackedHistoryStep[][]][];
 export type ChangeEntry = [number, string, number, [string, string], string, [string, string, string][], string[], string, PackedHistoryStep[]];
 
 /**
- * changes/<year>.json: the 異動紀錄 of one year against the lists in force before it, written for
- * every year with an earlier list. Records are made on the site (site/history.ts conceptHistory),
- * the same as on the entry page.
- * - concepts: the year's concepts where something changed (an entry new, moved, merged or edited):
- *   [level, code, category, entries]
+ * changes/<year>.json: the 異動紀錄 of one edition (years published as one, src/link.ts editions,
+ * under its last year) against the lists in force before it, written for every edition with an
+ * earlier one. Records are made on the site (site/history.ts conceptHistory), the same as on the
+ * entry page.
+ * - years: the edition's years (113, 114)
+ * - concepts: the edition's concepts where something changed (an entry new, moved, merged or
+ *   edited): [year, level, code, category, entries]
  * - removed: entries of the lists before, of the levels the year publishes, that it does not
  *   continue, per concept there: [year, level, code, gloss, gone [dialect index, hanzi][],
  *   dialect indices of the concept there]
  */
 export interface YearChanges {
   year: number;
-  concepts: [number, string, string, ChangeEntry[]][];
+  years: number[];
+  concepts: [number, number, string, string, ChangeEntry[]][];
   removed: [number, number, string, string, [number, string][], number[]][];
 }
 
@@ -168,12 +173,14 @@ export interface YearChanges {
 export type PackedYearRow = number | [number, number] | [number, number, number, (string | null)?, (string | null)?];
 
 /**
- * years/<year>.json: the word lists of an earlier year (the lists pages).
+ * years/<year>.json: the word lists of an earlier edition (src/model.ts EDITIONS, under its last
+ * year; the lists pages); years: its years.
  * concepts: [level, code, category index, gloss of the first dialect (null = the latest concept's),
  * index of the latest concept its entries continue in (-1 = none), rows (dialect order)]
  */
 export interface YearLists {
   year: number;
+  years: number[];
   /** [dialect index, level, file name, sheet name] */
   sources: [number, number, string, string][];
   categories: string[];

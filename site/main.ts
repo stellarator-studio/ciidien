@@ -156,6 +156,7 @@ const historyContext = (): HistoryContext => ({
   levelName: (l) => idx.levels[l] ?? "?",
   dialectName,
   snapshots: idx.snapshots,
+  editions: idx.editions,
 });
 
 /** Selected dialect filter (indices); empty = all dialects. */
@@ -305,6 +306,13 @@ const lvParam = (l: number) => (l === UNLEVELED ? "n" : String(l));
 const parseLv = (s: string) => (s === "n" ? UNLEVELED : Number(s));
 
 function parseRoute(): Route {
+  const r = parseHash();
+  // The 詞表 pages are by edition: a year of one (113 of 113・114) is the edition's page.
+  if (r.year !== undefined && idx) r.year = editionOf(r.year);
+  return r;
+}
+
+function parseHash(): Route {
   const h = location.hash.replace(/^#/, "") || "/";
   const [path, qs = ""] = h.split("?");
   const params = new URLSearchParams(qs);
@@ -1081,22 +1089,36 @@ const listHash = (l: number, d: number, v = 0, year = idx.year) =>
   `#/list/${year === idx.year ? "" : `${year}/`}${lvParam(l)}/${d}${v ? `/${v}` : ""}`;
 const levelName = (l: number) => (l === UNLEVELED ? UNLEVELED_NAME : (idx.levels[l] ?? "?"));
 
-/** Years with word lists, newest first: the latest and every earlier snapshot. */
-const listYears = () => [...new Set([idx.year, ...idx.snapshots.map(([y]) => y)])].sort((a, b) => b - a);
-/** Levels whose lists year `y` published. */
-const publishedLevels = (y: number) => (y === idx.year ? idx.levels.map((_, l) => l) : (idx.snapshots.find(([x]) => x === y)?.[1] ?? []));
+/**
+ * The 詞表 pages' years: editions (years shown and compared as one, 110・111 and 113・114), each by
+ * its last year, newest first.
+ */
+const listYears = () => [...new Set([idx.year, ...idx.editions.map((e) => e.at(-1)!)])].sort((a, b) => b - a);
+/** The years of the edition under year `y` (its last). */
+const editionYearsOf = (y: number) => idx.editions.find((e) => e.at(-1) === y) ?? [y];
+/** The edition year `y` is in, by its last year. */
+const editionOf = (y: number) => idx.editions.find((e) => e.includes(y))?.at(-1) ?? y;
+/** 113・114 */
+const editionLabel = (y: number) => editionYearsOf(y).join("・");
+/** Snapshots of the edition under year `y`. */
+const editionSnapshots = (y: number) => idx.snapshots.filter(([x]) => editionYearsOf(y).includes(x));
+/** Levels whose lists the edition under year `y` published. */
+const publishedLevels = (y: number) =>
+  y === idx.year ? idx.levels.map((_, l) => l) : [...new Set(editionSnapshots(y).flatMap(([, ls]) => ls))].sort((a, b) => a - b);
+/** The year of the edition under `y` that published level `l`'s lists (110 for 110・111's 初級). */
+const listYear = (y: number, l: number) => editionSnapshots(y).find(([, ls]) => ls.includes(l))?.[0] ?? y;
 const listsHash = (y: number) => (y === idx.year ? "#/lists" : `#/lists/${y}`);
 
 /** Columns of the overview: [dialect, variety] (variety 0 = the dialect's base list). */
 const listColumns = (): [number, number][] =>
   idx.dialects.flatMap((_, d) => (idx.varieties[d] ?? [undefined]).map((__, v) => [d, v] as [number, number]));
 
-/** Year chips, newest first (the word lists' years unless given). */
-const yearChips = (current: number, href: (y: number) => string, years = listYears()) =>
+/** Year chips, newest first (the editions unless given), an edition named by its years (113・114). */
+const yearChips = (current: number, href: (y: number) => string, years = listYears(), label: (y: number) => string = editionLabel) =>
   `<nav class="chips" aria-label="年度">${[...years]
     .sort((a, b) => b - a)
     // Phones show the number only (the unit hidden by style.css).
-    .map((y) => `<a href="${href(y)}"${y === current ? ` aria-current="page"` : ""} title="${y} 年度">${y}<span class="yr-unit"> 年度</span></a>`)
+    .map((y) => `<a href="${href(y)}"${y === current ? ` aria-current="page"` : ""} title="${label(y)} 年度">${label(y)}<span class="yr-unit"> 年度</span></a>`)
     .join("")}</nav>`;
 
 /** The 詞表 pages, one tab each: 總覽, 異動紀錄 and 勘誤表 of a year. */
@@ -1120,7 +1142,7 @@ function listsHead(tab: ListsTab, y: number, yearHref: (y: number) => string = (
       ? `<a href="${tabHash(t, y)}" aria-current="page" title="${esc(title)}">${esc(label)}</a>`
       : tabYears(t).includes(y)
         ? `<a href="${tabHash(t, y)}" title="${esc(title)}">${esc(label)}</a>`
-        : `<span aria-disabled="true" title="${y} 年度沒有${esc(label)}">${esc(label)}</span>`,
+        : `<span aria-disabled="true" title="${editionLabel(y)} 年度沒有${esc(label)}">${esc(label)}</span>`,
   ).join("");
   return `<h1>各級各腔詞表</h1>
     <nav class="page-tabs" aria-label="詞表">${tabs}</nav>
@@ -1140,6 +1162,17 @@ interface ListsMatrix {
 
 /** A source file and its sheet; a list published only as PDF (110 初級) has none. */
 const sourceName = (file: string, sheet: string) => (sheet ? `${file}（${sheet}）` : file);
+
+/**
+ * What an edition published, when not every level in one year: （110 年度公布初級、中級、中高級，111
+ * 年度公布高級詞表） or （這一年只公布高級詞表）.
+ */
+function publishedNote(y: number, published: number[]): string {
+  const names = (ls: number[]) => ls.map((l) => esc(idx.levels[l] ?? "")).join("、");
+  const snaps = y === idx.year ? [] : editionSnapshots(y);
+  if (snaps.length > 1) return `（${snaps.map(([x, ls]) => `${x} 年度公布${names(ls)}`).join("，")}詞表）`;
+  return published.length < idx.levels.length ? `（這一年只公布${names(published)}詞表）` : "";
+}
 
 /**
  * Overview of a year: entries of every (level, dialect) list, and the words without a level.
@@ -1210,9 +1243,7 @@ function listsHtml(m: ListsMatrix): string {
           ${unleveledRow}
         </tbody>
       </table></div>
-      <p class="status">${m.year} 年度客語能力認證基本詞彙${
-        published.length < idx.levels.length ? `（這一年只公布${published.map((l) => esc(idx.levels[l] ?? "")).join("、")}詞表）` : ""
-      }。數字是各腔詞表的詞條數，點選可列出整份詞表；「—」表示沒有這份詞表。「詞義」是同級別同編號的詞義數。</p>
+      <p class="status">${editionLabel(m.year)} 年度客語能力認證基本詞彙${publishedNote(m.year, published)}。數字是各腔詞表的詞條數，點選可列出整份詞表；「—」表示沒有這份詞表。「詞義」是同級別同編號的詞義數。</p>
       ${latest ? "" : `<p class="status">舊年度詞表的詞連到 ${idx.year} 年度的詞條頁；${idx.year} 年度已不在詞表上的詞沒有連結。</p>`}
       <p class="note">${varietyNote}。第一欄是整份詞表的詞條數，其他地方的數字是用字和第一欄不同的詞條數（【】裡的地方說法，美濃沒有標示的沿用六堆），點選仍列出該地方的完整詞表。</p>
       ${
@@ -1308,7 +1339,7 @@ const listBase = (p: YearListsData, ci: number, d: number) => p.byEntry.get(`${c
 async function listsFor(y: number, page: Route["page"]): Promise<YearListsData | undefined> {
   if (y === idx.year) return latestLists();
   if (!publishedLevels(y).length) {
-    app().innerHTML = `<p class="status">沒有 ${y} 年度的詞表。<a href="#/lists">看 ${idx.year} 年度詞表</a></p>`;
+    app().innerHTML = `<p class="status">沒有 ${editionLabel(y)} 年度的詞表。<a href="#/lists">看 ${idx.year} 年度詞表</a></p>`;
     return undefined;
   }
   app().innerHTML = `<p class="status">載入中…</p>`;
@@ -1336,7 +1367,7 @@ function unleveledCounts(): ListsMatrix["unleveled"] {
  */
 async function renderLists(y: number) {
   const latest = y === idx.year;
-  document.title = `${latest ? "" : `${y} 年度`}各級各腔詞表・植碘 ciidien`;
+  document.title = `${latest ? "" : `${editionLabel(y)} 年度`}各級各腔詞表・植碘 ciidien`;
   const p = await listsFor(y, "lists");
   if (!p) return;
   const columns = listColumns();
@@ -1360,7 +1391,7 @@ async function renderLists(y: number) {
 /** Chips and heading of a list page; `sections` are its category groups. */
 function listPageHtml(year: number, level: number, d: number, v: number, n: number, sections: string[]): string {
   const title = `${levelName(level)}・${dialectName(d)}${v ? `（${varietyName(d, v)}）` : ""}`;
-  document.title = `${year === idx.year ? "" : `${year} 年度`}${title}詞表・植碘 ciidien`;
+  document.title = `${year === idx.year ? "" : `${listYear(year, level)} 年度`}${title}詞表・植碘 ciidien`;
   const chip = (href: string, label: string, current: boolean, tip = "") =>
     `<a href="${href}"${current ? ` aria-current="page"` : ""}${tip ? ` title="${esc(tip)}"` : ""}>${esc(label)}</a>`;
   const latest = year === idx.year;
@@ -1368,7 +1399,7 @@ function listPageHtml(year: number, level: number, d: number, v: number, n: numb
   const sameList = (y: number) => (level !== UNLEVELED && publishedLevels(y).includes(level) ? listHash(level, d, v, y) : y === idx.year ? listHash(level, d, v) : listsHash(y));
   return `
     <article class="lists">
-      <a class="back" href="${listsHash(year)}">← ${latest ? "" : `${year} 年度`}各級各腔詞表</a>
+      <a class="back" href="${listsHash(year)}">← ${latest ? "" : `${editionLabel(year)} 年度`}各級各腔詞表</a>
       <h1>${esc(title)}</h1>
       ${yearChips(year, sameList)}
       ${
@@ -1389,7 +1420,7 @@ function listPageHtml(year: number, level: number, d: number, v: number, n: numb
       <nav class="chips small" aria-label="級別">${publishedLevels(year)
         .map((l) => chip(listHash(l, d, v, year), LEVEL_SHORT[l]!, l === level, idx.levels[l]))
         .join("")}${latest ? chip(listHash(UNLEVELED, d), UNLEVELED_NAME, level === UNLEVELED, UNLEVELED_TITLE) : ""}</nav>
-      <p class="status">${year} 年度・${n} ${level === UNLEVELED ? "個詞" : "個詞條"}${
+      <p class="status">${level === UNLEVELED ? year : listYear(year, level)} 年度・${n} ${level === UNLEVELED ? "個詞" : "個詞條"}${
         latest ? "" : `。詞連到 ${idx.year} 年度的詞條頁；沒有連結的詞 ${idx.year} 年度已不在詞表上`
       }</p>
       ${sections.join("") || `<p class="status">沒有這份詞表。</p>`}
@@ -1467,7 +1498,7 @@ async function renderList(year: number, level: number, d: number, v: number) {
   if (d >= idx.dialects.length || !((latest && level === UNLEVELED) || publishedLevels(year).includes(level))) {
     app().innerHTML = latest
       ? `<p class="status">找不到這份詞表。<a href="#/lists">看全部詞表</a></p>`
-      : `<p class="status">沒有這份詞表。<a href="${listsHash(year)}">看 ${year} 年度詞表</a></p>`;
+      : `<p class="status">沒有這份詞表。<a href="${listsHash(year)}">看 ${editionLabel(year)} 年度詞表</a></p>`;
     return;
   }
   if (level === UNLEVELED) return renderUnleveledList(d);
@@ -1846,8 +1877,11 @@ const CHANGE_SECTIONS: Record<ChangeClass, [string, string]> = {
   content: ["其他內容", "詞義說明、例句、翻譯或備註有更動。"],
 };
 
-/** Years with a 異動紀錄: every year with an earlier list. */
-const changeYears = () => idx.snapshots.slice(1).map(([y]) => y);
+/**
+ * 異動紀錄 pages: one for every edition (years published as one, 110 and 111, 113 and 114) with an
+ * earlier one, under its last year.
+ */
+const changeYears = () => idx.editions.slice(1).map((e) => e.at(-1)!);
 
 const changesHash = (y: number, lv = -1, d = -1) => {
   const q = new URLSearchParams();
@@ -1866,9 +1900,10 @@ const loadChanges = cached((y: number) => fetchData<YearChanges>(`changes/${y}.j
  */
 async function renderChanges(year: number | undefined, level: number, d: number) {
   const y = year ?? idx.year;
-  document.title = `${y} 年度異動紀錄・植碘 ciidien`;
+  const label = editionLabel(y);
+  document.title = `${label} 年度異動紀錄・植碘 ciidien`;
   if (!changeYears().includes(y)) {
-    app().innerHTML = `<article class="lists errata-page">${listsHead("changes", y)}<p class="status">${y} 年度沒有更早的詞表可以比較。</p></article>`;
+    app().innerHTML = `<article class="lists errata-page">${listsHead("changes", y)}<p class="status">${label} 年度沒有更早的詞表可以比較。</p></article>`;
     return;
   }
   app().innerHTML = `<p class="status">載入中…</p>`;
@@ -1884,7 +1919,7 @@ async function renderChanges(year: number | undefined, level: number, d: number)
 
   // As if the year were the latest: what came after it is not compared.
   const ctx: HistoryContext = { ...historyContext(), year: y, snapshots: idx.snapshots.filter(([z]) => z <= y) };
-  const levels = ctx.snapshots.find(([z]) => z === y)?.[1] ?? [];
+  const levels = publishedLevels(y);
   /** per class: subgroup → its list items (a concept once in each subgroup it has) */
   const groups = new Map<ChangeClass, Map<string, string[]>>(CHANGE_KINDS.map((k) => [k, new Map()]));
   const counts = new Map<ChangeClass, number>(CHANGE_KINDS.map((k) => [k, 0]));
@@ -1895,8 +1930,9 @@ async function renderChanges(year: number | undefined, level: number, d: number)
   const codeHtml = (l: number, code: string) => `<span class="code">${esc(LEVEL_SHORT[l] ?? "")} ${esc(code)}</span>`;
   /** A concept's record of the year, as on its entry page. */
   const recordOf = (k: number) => {
-    const [l, code, category, entries] = data.concepts[k]!;
+    const [cy, l, code, category, entries] = data.concepts[k]!;
     const input: HistoryInput = {
+      year: cy,
       level: l,
       code,
       detail: true,
@@ -1905,11 +1941,11 @@ async function renderChanges(year: number | undefined, level: number, d: number)
         steps: expandSteps(packed, { level: l, code, raw }),
       })),
     };
-    return conceptHistory(input, ctx).records.find((x) => x.place.year === y);
+    return conceptHistory(input, ctx).records.find((x) => x.place.year === cy);
   };
   let listed = 0;
   let removed = 0;
-  data.concepts.forEach(([l, code, , entries], k) => {
+  data.concepts.forEach(([, l, code, , entries], k) => {
     if (level >= 0 && l !== level) return;
     const rec = recordOf(k);
     if (!rec || !rec.classes.size) return;
@@ -1939,7 +1975,7 @@ async function renderChanges(year: number | undefined, level: number, d: number)
     push(
       "attr",
       "刪除",
-      `<li>${codeHtml(l, code)}<div>${hs.map((h) => `<span class="hw gone">${esc(h)}</span>`).join(SEP)}<span class="what">${ry} 年度${esc(idx.levels[l] ?? "")} ${esc(code)}${esc(who)}，${y} 年度沒有。${esc(gloss)}</span></div></li>`,
+      `<li>${codeHtml(l, code)}<div>${hs.map((h) => `<span class="hw gone">${esc(h)}</span>`).join(SEP)}<span class="what">${ry} 年度${esc(idx.levels[l] ?? "")} ${esc(code)}${esc(who)}，${listYear(y, l)} 年度沒有。${esc(gloss)}</span></div></li>`,
     );
   }
 
@@ -2053,9 +2089,9 @@ const loadErrata = cached((y: number) => fetchData<SiteErratum[]>(`errata/${y}.j
  */
 async function renderErrata(year?: number) {
   const y = year ?? idx.year;
-  document.title = `${y === idx.year ? "" : `${y} 年度`}勘誤表・植碘 ciidien`;
+  document.title = `${y === idx.year ? "" : `${editionLabel(y)} 年度`}勘誤表・植碘 ciidien`;
   if (!idx.errataYears.includes(y)) {
-    app().innerHTML = `<article class="lists errata-page">${listsHead("errata", y)}<p class="status">${y} 年度沒有勘誤表。</p></article>`;
+    app().innerHTML = `<article class="lists errata-page">${listsHead("errata", y)}<p class="status">${editionLabel(y)} 年度沒有勘誤表。</p></article>`;
     return;
   }
   app().innerHTML = `<p class="status">載入中…</p>`;
@@ -2125,7 +2161,7 @@ async function renderErrata(year?: number) {
   app().innerHTML = `
     <article class="lists errata-page">
       ${listsHead("errata", y)}
-      <p class="status">本站整理 ${y} 年度原始檔時所做的更正，共 ${fixes.length} 筆${remarks ? `；另有註記 ${remarks} 筆（照原樣收錄）` : ""}。詞目是原始檔的寫法${y === idx.year ? "，點選看詞條" : ""}。</p>
+      <p class="status">本站整理 ${editionLabel(y)} 年度原始檔時所做的更正，共 ${fixes.length} 筆${remarks ? `；另有註記 ${remarks} 筆（照原樣收錄）` : ""}。詞目是原始檔的寫法${y === idx.year ? "，點選看詞條" : ""}。</p>
       <p class="note">以下不逐筆列出的一般整理：全形與半形標點、多餘的空白與換行、相容漢字與零寬字元、歇後語破折號統一為「——」、例句和翻譯其中一句以句號結尾時兩句都補上句號、詞性1 和詞性2 相同時只留一個。原始資料仍以<a href="${DOWNLOAD_PAGE}" rel="noopener">客家委員會公布的檔案</a>為準。</p>
       ${sections}
     </article>`;
@@ -2135,7 +2171,7 @@ async function renderErrata(year?: number) {
 // ------------------------------------------------------------ about page
 
 /** Earlier years with word lists, oldest first. */
-const pastYears = () => listYears().filter((y) => y < idx.year).reverse();
+const pastYears = () => idx.snapshots.map(([y]) => y).filter((y) => y < idx.year);
 
 /** Years of the data on the site: 「115」, 「113–115」 or 「111、113–115」. */
 function yearRange(): string {

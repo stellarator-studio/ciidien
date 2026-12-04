@@ -3,12 +3,13 @@
  *
  *   index.json            search index: concepts and merged words
  *   concepts/<n>.json     entry details, CHUNK concepts per file
- *   errata/<year>.json    the source fixes of each year with data/snapshots/<year>/errata.tsv
+ *   errata/<year>.json    the source fixes of each edition (src/model.ts EDITIONS, under its last year)
+ *                         from data/snapshots/<year>/errata.tsv
  *   history/<n>.json      earlier versions of each entry in concepts/<n>.json (src/history.ts),
  *                         from all snapshots
- *   years/<year>.json     word lists of each earlier year, linked to the words they continue as
- *   changes/<year>.json   異動紀錄 of every year with an earlier list: its changed concepts and the
- *                         earlier entries it does not continue
+ *   years/<year>.json     word lists of each earlier edition, linked to the words they continue as
+ *   changes/<year>.json   異動紀錄 of every edition with an earlier one (src/link.ts editions, under
+ *                         its last year): its changed concepts and the earlier entries it does not continue
  *
  * Retired word IDs (data/id-aliases.tsv) go into the index so old links still work.
  * Words listed in data/mapping/same-word.tsv (other wordings, or certified headwords of another
@@ -23,7 +24,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join } from "node:path";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
 import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, sameSound, unpublishedIn, type HistoryStep } from "../src/history.ts";
-import { linkSnapshots, previousState } from "../src/link.ts";
+import { editions, editionYears, linkSnapshots, previousState } from "../src/link.ts";
 import { groupConcepts, parseIds, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
 import { parseTsv } from "../src/tsv.ts";
@@ -73,7 +74,11 @@ const readSnapshot = (y: string): Entry[] =>
   );
 const snapshots = new Map(years.map((y) => [Number(y), readSnapshot(y)]));
 const entries = snapshots.get(Number(year))!;
-const linked = linkSnapshots(snapshots);
+/** years published as one (110 + 111, 113 + 114), compared as one, under the last year */
+const editionEntries = editions(snapshots);
+const yearsOf = editionYears(editionEntries);
+if (yearsOf.get(Number(year))!.length > 1) throw new Error(`the latest edition must be one year (src/model.ts EDITIONS): ${yearsOf.get(Number(year))!.join("+")}`);
+const linked = linkSnapshots(editionEntries);
 const sound = sameSound(snapshots);
 const readSources = (y: string) => JSON.parse(readFileSync(join(SNAP, y, "sources.json"), "utf8")) as SourceFile[];
 const sources = readSources(year);
@@ -212,23 +217,23 @@ concepts.forEach((c, ci) => {
   ]);
 });
 
-// Errata of every year; for the latest year, each linked to the word the entry has as headword.
+// Errata of every edition; for the latest year, each linked to the word the entry has as headword.
 const conceptAt = new Map(concepts.map((c, ci) => [`${c.level}|${c.code}`, ci]));
 const errataYears: number[] = [];
-const errata = new Map<string, SiteErratum[]>();
-for (const y of years) {
-  const path = join(SNAP, y, "errata.tsv");
-  if (!existsSync(path)) continue;
-  errataYears.push(Number(y));
+const errata = new Map<number, SiteErratum[]>();
+for (const [key, ys] of yearsOf) {
+  const paths = ys.map((y) => [String(y), join(SNAP, String(y), "errata.tsv")] as const).filter(([, p]) => existsSync(p));
+  if (!paths.length) continue;
+  errataYears.push(key);
   errata.set(
-    y,
-    parseErrata(readFileSync(path, "utf8")).map((e) => {
+    key,
+    paths.flatMap(([y, path]) => parseErrata(readFileSync(path, "utf8")).map((e): SiteErratum => {
       const d = dIdx.get(e.dialect)!;
       const ci = y === year ? conceptAt.get(`${e.level}|${e.code}`) : undefined;
       const inConcept = ci === undefined ? [] : words.filter((w) => w[2] === ci);
       const w = inConcept.find((x) => x[5].includes(d)) ?? inConcept.find((x) => x[3].some(([xd]) => xd === d)) ?? inConcept[0];
       return [ERRATUM_KINDS.indexOf(e.kind), d, e.level, e.code, e.headword, e.field, e.from, e.to, e.reason, w?.[0] ?? 0];
-    }),
+    })),
   );
 }
 
@@ -314,9 +319,9 @@ for (const [, , ds, ys] of oldHanzi) {
   ys.sort((a, b) => a - b);
 }
 
-const yearLists: YearLists[] = years.slice(0, -1).map((y) => {
-  const cs = groupConcepts(snapshots.get(Number(y))!);
-  const cats = categoriesOf(snapshots.get(Number(y))!);
+const yearLists: YearLists[] = [...yearsOf].slice(0, -1).map(([y, ys]) => {
+  const cs = groupConcepts(editionEntries.get(y)!);
+  const cats = categoriesOf(editionEntries.get(y)!);
   const concepts = cs.map((c): YearLists["concepts"][number] => {
     const rows: PackedYearRow[] = [];
     let prevId = 0;
@@ -354,18 +359,19 @@ const yearLists: YearLists[] = years.slice(0, -1).map((y) => {
     return [c.level, c.code, cats.indexOf(c.entries[0]!.category), lci >= 0 && indexConcepts[lci]![3] === gloss ? null : gloss, lci, rows];
   });
   return {
-    year: Number(y),
-    sources: readSources(y).map((s) => [dIdx.get(s.dialect)!, s.level, s.file, s.sheet]),
+    year: y,
+    years: ys,
+    sources: ys.flatMap((x) => readSources(String(x))).map((s) => [dIdx.get(s.dialect)!, s.level, s.file, s.sheet]),
     categories: cats,
     concepts,
   };
 });
 
-// 異動紀錄 of every year with an earlier list. A concept goes in when one of its entries is new
+// 異動紀錄 of every edition with an earlier one (years published as one, under the last year). A concept goes in when one of its entries is new
 // (its level was published before), moved, merged or edited: what makes a record with a change on
 // the site; then all its entries go in, as the record lists every dialect.
 /** "level|dialect" of the lists each year published */
-const publishedLists = new Map([...snapshots].map(([y, es]) => [y, new Set(es.map((e) => `${e.level}|${e.dialect}`))]));
+const publishedLists = new Map([...editionEntries].map(([y, es]) => [y, new Set(es.map((e) => `${e.level}|${e.dialect}`))]));
 /** earlier entry → the year that continues it */
 const takenIn = new Map<Entry, number>();
 for (const [y, links] of linked) for (const l of links) takenIn.set(l.from, y);
@@ -382,9 +388,10 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
     if (!ss.length) return coveredBefore(e);
     return ss.length > 1 || ss.some((s) => s.merged || !stayed(s.entry, e) || s.changes.some(([, k]) => k !== 5));
   };
-  const concepts = groupConcepts(snapshots.get(y)!)
+  const concepts = groupConcepts(editionEntries.get(y)!)
     .filter((c) => c.entries.some(changed))
     .map((c): YearChanges["concepts"][number] => [
+      c.entries[0]!.year,
       c.level,
       c.code,
       c.entries[0]!.category,
@@ -403,7 +410,7 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
   // Removed: entries of the lists before, of the lists this year publishes, no year up to it continues.
   const own = publishedLists.get(y)!;
   const gone = new Map<string, Entry[]>();
-  for (const e of previousState(snapshots, y)) {
+  for (const e of previousState(editionEntries, y)) {
     if (!own.has(`${e.level}|${e.dialect}`) || (takenIn.get(e) ?? Infinity) <= y) continue;
     const k = `${e.year}|${e.level}|${e.code}`;
     (gone.get(k) ?? gone.set(k, []).get(k)!).push(e);
@@ -415,7 +422,7 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
     const there = snapshots.get(e.year)!.filter((x) => x.level === e.level && x.code === e.code);
     return [e.year, e.level, e.code, there[0]!.gloss, es.map((x) => [dIdx.get(x.dialect)!, headHanzi(x)]), there.map((x) => dIdx.get(x.dialect)!)];
   });
-  return { year: y, concepts, removed };
+  return { year: y, years: yearsOf.get(y)!, concepts, removed };
 });
 
 const index: SiteIndex = {
@@ -435,6 +442,7 @@ const index: SiteIndex = {
   ) as Record<number, Variety[]>,
   varietyRows,
   errataYears,
+  editions: [...yearsOf.values()],
   oldHanzi,
   snapshots: [...snapshots].map(([y, es]): Snapshot => {
     const levels = [...new Set(es.map((e) => e.level))].sort((a, b) => a - b);

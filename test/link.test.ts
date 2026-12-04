@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkSnapshots, linkYears, previousState, textSimilarity, type Link } from "../src/link.ts";
+import { editions, editionYears, linkSnapshots, linkYears, previousState, textSimilarity, type Link } from "../src/link.ts";
 import type { DialectId, Entry, Form, Level } from "../src/model.ts";
 
 function entry(year: number, dialect: DialectId, level: Level, code: string, forms: (string | Form)[], gloss: string, pinyin = "x"): Entry {
@@ -86,6 +86,35 @@ describe("linkYears", () => {
       [b("dabu", 2, "9-110", ["冷颼颼", "寒囉囉"], "冷颼颼的", "len+ siuˇ siuˇ"), b("zhaoan", 2, "9-110", ["寒搐搐"], "冷颼颼的", "honˋ diuˊ diuˊ")],
     );
     expect(r.links.map(show)).toEqual(["3/6-30 冷颼颼 → 2/9-110 冷颼颼 moved (same word)", "3/6-30 寒颼颼 → 2/9-110 寒搐搐 renamed (concept)"]);
+  });
+});
+
+describe("editions", () => {
+  const e = (year: number, level: Level) => entry(year, "sixian", level, "1-1", ["詞"], "", "x");
+  const snaps = new Map([
+    [110, [e(110, 1), e(110, 2), e(110, 3)]],
+    [111, [e(111, 4)]],
+    [112, [e(112, 0), e(112, 4)]],
+    [113, [e(113, 4)]],
+    [114, [e(114, 0), e(114, 3)]],
+    [115, [e(115, 0), e(115, 4)]],
+  ]);
+
+  it("puts the years of an edition together, under the last, the later year first", () => {
+    const ed = editions(snaps);
+    expect([...editionYears(ed)]).toEqual([
+      [111, [110, 111]],
+      [112, [112]],
+      [114, [113, 114]],
+      [115, [115]],
+    ]);
+    expect(ed.get(114)!.map((x) => `${x.year}/${x.level}`)).toEqual(["114/0", "114/3", "113/4"]);
+  });
+
+  it("takes the editions given, not lists that happen not to overlap", () => {
+    // 110 and 111 do not overlap, but no edition names them together.
+    expect([...editionYears(editions(snaps, [[113, 114]]))].map(([, ys]) => ys)).toEqual([[110], [111], [112], [113, 114], [115]]);
+    expect(() => editions(snaps, [[112, 113]])).toThrow("113 and 112 both publish 4|sixian");
   });
 });
 

@@ -36,6 +36,7 @@ describe("level filter", () => {
     varietyRows: [],
     errataYears: [],
     snapshots: [],
+    editions: [],
     oldHanzi: [],
   } as SiteIndex;
   const items = buildIndex(index);
@@ -79,6 +80,7 @@ describe("typing", () => {
     varietyRows: [],
     errataYears: [],
     snapshots: [],
+    editions: [],
     oldHanzi: [],
   } as SiteIndex;
   const items = buildIndex(index);
@@ -116,6 +118,7 @@ describe("earlier hanzi", () => {
     varietyRows: [],
     errataYears: [],
     snapshots: [],
+    editions: [],
     oldHanzi: [[1, "濞水", [0], [112, 114]]],
   } as SiteIndex;
   const items = buildIndex(index);
