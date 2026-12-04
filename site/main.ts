@@ -1814,7 +1814,7 @@ function renderAbout() {
 
 // ------------------------------------------------------------ boot
 
-/** 「v0.1.1（abc1234）」 */
+/** 「v0.1.2（abc1234）」 */
 const versionText = () => `v${__APP_VERSION__}${__APP_COMMIT__ ? `（${__APP_COMMIT__}）` : ""}`;
 
 /** Version and commit beside the logo. */
