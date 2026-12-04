@@ -231,6 +231,16 @@ function varietyTag(tag: string) {
 }
 
 /**
+ * Variety tags of a dialect's wording or reading, none when together they name every local variety
+ * of the dialect (饒平 新竹 + 卓蘭、平鎮: the whole dialect says it).
+ */
+function shownTags(d: number, tags: string[]): string[] {
+  const vs = idx.varieties[d];
+  if (!vs?.length || !tags.length) return tags;
+  return vs.every((x) => tags.some((t) => x.name === t || x.forms.includes(t))) ? [] : tags;
+}
+
+/**
  * Label for a dialect's base forms when local-variety forms are shown beside them: 饒平's base
  * is 新竹, so once 卓蘭 or 平鎮 appear the base forms are tagged 「新竹」 too.
  */
@@ -635,7 +645,7 @@ function wordingsHtml(cis: number[], d: number, forms: SiteForm[], wordHanzi: st
   // Wordings of the same varieties together, the tags once (饒平「[新竹][平鎮] 洩藥仔・打藥仔」).
   const groups = new Map<string, { tags: string[]; forms: SiteForm[] }>();
   for (const { f, tags, plain } of ws.values()) {
-    const t = plain ? [] : [...tags];
+    const t = plain ? [] : shownTags(d, [...tags]);
     const key = t.join("\u0001");
     (groups.get(key) ?? groups.set(key, { tags: t, forms: [] }).get(key)!).forms.push(f);
   }
@@ -681,7 +691,7 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
   }
   return readingRow(
     d,
-    lines.map((l) => `${l.tags.map(varietyTag).join("")}${l.html}`),
+    lines.map((l) => `${shownTags(d, l.tags).map(varietyTag).join("")}${l.html}`),
     wordingsHtml(cis, d, forms, wordHanzi, false),
   );
 }
