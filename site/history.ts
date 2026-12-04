@@ -391,9 +391,10 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
 }
 
 /**
- * One list entry's source text, folded under its heading: headword, reading, part of speech, gloss,
- * examples (without their translations) and note; what all dialects share is given once, the rest
- * with the dialects' chips.
+ * One list entry's source text, folded under its heading: first what the dialects say of the
+ * meaning (part of speech, gloss, note; what all share given once, the rest with the dialects'
+ * chips), then each dialect's headword, reading and examples (without their translations),
+ * dialects whose three are the same together.
  */
 export function versionsHtml(ctx: HistoryContext, heading: string, versions: Version[], record?: HistoryRecord): string {
   const vs = [...versions].sort((a, b) => a.d - b.d);
@@ -413,17 +414,30 @@ export function versionsHtml(ctx: HistoryContext, heading: string, versions: Ver
     `<ol class="orig-ex">${v.examples
       .map(([t, , tag]) => `<li><p class="ex">${text(t)}${tag ? `<span class="tag">${esc(tag)}</span>` : ""}</p></li>`)
       .join("")}</ol>`;
+  const meaning = `${field("詞性", (v) => v.pos.join("、"), (v) => esc(v.pos.join("、")))}${field("詞義", (v) => v.gloss, (v) => text(v.gloss))}${field(
+    "備註",
+    (v) => v.note,
+    (v) => text(v.note),
+  )}`;
+  // Per dialect: headword, reading, examples.
+  const byDialect = new Map<string, Version[]>();
+  for (const v of vs) {
+    const k = JSON.stringify([v.raw, v.examples.map(([t, , tag]) => [t, tag])]);
+    byDialect.set(k, [...(byDialect.get(k) ?? []), v]);
+  }
+  const dialects = [...byDialect.values()]
+    .map((g) => {
+      const v = g[0]!;
+      const dd = (title: string, html: string) => (html ? `<dt>${esc(title)}</dt><dd>${html}</dd>` : "");
+      return `<div class="orig-d">${many ? `<div class="orig-who">${dialectChips(ctx, g.map((x) => x.d))}</div>` : ""}<dl>${dd(
+        "詞條",
+        v.raw[0] ? `<span class="raw">${esc(v.raw[0])}</span>` : "",
+      )}${dd("發音", v.raw[1] ? `<span class="fp">${esc(v.raw[1])}</span>` : "")}${dd("例句", v.examples.length ? examples(v) : "")}</dl></div>`;
+    })
+    .join("");
   const changes = record?.classes.size ? `<div class="hist-in"><p class="hist-label">異動</p>${recordItemsHtml(record, ctx)}</div>` : "";
   return `<details><summary>${heading}${statusHtml(record)}</summary>${changes}<div class="orig">${changes ? `<p class="hist-label">原文</p>` : ""}
-    <dl>${field("詞條", (v) => v.raw[0], (v) => `<span class="raw">${esc(v.raw[0])}</span>`)}${field(
-      "發音",
-      (v) => v.raw[1],
-      (v) => `<span class="fp">${esc(v.raw[1])}</span>`,
-    )}${field("詞性", (v) => v.pos.join("、"), (v) => esc(v.pos.join("、")))}${field("詞義", (v) => v.gloss, (v) => text(v.gloss))}${field(
-      "例句",
-      (v) => (v.examples.length ? JSON.stringify(v.examples.map(([t, , tag]) => [t, tag])) : ""),
-      examples,
-    )}${field("備註", (v) => v.note, (v) => text(v.note))}</dl>
+    ${meaning ? `<dl>${meaning}</dl>` : ""}${dialects}
   </div></details>`;
 }
 

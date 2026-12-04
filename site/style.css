@@ -644,6 +644,16 @@ a.fh {
 .source summary {
   cursor: pointer;
 }
+/* Levels: the heading, its 異動 and 原文 indented under it, and what each says indented under its label. */
+.source details > .hist-in,
+.source details > .orig {
+  padding: 0 1rem;
+}
+.source .hist-in > .hist-label ~ *,
+.source .orig > .hist-label ~ * {
+  margin-left: 0.8rem;
+  margin-right: 0.8rem;
+}
 
 .glosses {
   list-style: none;
@@ -1285,12 +1295,24 @@ a.fh {
 .orig-who {
   display: inline;
 }
+/* Each dialect's headword, reading and examples, under its chips. */
+.orig-d {
+  margin-top: 0.5rem;
+  padding-top: 0.4rem;
+  border-top: 1px dashed var(--line);
+}
+.orig-d > .orig-who {
+  display: block;
+  margin-bottom: 0.2rem;
+}
 .orig-ex {
   margin: 0;
+  color: var(--muted);
   padding-left: 1.2rem;
 }
 .orig-ex .ex {
   margin: 0;
+  color: var(--muted);
 }
 .orig .none {
   color: var(--muted);
