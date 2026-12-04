@@ -8,12 +8,11 @@
  * lists the same for every concept of a year. Dialects are marked with chips where not all share it.
  */
 import type { DetailEntry, PackedHistoryStep, SiteHistoryStep } from "../src/site-data.ts";
+import { esc } from "./html.ts";
 import { linesChange, readingChange, swapChange, textChange, wholeChange } from "./textdiff.ts";
 
 /** Field names in HISTORY_FIELDS order (src/history.ts). */
 const FIELD_NAMES = ["詞目", "讀音", "詞義", "例句", "翻譯", "詞性", "分類", "備註"];
-
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** Main wording of a source headword: 「𢼛門（搉門）」 → 𢼛門. */
 export const rawMain = (s: string) => s.split(/[（(【]/)[0]!.trim();

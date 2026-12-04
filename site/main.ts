@@ -1,6 +1,7 @@
 import "./style.css";
 import type { DetailChunk, DetailEntry, HistoryChunk, IndexWord, PackedHistoryStep, SiteErratum, SiteForm, SiteIndex, VarietyRow, YearLists } from "../src/site-data.ts";
 import { addReadings, splitAlso } from "./also.ts";
+import { esc } from "./html.ts";
 import { analyze, makeLexicon, tokenAt, type Lexicon, type Token } from "./analyze.ts";
 import {
   CHANGE_KINDS,
@@ -161,7 +162,6 @@ function saveDialects(s: Set<number>) {
 
 // ------------------------------------------------------------ html helpers
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const app = () => $("#app");
 

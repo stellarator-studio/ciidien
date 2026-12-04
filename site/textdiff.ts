@@ -7,10 +7,11 @@
  * the later text in `.hl`.
  */
 
+import { esc } from "./html.ts";
+
 /** 0 same, 1 only in the earlier text, 2 only in the later text */
 export type Op = [0 | 1 | 2, string];
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const hl = (s: string) => (s ? `<span class="hl">${esc(s)}</span>` : "");
 const del = (s: string) => (s ? `<span class="del">${esc(s)}</span>` : "");
 
