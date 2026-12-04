@@ -18,6 +18,7 @@ import { esc } from "./html.ts";
 import { analyze, makeLexicon, tokenAt, type Lexicon, type Token } from "./analyze.ts";
 import {
   CHANGE_KINDS,
+  CHANGE_SUBS,
   conceptHistory,
   expandSteps,
   historyHtml,
@@ -29,6 +30,7 @@ import {
   type ChangeClass,
   type HistoryContext,
   type HistoryInput,
+  type RecordItem,
   type Version,
 } from "./history.ts";
 import { indexBatches, Searcher, UNLEVELED, type Hit, type Indexed } from "./search.ts";
@@ -1568,14 +1570,13 @@ function renderAnalyze() {
 
 /** Section of each change class on the 異動紀錄 page: heading and what it lists. */
 const CHANGE_SECTIONS: Record<ChangeClass, [string, string]> = {
-  new: ["新增", "前一次公布的詞表沒有的詞條。"],
-  removed: ["刪除", "前一次公布的詞表有、這一年沒有的詞條。"],
-  moved: ["改列・合併", "換了級別或編號，或兩個編號合併成一個。"],
-  headword: ["詞目改寫", "主要的詞目寫法改了：換成別的字詞、增減字或調換次序。"],
-  hanzi: ["更改用字", "詞目或例句把某個字換成同音的另一個字，例如 濞 → 鼻：詞目的讀音不變；例句沒有標音，兩個字要在詞表的讀音裡同音（不計聲調）。"],
-  pinyin: ["讀音", "讀音有更動。"],
-  meaning: ["詞義・詞性・分類", "詞義說明、詞性或分類有更動。"],
-  other: ["例句・翻譯・其他寫法", "只更動例句、翻譯、備註，或詞目括號裡的其他寫法。"],
+  hanzi: [
+    "用字",
+    "詞目或例句把某個字換成同音的另一個字，例如 濞 → 鼻：詞目的讀音不變；例句沒有標音，兩個字要在詞表的讀音裡同音（不計聲調）。依換了哪個字分群，多的在前。",
+  ],
+  attr: ["詞目屬性", "新增、刪除、合併，換了級別或編號，詞性或分類有更動。"],
+  headword: ["詞目・讀音", "詞目改寫（換成別的字詞、增減字或調換次序）、詞目括號裡的其他寫法，或讀音有更動。"],
+  content: ["其他內容", "詞義說明、例句、翻譯或備註有更動。"],
 };
 
 /** Years with a 異動紀錄: every year with an earlier list. */
@@ -1603,9 +1604,10 @@ function loadChanges(y: number): Promise<YearChanges> {
 }
 
 /**
- * 異動紀錄 of one year: every concept that differs from the lists published before it, by the most
- * important kind of change (new, removed, moved or merged, headword hanzi, reading, meaning, the
- * rest), each with the same record as on the entry page. Filters: level and dialect.
+ * 異動紀錄 of one year: every concept that differs from the lists published before it, under each
+ * kind of change it has (new, removed, moved or merged, headword written anew, 更改用字, reading,
+ * meaning, the rest) with only the changes of that kind, as on the entry page; kinds with
+ * subgroups (CHANGE_SUBS, 更改用字 by swap) split into them. Filters: level and dialect.
  */
 async function renderChanges(year: number | undefined, level: number, d: number) {
   const y = year ?? idx.year;
@@ -1628,15 +1630,21 @@ async function renderChanges(year: number | undefined, level: number, d: number)
   // As if the year were the latest: what came after it is not compared.
   const ctx: HistoryContext = { ...historyContext(), year: y, snapshots: (idx.snapshots ?? []).filter(([z]) => z <= y) };
   const levels = ctx.snapshots.find(([z]) => z === y)?.[1] ?? [];
-  const groups = new Map<ChangeClass, string[]>(CHANGE_KINDS.map((k) => [k, []]));
-  const keep = (l: number, ds: Iterable<number>) => (level < 0 || l === level) && (d < 0 || [...ds].includes(d));
-  /** A concept's record of the year, as on its entry page; without detail only to sort it. */
-  const recordOf = (k: number, detail: boolean) => {
+  /** per class: subgroup → its list items (a concept once in each subgroup it has) */
+  const groups = new Map<ChangeClass, Map<string, string[]>>(CHANGE_KINDS.map((k) => [k, new Map()]));
+  const counts = new Map<ChangeClass, number>(CHANGE_KINDS.map((k) => [k, 0]));
+  const push = (c: ChangeClass, sub: string, li: string) => {
+    const g = groups.get(c)!;
+    (g.get(sub) ?? g.set(sub, []).get(sub)!).push(li);
+  };
+  const codeHtml = (l: number, code: string) => `<span class="code">${esc(LEVEL_SHORT[l] ?? "")} ${esc(code)}</span>`;
+  /** A concept's record of the year, as on its entry page. */
+  const recordOf = (k: number) => {
     const [l, code, category, entries] = data.concepts[k]!;
     const input: HistoryInput = {
       level: l,
       code,
-      detail,
+      detail: true,
       entries: entries.map(([dd, , , raw, gloss, examples, pos, note, packed]) => ({
         version: { d: dd, raw, gloss, examples, pos, note, category },
         steps: expandSteps(packed, { level: l, code, raw }),
@@ -1644,40 +1652,74 @@ async function renderChanges(year: number | undefined, level: number, d: number)
     };
     return conceptHistory(input, ctx).records.find((x) => x.place.year === y);
   };
+  let listed = 0;
+  let removed = 0;
   data.concepts.forEach(([l, code, , entries], k) => {
-    const rec = recordOf(k, false);
-    if (!rec || !rec.classes.size || !keep(l, rec.dialects)) return;
-    const cls = CHANGE_KINDS.find((c) => rec.classes.has(c))!;
+    if (level >= 0 && l !== level) return;
+    const rec = recordOf(k);
+    if (!rec || !rec.classes.size) return;
     const heads = [...new Map(entries.map(([, h, id]) => [`${h}|${id}`, [h, id] as const])).values()];
     const hw = heads.map(([h, id]) => (id ? `<a class="hw" href="#/w/${id}">${esc(h)}</a>` : `<span class="hw">${esc(h)}</span>`)).join(SEP);
-    groups.get(cls)!.push(`<li><span class="code">${esc(LEVEL_SHORT[l] ?? "")} ${esc(code)}</span><div>${hw}<div class="rec" data-k="${k}"><p class="what">載入中…</p></div></div></li>`);
+    let any = false;
+    // In each class only what is of that class, in each of its subgroups.
+    for (const c of CHANGE_KINDS) {
+      const items = rec.items.filter((x) => x.cls === c && (d < 0 || x.of?.includes(d)));
+      if (!items.length) continue;
+      any = true;
+      counts.set(c, counts.get(c)! + 1);
+      // In a subgroup only its own items too.
+      const subsOf = (x: RecordItem) => (x.subs?.length ? x.subs : [""]);
+      for (const sub of new Set(items.flatMap(subsOf))) {
+        const mine = items.filter((x) => subsOf(x).includes(sub));
+        push(c, sub, `<li>${codeHtml(l, code)}<div>${hw}<div class="rec">${recordItemsHtml({ ...rec, items: mine }, ctx)}</div></div></li>`);
+      }
+    }
+    if (any) listed++;
   });
   for (const [ry, l, code, gloss, gone, all] of data.removed) {
-    if (!keep(l, gone.map(([x]) => x))) continue;
+    if ((level >= 0 && l !== level) || (d >= 0 && !gone.some(([x]) => x === d))) continue;
     const hs = [...new Set(gone.map(([, h]) => h))];
     const who = gone.length < all.length ? `（${gone.map(([x]) => dialectName(x)).join("、")}）` : "";
-    groups
-      .get("removed")!
-      .push(
-        `<li><span class="code">${esc(LEVEL_SHORT[l] ?? "")} ${esc(code)}</span><div>${hs.map((h) => `<span class="hw gone">${esc(h)}</span>`).join(SEP)}<span class="what">${ry} 年度${esc(idx.levels[l] ?? "")} ${esc(code)}${esc(who)}，${y} 年度沒有。${esc(gloss)}</span></div></li>`,
-      );
+    removed++;
+    push(
+      "attr",
+      "刪除",
+      `<li>${codeHtml(l, code)}<div>${hs.map((h) => `<span class="hw gone">${esc(h)}</span>`).join(SEP)}<span class="what">${ry} 年度${esc(idx.levels[l] ?? "")} ${esc(code)}${esc(who)}，${y} 年度沒有。${esc(gloss)}</span></div></li>`,
+    );
   }
 
   const chip = (href: string, label: string, current: boolean) => `<a href="${href}"${current ? ` aria-current="page"` : ""}>${esc(label)}</a>`;
-  const total = [...groups.values()].reduce((n, g) => n + g.length, 0);
+  // An entry only removed is counted with the attributes too, as a concept would be.
+  counts.set("attr", counts.get("attr")! + removed);
+  const total = listed + removed;
+  const list = (lis: string[]) => `<ol class="wordlist changes">${lis.join("")}</ol>`;
+  const count = (n: number) => `<span class="fold-count">${n}</span>`;
   const sections = CHANGE_KINDS.map((c) => {
-    const items = groups.get(c)!;
-    if (!items.length) return "";
+    const n = counts.get(c)!;
+    if (!n) return "";
+    const g = groups.get(c)!;
+    // Subgroups in their order; 更改用字 by swap, the most frequent first.
+    const order = CHANGE_SUBS[c] ?? [];
+    const keys = [...g.keys()].sort((a, b) =>
+      c === "hanzi"
+        ? g.get(b)!.length - g.get(a)!.length || a.localeCompare(b)
+        : (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99),
+    );
     const [title, what] = CHANGE_SECTIONS[c];
-    const body = `<p class="what">${esc(what)}</p><ol class="wordlist changes">${items.join("")}</ol>`;
-    return `<details class="errata-group"><summary><h2>${esc(title)}（${items.length}）</h2></summary>${body}</details>`;
+    const body =
+      keys.length > 1 || c === "hanzi" || order.length
+        ? `<div class="cg-subs">${keys
+            .map((k) => `<details class="change-sub"><summary><span class="cs-title">${esc(k || "其他")}</span>${count(g.get(k)!.length)}</summary>${list(g.get(k)!)}</details>`)
+            .join("")}</div>`
+        : list(g.get(keys[0]!)!);
+    return `<details class="fold-card"><summary><h2>${esc(title)}</h2>${count(n)}</summary><p class="what">${esc(what)}</p>${body}</details>`;
   }).join("");
   app().innerHTML = `
     <article class="lists errata-page">
       <a class="back" href="${listsHash(y)}">← ${y === idx.year ? "" : `${y} 年度`}各級各腔詞表</a>
       <h1>${y} 年度異動紀錄</h1>
       ${yearChips(y, (x) => changesHash(x, level, d), changeYears())}
-      <p class="status">${esc(scopeNote(ctx))}每個詞義只列在最重要的一類，同一行列出它所有的更動。${
+      <p class="status">${esc(scopeNote(ctx))}一個詞義有幾類異動就列在幾類，每類只列那一類的更動。${
         y === idx.year ? "" : `詞目連到 ${idx.year} 年度的詞條頁，${idx.year} 年度已不在詞表上的沒有連結。`
       }</p>
       ${
@@ -1690,22 +1732,9 @@ async function renderChanges(year: number | undefined, level: number, d: number)
       <nav class="chips small" aria-label="腔">${chip(changesHash(y, level, -1), "全部腔", d < 0)}${idx.dialects
         .map((x, i) => chip(changesHash(y, level, i), x.name, i === d))
         .join("")}</nav>
-      <p class="status">${total} 筆：${CHANGE_KINDS.filter((c) => groups.get(c)!.length)
-        .map((c) => `${CHANGE_SECTIONS[c][0]} ${groups.get(c)!.length}`)
-        .join("、")}</p>
+      <p class="status">共 ${total} 筆。</p>
       ${sections || `<p class="status">沒有異動。</p>`}
     </article>`;
-  // What changed in each field: written when a section is opened.
-  app().querySelectorAll<HTMLDetailsElement>("details.errata-group").forEach((sec) =>
-    sec.addEventListener("toggle", () => {
-      if (!sec.open || sec.dataset.detailed) return;
-      sec.dataset.detailed = "1";
-      for (const x of sec.querySelectorAll<HTMLElement>(".rec[data-k]")) {
-        const rec = recordOf(Number(x.dataset.k), true);
-        if (rec) x.innerHTML = recordItemsHtml(rec, ctx);
-      }
-    }),
-  );
   window.scrollTo(0, 0);
 }
 

@@ -1338,6 +1338,85 @@ a.fh {
 .errata-group summary h2 {
   display: inline;
 }
+/* 異動紀錄: each class a card, its heading and count on one row; unfolded, what it lists, then its
+   subgroups (新增, 詞性, 濞 → 鼻 …) as rows with their counts, each unfolding its list. */
+.fold-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin: 0.6rem 0;
+}
+.fold-card > summary,
+.change-sub > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+  list-style: none;
+}
+.fold-card > summary::-webkit-details-marker,
+.change-sub > summary::-webkit-details-marker {
+  display: none;
+}
+/* A chevron: right when folded, down when open. */
+.fold-card > summary::before,
+.change-sub > summary::before {
+  content: "";
+  flex: none;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.fold-card[open] > summary::before,
+.change-sub[open] > summary::before {
+  transform: rotate(45deg);
+}
+.fold-card > summary {
+  padding: 0.75rem 0.9rem;
+}
+.fold-card > summary h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.05rem;
+}
+.fold-count {
+  flex: none;
+  min-width: 2.2em;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  font-size: 0.8rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.fold-card > .what {
+  margin: -0.3rem 0.9rem 0.6rem;
+}
+.fold-card > .wordlist {
+  margin: 0 0.9rem 0.6rem;
+}
+.cg-subs {
+  border-top: 1px solid var(--line);
+}
+.change-sub + .change-sub {
+  border-top: 1px solid var(--line);
+}
+.change-sub > summary {
+  padding: 0.5rem 0.9rem 0.5rem 1.6rem;
+}
+.cs-title {
+  flex: 1;
+  font-weight: 600;
+}
+.change-sub[open] > summary {
+  background: var(--accent-soft);
+}
+.change-sub > .wordlist {
+  margin: 0 0.9rem 0.4rem 1.6rem;
+}
 ol.errata {
   list-style: none;
   margin: 0;

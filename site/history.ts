@@ -88,12 +88,12 @@ export function pastVersions(current: Version, steps: SiteHistoryStep[]): Versio
 }
 
 /**
- * What a change is, most important first, for the 異動紀錄 page: new and removed entries, moved or
- * merged ones, the headword written anew, 更改用字 (hanzi swapped one for one in the headword or the
- * examples), reading, meaning (gloss, part of speech, category), then the rest (examples,
- * translations, notes, other wordings).
+ * What a change is, most important first, for the 異動紀錄 page: 用字 (hanzi swapped one for one in
+ * the headword or the examples), 詞目屬性 (new, removed, merged, moved to another level or code,
+ * part of speech, category: `attr`), 詞目・讀音 (the headword written anew, its other wordings, the
+ * reading: `headword`), then 其他內容 (gloss, examples, translations, notes: `content`).
  */
-export const CHANGE_KINDS = ["new", "removed", "moved", "headword", "hanzi", "pinyin", "meaning", "other"] as const;
+export const CHANGE_KINDS = ["hanzi", "attr", "headword", "content"] as const;
 export type ChangeClass = (typeof CHANGE_KINDS)[number];
 
 /** Categories without their number (3代詞 → 代詞), unless only the number changed. */
@@ -121,17 +121,20 @@ const DETAILED: [(v: Version) => string, (a: string, b: string) => string][] = [
 
 /** 例句 or 翻譯 with hanzi swapped: each swap once, 異 → 已、佢 → 厥. */
 function swapsChange(a: string, b: string): string {
-  const bs = b.split("\n");
-  const pairs = new Set(a.split("\n").flatMap((x, i) => (hanziSwaps(x, bs[i] ?? "") ?? []).map(([p, q]) => `${p}\0${q}`)));
-  return [...pairs].map((k) => swapChange(...(k.split("\0") as [string, string]))).join("、");
+  return swapLabels(a, b)
+    .map((k) => swapChange(...(k.split(" → ") as [string, string])))
+    .join("、");
 }
+
+/** The subgroup of a field's change: 詞義, 詞性, 例句 … (詞目 is only 其他寫法 here). */
+const subOf = (field: number, kind: number) => (field === 0 ? (kind === 3 ? "詞目改寫" : "詞目其他寫法") : FIELD_NAMES[field]!);
 
 /** One change of the outline (詞目改寫, 詞目更改用字, 詞目其他寫法, 例句新增, 讀音 …) and its class. */
 function change(field: number, kind: number): [string, ChangeClass] {
   if (kind === 4) return [`${FIELD_NAMES[field]}更改用字`, "hanzi"];
-  if (field === 0) return kind === 3 ? ["詞目改寫", "headword"] : ["詞目其他寫法", "other"];
+  if (field === 0) return [kind === 3 ? "詞目改寫" : "詞目其他寫法", "headword"];
   const name = FIELD_NAMES[field] + (kind === 1 ? "新增" : kind === 2 ? "刪除" : "");
-  return [name, field === 1 ? "pinyin" : field === 2 || field === 5 || field === 6 ? "meaning" : "other"];
+  return [name, field === 1 ? "headword" : field === 5 || field === 6 ? "attr" : "content"];
 }
 
 export interface HistoryInput {
@@ -172,6 +175,25 @@ export const dialectChips = (ctx: HistoryContext, ds: Iterable<number>) =>
 export interface RecordItem {
   dialects: number[];
   html: string;
+  /** the dialects it is about, all of them */
+  of?: number[];
+  /** the class of change it is (none for 沿用) */
+  cls?: ChangeClass;
+  /** the subgroups it goes in on the 異動紀錄 page: 換級別, 詞性, 濞 → 鼻 … */
+  subs?: string[];
+}
+
+/** Subgroups of a class on the 異動紀錄 page, in order (更改用字: one per swap, by count). */
+export const CHANGE_SUBS: Partial<Record<ChangeClass, string[]>> = {
+  attr: ["新增", "刪除", "合併", "換級別", "換編號", "詞性", "分類"],
+  headword: ["詞目改寫", "詞目其他寫法", "讀音"],
+  content: ["詞義", "例句", "翻譯", "備註"],
+};
+
+/** The hanzi swapped in a field's text, line by line: 「濞 → 鼻」 each once. */
+function swapLabels(a: string, b: string): string[] {
+  const bs = b.split("\n");
+  return [...new Set(a.split("\n").flatMap((x, i) => (hanziSwaps(x, bs[i] ?? "") ?? []).map(([p, q]) => `${p} → ${q}`)))];
 }
 
 /** What happened at `place`: one bullet per change, in order (where it came from, then the fields). */
@@ -302,14 +324,14 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
     // from first, then the fields in order. （無更動） only when no dialect changed.
     const unchanged = dialects.length > 0 && !changes.size ? "（無更動）" : "";
     const byItem = new Map<string, RecordItem & { rank: number }>();
-    const add = (d: number, rank: number, html: string) =>
-      (byItem.get(html) ?? byItem.set(html, { dialects: [], html, rank }).get(html)!).dialects.push(d);
+    const add = (d: number, rank: number, html: string, cls?: ChangeClass, subs?: string[]) =>
+      (byItem.get(html) ?? byItem.set(html, { dialects: [], html, rank, cls, subs }).get(html)!).dialects.push(d);
     for (const d of all) {
       const mine = list.filter((e) => e.dialects.includes(d));
       if (!mine.length) {
         if (!addedHere.includes(d)) continue;
-        add(d, 0, hl("新增"));
-        classes.add("new");
+        add(d, 0, hl("新增"), "attr", ["新增"]);
+        classes.add("attr");
         involved.add(d);
       } else if (mine.some((e) => e.merged)) {
         // 合併：114 年度・基礎級 7-39、中級 11-134, newest first, levels and codes marked (the
@@ -323,17 +345,19 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
           const short = sameYear && prev!.level === e.from.level;
           return `${sameYear ? "" : `${e.from.year} 年度・`}${hl(`${short ? "" : `${esc(ctx.levelName(e.from.level))} `}${esc(e.from.code)}`)}`;
         });
-        add(d, 0, `合併：${at.join("、")}${unchanged}`);
+        add(d, 0, `合併：${at.join("、")}${unchanged}`, "attr", ["合併"]);
       } else if (mine.length === 1 && mine[0]!.from.level === place.level && mine[0]!.from.code === place.code) {
         add(d, 0, `沿用 ${hl(`${mine[0]!.from.year} 年度`)}${unchanged}`);
       } else {
         // 改列：113 年度・高級 8-156 → 中級, levels and codes marked.
         const from = mine.map((e) => `${e.from.year} 年度・${hl(`${esc(ctx.levelName(e.from.level))} ${esc(e.from.code)}`)}`).join("、");
-        add(d, 0, `改列：${from} → ${hl(esc(ctx.levelName(place.level)))}${unchanged}`);
+        add(d, 0, `改列：${from} → ${hl(esc(ctx.levelName(place.level)))}${unchanged}`, "attr", [
+          mine.some((e) => e.from.level !== place.level) ? "換級別" : "換編號",
+        ]);
       }
       const kept = mine.length === 1 && !mine[0]!.merged && mine[0]!.from.level === place.level && mine[0]!.from.code === place.code;
       if (mine.length && !kept) {
-        classes.add("moved");
+        classes.add("attr");
         involved.add(d);
       }
       for (const [name, { field, kind, cls, ds, texts }] of changes) {
@@ -343,21 +367,24 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
         // 讀音：faiˋ → faiˊ, the earlier text grey, what is new marked (src/textdiff.ts).
         const pair = [...texts].find(([, tds]) => tds.includes(d))?.[0];
         if (pair === undefined) {
-          add(d, 1 + field, esc(name));
+          add(d, 1 + field, esc(name), cls, [subOf(field, kind)]);
           continue;
         }
         const [was, now] = pair.split("\0") as [string, string];
-        add(d, 1 + field, `${esc(name)}：${(kind === 4 && field !== 0 ? swapsChange : DETAILED[field]![1])(was, now)}`);
+        // 更改用字 by swap (the headword's spacing aside: it may differ too).
+        const flat = (x: string) => (field === 0 ? x.replace(/\s+/g, "") : x);
+        const subs = cls === "hanzi" ? swapLabels(flat(was), flat(now)) : [subOf(field, kind)];
+        add(d, 1 + field, `${esc(name)}：${(kind === 4 && field !== 0 ? swapsChange : DETAILED[field]![1])(was, now)}`, cls, subs);
       }
     }
     const shown = new Set([...byItem.values()].flatMap((x) => x.dialects));
     const items = [...byItem.values()]
       .sort((x, y) => x.rank - y.rank || x.dialects[0]! - y.dialects[0]!)
-      .map(({ dialects: ds, html }) => ({ dialects: ds.length === shown.size ? [] : ds, html }));
+      .map(({ dialects: ds, html, cls, subs }) => ({ dialects: ds.length === shown.size ? [] : ds, of: ds, html, cls, subs }));
     records.push({ place, items, classes, dialects: involved });
   }
   for (const [key, { place, ds }] of added)
-    if (!into.has(key)) records.push({ place, items: [{ dialects: [], html: hl("新增") }], classes: new Set(["new"]), dialects: new Set(ds) });
+    if (!into.has(key)) records.push({ place, items: [{ dialects: [], of: ds, html: hl("新增"), cls: "attr", subs: ["新增"] }], classes: new Set(["attr"]), dialects: new Set(ds) });
   return { past: [...past.values()], records };
 }
 
@@ -409,23 +436,26 @@ export interface HistoryHtml {
 
 /** Short names of the change classes, at the right of a 資料來源 heading. */
 const CLASS_SHORT: Record<ChangeClass, string> = {
-  new: "新增",
-  removed: "刪除",
-  moved: "改列・合併",
-  headword: "詞目改寫",
-  hanzi: "更改用字",
-  pinyin: "讀音",
-  meaning: "詞義",
-  other: "例句・其他",
+  hanzi: "用字",
+  attr: "詞目屬性",
+  headword: "詞目・讀音",
+  content: "其他內容",
 };
+
+/** Badges of the subgroups shown by name: what changed of the attributes, headword and reading. */
+const SUB_SHORT: Record<string, string> = { 詞目其他寫法: "其他寫法" };
 
 /** What changed at a list entry, against the lists before it: its classes, or 無更動. */
 function statusHtml(r: HistoryRecord | undefined): string {
   if (!r) return "";
   if (!r.classes.size) return `<span class="hist-status same">無更動</span>`;
-  return `<span class="hist-status">${CHANGE_KINDS.filter((k) => r.classes.has(k))
-    .map((k) => `<span class="badge chg">${CLASS_SHORT[k]}</span>`)
-    .join("")}</span>`;
+  // The attributes, headword and reading by what changed (新增, 合併, 詞性, 讀音 …), the rest by class.
+  const labels = CHANGE_KINDS.filter((k) => r.classes.has(k)).flatMap((k) => {
+    const subs = new Set(r.items.filter((x) => x.cls === k).flatMap((x) => x.subs ?? []));
+    const named = k === "attr" || k === "headword" ? CHANGE_SUBS[k]!.filter((x) => subs.has(x)) : [];
+    return named.length ? named.map((x) => SUB_SHORT[x] ?? x) : [CLASS_SHORT[k]];
+  });
+  return `<span class="hist-status">${labels.map((x) => `<span class="badge chg">${x}</span>`).join("")}</span>`;
 }
 
 const byPlace = (a: { place: Place }, b: { place: Place }) =>
