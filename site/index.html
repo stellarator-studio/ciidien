@@ -28,8 +28,14 @@
       <nav class="links">
         <a class="nav" href="#/analyze">分析</a>
         <a class="nav" href="#/lists">詞表</a>
+        <a class="nav" href="#/phonology">音韻</a>
         <a class="nav" href="#/about">關於</a>
       </nav>
+      <!-- How readings show on every page (site/pinyin.ts): 調型 or 調值, 連讀變調 or not. -->
+      <div class="tonebox">
+        <button type="button" class="tone-toggle" aria-label="聲調標示" aria-expanded="false" aria-controls="tonepanel"></button>
+        <div id="tonepanel" class="tonepanel" hidden></div>
+      </div>
     </header>
     <main id="app"><p class="status">載入中…</p></main>
     <script type="module" src="./main.ts"></script>

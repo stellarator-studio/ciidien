@@ -1,0 +1,122 @@
+/**
+ * Readings as the reader wants them, on every page: tones as 調型 marks (as written) or as 調值
+ * numbers raised after the syllable, and optionally the 連讀變調 (→ the new tone). The choice is kept
+ * in the browser; every reading is a `.fp` span carrying its text, dialect and variety, so a new
+ * choice redraws them in place.
+ */
+import type { DialectId } from "../src/model.ts";
+import { pieces, sandhiOfPieces, toneOf, toneSystem, type ToneDisplay, type ToneSystem } from "../src/phonology.ts";
+import { esc } from "./html.ts";
+
+const STORE = "ciidien.tones";
+
+let display: ToneDisplay = load();
+
+function load(): ToneDisplay {
+  try {
+    const x = JSON.parse(localStorage.getItem(STORE) ?? "{}") as Partial<ToneDisplay>;
+    return { values: x.values === true, sandhi: x.sandhi === true };
+  } catch {
+    return { values: false, sandhi: false };
+  }
+}
+
+export const toneDisplay = (): ToneDisplay => ({ ...display });
+
+/** The mark of a 調值 in the system (33 is + where the dialect has no tone of 33), else the number. */
+function markOf(sys: ToneSystem, value: string, checked: boolean): string {
+  const t = sys.tones.find((x) => x.value === value && x.checked === checked && x.mark);
+  return t ? t.mark : value === "33" ? "+" : value;
+}
+
+/** A reading's HTML (no wrapper) in dialect `dialect`, variety `variety` ("" = the base). */
+export function pinyinInner(p: string, dialect: DialectId, variety = "", opts: ToneDisplay = display): string {
+  if (!opts.values && !opts.sandhi) return esc(p);
+  const sys = toneSystem(dialect, variety);
+  const ps = pieces(p);
+  const changed = opts.sandhi ? sandhiOfPieces(dialect, variety, ps) : [];
+  return ps
+    .map(({ text, syllable: s }, i) => {
+      const tone = s && toneOf(sys, s);
+      if (!s || !tone) return esc(text);
+      const short = (v: string) => (sys.underline && s.checked ? `<u>${v}</u>` : v);
+      const to = changed[i];
+      if (opts.values) return `${esc(s.letters)}<sup class="tv">${short(tone.value)}${to ? `<span class="sd">→${short(to)}</span>` : ""}</sup>`;
+      if (!to) return esc(text);
+      const m = markOf(sys, to, s.checked);
+      return `${esc(text)}<sup class="sd${/\d/.test(m) ? " num" : ""}">→${esc(m)}</sup>`;
+    })
+    .join("");
+}
+
+/** A reading in a `.fp` span that follows the display choice. */
+export const pinyinSpan = (p: string, dialect: DialectId, variety = "", cls = "fp") =>
+  `<span class="${cls}" data-p="${esc(p)}" data-dl="${dialect}"${variety ? ` data-v="${esc(variety)}"` : ""}>${pinyinInner(p, dialect, variety)}</span>`;
+
+/** Redraw the readings under `root` (after a new choice). */
+export function refreshPinyin(root: ParentNode = document) {
+  root.querySelectorAll<HTMLElement>("[data-p][data-dl]").forEach((x) => {
+    x.innerHTML = pinyinInner(x.dataset.p!, x.dataset.dl as DialectId, x.dataset.v ?? "");
+  });
+}
+
+/** The header's 聲調 menu: 調型｜調值, 本調｜變調, and a link to 音韻. */
+const PANEL = `<p class="filter-label">標示</p>
+  <nav class="levels" aria-label="聲調標示"><button type="button" data-tone="marks" title="以調型符號標示（ˊ ˇ ˋ ^ +），同原資料">調型 ˊ</button><button type="button" data-tone="values" title="以調值數字標示，寫在音節右上">調值 ²⁴</button></nav>
+  <p class="filter-label">連讀變調</p>
+  <nav class="levels" aria-label="連讀變調"><button type="button" data-tone="plain" title="只標本調">本調</button><button type="button" data-tone="sandhi" title="依客語變調規則標出前字變調">變調 →</button></nav>
+  <p class="tone-more"><a href="#/phonology">各腔聲調與變調規則</a></p>`;
+
+function syncControls() {
+  const pressed: Record<string, boolean> = { marks: !display.values, values: display.values, plain: !display.sandhi, sandhi: display.sandhi };
+  document.querySelectorAll<HTMLButtonElement>("[data-tone]").forEach((b) => b.setAttribute("aria-pressed", String(pressed[b.dataset.tone!])));
+  const toggle = document.querySelector<HTMLButtonElement>(".tone-toggle");
+  if (!toggle) return;
+  // Phones show only a glyph of the choice (ˊ or ²⁴, → for 變調): the header has little room.
+  toggle.innerHTML = `<span class="tt-long">${display.values ? "調值" : "調型"}${display.sandhi ? "・變調" : ""}</span><span class="tt-short" aria-hidden="true">${
+    display.values ? "²⁴" : "ˊ"
+  }${display.sandhi ? "→" : ""}</span>`;
+  toggle.title = `讀音標示：${display.values ? "調值" : "調型"}${display.sandhi ? "，標出連讀變調" : ""}`;
+  toggle.classList.toggle("active", display.values || display.sandhi);
+}
+
+/**
+ * The 聲調 menu in the header (beside the links, so it stays in view on every page): opens from
+ * its button, closes on Escape, a click elsewhere or another page; a choice redraws every reading.
+ */
+export function setupToneControls() {
+  const box = document.querySelector<HTMLElement>(".tonebox");
+  if (!box) return;
+  const toggle = box.querySelector<HTMLButtonElement>(".tone-toggle")!;
+  const panel = box.querySelector<HTMLElement>(".tonepanel")!;
+  panel.innerHTML = PANEL;
+  syncControls();
+  const setOpen = (open: boolean) => {
+    panel.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+  };
+  toggle.addEventListener("click", () => setOpen(toggle.getAttribute("aria-expanded") !== "true"));
+  document.addEventListener("click", (ev) => {
+    if (!box.contains(ev.target as Node)) setOpen(false);
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && !panel.hidden) {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+  window.addEventListener("hashchange", () => setOpen(false));
+  panel.addEventListener("click", (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("[data-tone]");
+    if (!b) return;
+    const k = b.dataset.tone;
+    display = k === "marks" || k === "values" ? { ...display, values: k === "values" } : { ...display, sandhi: k === "sandhi" };
+    try {
+      localStorage.setItem(STORE, JSON.stringify(display));
+    } catch {
+      // private mode: the choice lasts for the page
+    }
+    syncControls();
+    refreshPinyin();
+  });
+}
