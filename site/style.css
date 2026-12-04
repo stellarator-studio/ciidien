@@ -478,6 +478,30 @@ button[aria-pressed="true"] {
   font-size: 0.9rem;
 }
 
+/* 各腔對照: the word's readings (發音), and beside them the dialect's other wordings (其他說法),
+   that column only where some dialect has any. */
+.readings .rdcol {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.readings .wdcol {
+  display: none;
+}
+.readings.two .wdcol {
+  display: block;
+  flex: 0 0 38%;
+  min-width: 0;
+}
+/* A wording with its variety tags stays on one line; the list breaks between wordings. */
+.readings .wdcol .form {
+  white-space: nowrap;
+}
+.readings.two > li.cols {
+  padding: 0.1rem 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
 .meta.other {
   color: var(--muted);
   font-size: 0.95rem;
