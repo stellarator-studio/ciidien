@@ -629,11 +629,6 @@ a.fh {
   border-bottom: 1px solid var(--line);
 }
 
-.glosses .src {
-  display: block;
-  color: var(--muted);
-  font-size: 0.8rem;
-}
 
 .also-head {
   margin-top: 1.2rem;
@@ -692,7 +687,8 @@ a.fh {
   text-decoration: none;
 }
 
-.also-title .badge.dc {
+.also-title .badge.dc,
+.glosses .gloss .badge.dc {
   margin: 0 0 0 0.3rem;
   font-size: 0.7rem;
   vertical-align: 0.1em;
@@ -1217,17 +1213,6 @@ a.fh {
   padding: 0.3rem 0 0.5rem;
   color: var(--fg);
 }
-.orig-heads {
-  list-style: none;
-  margin: 0 0 0.3rem;
-  padding: 0;
-}
-.orig-heads li {
-  padding: 0.1rem 0;
-}
-.orig-heads .raw {
-  margin-right: 0.6rem;
-}
 .orig .badge.dc {
   font-size: 0.7rem;
 }
@@ -1254,12 +1239,8 @@ a.fh {
   margin: 0;
   padding-left: 1.2rem;
 }
-.orig-ex .ex,
-.orig-ex .tr {
+.orig-ex .ex {
   margin: 0;
-}
-.orig-ex .tr {
-  color: var(--muted);
 }
 .orig .none {
   color: var(--muted);
@@ -1280,19 +1261,29 @@ a.fh {
 .hist-items li {
   padding: 0.05rem 0;
 }
+/* Grey text, what matters in the text colour: the year and level kept or moved from, 新增, the later text. */
+.hist-items li {
+  color: var(--muted);
+}
+.hist-items .hl {
+  color: var(--fg);
+}
+.hist-items .del {
+  text-decoration: line-through;
+}
+/* The dialects the bullets below are about. */
+.hist-who {
+  margin: 0.3rem 0 0;
+}
+.hist-who .badge.dc {
+  font-size: 0.7rem;
+  margin: 0 0.2rem 0 0;
+}
 /* Inside the 異動紀錄 page's word list: plain bullets, not list rows. */
 .wordlist .hist-items li {
   display: list-item;
   border: 0;
   padding: 0.05rem 0;
-}
-.hist-items .badge.dc {
-  font-size: 0.7rem;
-  margin: 0 0 0 0.3rem;
-  vertical-align: 0.1em;
-}
-.hist-items .badge.dc + .badge.dc {
-  margin-left: 0.2rem;
 }
 .entry > .id {
   margin-top: 1.5rem;
