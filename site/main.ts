@@ -1,5 +1,17 @@
 import "./style.css";
-import type { DetailChunk, DetailEntry, HistoryChunk, IndexWord, PackedHistoryStep, SiteErratum, SiteForm, SiteIndex, VarietyRow, YearLists } from "../src/site-data.ts";
+import type {
+  DetailChunk,
+  DetailEntry,
+  HistoryChunk,
+  IndexWord,
+  PackedHistoryStep,
+  SiteErratum,
+  SiteForm,
+  SiteIndex,
+  VarietyRow,
+  YearChanges,
+  YearLists,
+} from "../src/site-data.ts";
 import { ERRATUM_KINDS } from "../src/errata.ts";
 import { addReadings, splitAlso } from "./also.ts";
 import { esc } from "./html.ts";
@@ -204,7 +216,7 @@ function mainReadings(w: IndexWord): [number, string][] {
 interface Route {
   page: "search" | "entry" | "about" | "lists" | "list" | "analyze" | "errata" | "changes";
   id?: number;
-  /** errata page: year (undefined = the latest with errata); lists pages: year (undefined = the latest) */
+  /** errata page: year (undefined = the latest with errata); lists and changes pages: year (undefined = the latest) */
   year?: number;
   q?: string;
   lv?: Set<number>;
@@ -227,9 +239,10 @@ function parseRoute(): Route {
   const ls = path!.match(/^\/lists(?:\/(\d{3}))?$/);
   if (ls) return { page: "lists", year: ls[1] ? Number(ls[1]) : undefined };
   if (path === "/analyze") return { page: "analyze" };
-  if (path === "/changes") {
+  const ch = path!.match(/^\/changes(?:\/(\d{3}))?$/);
+  if (ch) {
     const num = (k: string) => (params.has(k) && /^\d$/.test(params.get(k)!) ? Number(params.get(k)) : -1);
-    return { page: "changes", level: num("lv"), dialect: num("d") };
+    return { page: "changes", year: ch[1] ? Number(ch[1]) : undefined, level: num("lv"), dialect: num("d") };
   }
   const e = path!.match(/^\/errata(?:\/(\d{3}))?$/);
   if (e) return { page: "errata", year: e[1] ? Number(e[1]) : undefined };
@@ -257,7 +270,7 @@ async function render() {
   if (r.page === "list") return r.year && r.year !== idx.year ? renderPastList(r.year, r.level!, r.dialect!, r.variety ?? 0) : renderList(r.level!, r.dialect!, r.variety ?? 0);
   if (r.page === "analyze") return renderAnalyze();
   if (r.page === "errata") return renderErrata(r.year);
-  if (r.page === "changes") return renderChanges(r.level ?? -1, r.dialect ?? -1);
+  if (r.page === "changes") return renderChanges(r.year, r.level ?? -1, r.dialect ?? -1);
   document.title = "植碘 ciidien・客語認證詞彙查詢";
   return renderSearch(r.q ?? "", r.lv ?? new Set());
 }
@@ -1044,8 +1057,8 @@ function listsHtml(m: ListsMatrix): string {
         <p>原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a></p>
       </details>
       ${
-        latest && idx.snapshots?.some(([y]) => y < idx.year)
-          ? `<p class="errata-link"><a href="#/changes">異動紀錄</a>：${idx.year} 年度和前一次公布的詞表相比，新增、刪除、改列和修改的詞條。</p>`
+        changeYears().includes(m.year)
+          ? `<p class="errata-link"><a href="${changesHash(m.year)}">異動紀錄</a>：${m.year} 年度和前一次公布的詞表相比，新增、刪除、改列和修改的詞條。</p>`
           : ""
       }
       ${
@@ -1562,106 +1575,132 @@ const CHANGE_SECTIONS: Record<ChangeClass, [string, string]> = {
   other: ["例句・翻譯・其他寫法", "只更動例句、翻譯、備註，或詞目括號裡的其他寫法。"],
 };
 
+/** Years with a 異動紀錄: every year with an earlier list. */
+const changeYears = () => (idx.snapshots ?? []).slice(1).map(([y]) => y);
+
+const changesHash = (y: number, lv = -1, d = -1) => {
+  const q = new URLSearchParams();
+  if (lv >= 0) q.set("lv", String(lv));
+  if (d >= 0) q.set("d", String(d));
+  return `#/changes${y === idx.year ? "" : `/${y}`}${q.toString() ? `?${q}` : ""}`;
+};
+
+const changesCache = new Map<number, Promise<YearChanges>>();
+function loadChanges(y: number): Promise<YearChanges> {
+  if (!changesCache.has(y)) {
+    changesCache.set(
+      y,
+      fetch(`data/changes/${y}.json`).then((r) => {
+        if (!r.ok) throw new Error(`${r.status} changes/${y}.json`);
+        return r.json() as Promise<YearChanges>;
+      }),
+    );
+  }
+  return changesCache.get(y)!;
+}
+
 /**
- * 異動紀錄: every concept of the latest year that differs from the lists published before it,
- * by the most important kind of change (new, removed, moved or merged, headword hanzi, reading,
- * meaning, the rest), each with the outline of its entry page. Filters: level and dialect.
+ * 異動紀錄 of one year: every concept that differs from the lists published before it, by the most
+ * important kind of change (new, removed, moved or merged, headword hanzi, reading, meaning, the
+ * rest), each with the same record as on the entry page. Filters: level and dialect.
  */
-async function renderChanges(level: number, d: number) {
-  document.title = "異動紀錄・植碘 ciidien";
-  const ctx = historyContext();
-  if (!ctx.snapshots.some(([y]) => y < idx.year)) {
-    app().innerHTML = `<p class="status">沒有更早的詞表可以比較。<a href="#/lists">看詞表</a></p>`;
+async function renderChanges(year: number | undefined, level: number, d: number) {
+  const y = year ?? idx.year;
+  document.title = `${y} 年度異動紀錄・植碘 ciidien`;
+  if (!changeYears().includes(y)) {
+    app().innerHTML = `<p class="status">${y} 年度沒有更早的詞表可以比較。<a href="#/lists">看詞表</a></p>`;
     return;
   }
   app().innerHTML = `<p class="status">載入中…</p>`;
-  // Lists each level was compared with: the latest earlier year that published it.
-  const before = (l: number) => Math.max(0, ...ctx.snapshots.filter(([y, ls]) => y < idx.year && ls.includes(l)).map(([y]) => y));
-  const pastYears = [...new Set(idx.levels.map((_, l) => before(l)).filter(Boolean))];
-  const [chunks, pasts] = await Promise.all([
-    Promise.all(Array.from({ length: Math.ceil(idx.concepts.length / idx.chunkSize) }, (_, n) => historyChunk(n))),
-    Promise.all(pastYears.map(loadPast)),
-  ]);
+  let data: YearChanges;
+  try {
+    data = await loadChanges(y);
+  } catch {
+    app().innerHTML = `<p class="status">異動紀錄載入失敗，請重新整理。</p>`;
+    return;
+  }
   const r = parseRoute();
-  if (r.page !== "changes" || r.level !== level || r.dialect !== d) return;
+  if (r.page !== "changes" || (r.year ?? idx.year) !== y || r.level !== level || r.dialect !== d) return;
 
+  // As if the year were the latest: what came after it is not compared.
+  const ctx: HistoryContext = { ...historyContext(), year: y, snapshots: (idx.snapshots ?? []).filter(([z]) => z <= y) };
+  const levels = ctx.snapshots.find(([z]) => z === y)?.[1] ?? [];
   const groups = new Map<ChangeClass, string[]>(CHANGE_KINDS.map((k) => [k, []]));
   const keep = (l: number, ds: Iterable<number>) => (level < 0 || l === level) && (d < 0 || [...ds].includes(d));
-  /** The latest year's record of a concept, as on its entry page; without details only to sort it. */
-  const recordOf = (ci: number, detail?: DetailEntry[]) => {
-    const [mask, packed] = chunks[Math.floor(ci / idx.chunkSize)]?.[ci % idx.chunkSize] ?? [0, []];
-    const ds = idx.dialects.map((_, x) => x).filter((x) => mask & (1 << x));
-    return { ds, rec: conceptHistory(historyInput(ci, packed, detail ?? ds), ctx).records.find((x) => x.place.year === idx.year) };
+  /** A concept's record of the year, as on its entry page; without detail only to sort it. */
+  const recordOf = (k: number, detail: boolean) => {
+    const [l, code, category, entries] = data.concepts[k]!;
+    const input: HistoryInput = {
+      level: l,
+      code,
+      detail,
+      entries: entries.map(([dd, , , raw, gloss, examples, pos, note, packed]) => ({
+        version: { d: dd, raw, gloss, examples, pos, note, category },
+        steps: expandSteps(packed, { level: l, code, raw }),
+      })),
+    };
+    return conceptHistory(input, ctx).records.find((x) => x.place.year === y);
   };
-  idx.concepts.forEach(([l, code], ci) => {
-    const { ds, rec } = recordOf(ci);
+  data.concepts.forEach(([l, code, , entries], k) => {
+    const rec = recordOf(k, false);
     if (!rec || !rec.classes.size || !keep(l, rec.dialects)) return;
-    const cls = CHANGE_KINDS.find((k) => rec.classes.has(k))!;
-    const heads = ds.map((x) => headwordOf(ci, x));
-    const words = [...new Map(heads.filter((w): w is IndexWord => !!w).map((w) => [w[0], w])).values()];
-    const hw = words.map((w) => `<a class="hw" href="#/w/${w[0]}">${esc(w[1])}</a>`).join(SEP);
-    groups.get(cls)!.push(`<li><span class="code">${esc(LEVEL_SHORT[l] ?? "")} ${esc(code)}</span><div>${hw}<div class="rec" data-ci="${ci}"><p class="what">載入中…</p></div></div></li>`);
+    const cls = CHANGE_KINDS.find((c) => rec.classes.has(c))!;
+    const heads = [...new Map(entries.map(([, h, id]) => [`${h}|${id}`, [h, id] as const])).values()];
+    const hw = heads.map(([h, id]) => (id ? `<a class="hw" href="#/w/${id}">${esc(h)}</a>` : `<span class="hw">${esc(h)}</span>`)).join(SEP);
+    groups.get(cls)!.push(`<li><span class="code">${esc(LEVEL_SHORT[l] ?? "")} ${esc(code)}</span><div>${hw}<div class="rec" data-k="${k}"><p class="what">載入中…</p></div></div></li>`);
   });
-  // Removed: entries of the compared lists that the latest year does not continue.
-  pastYears.forEach((y, k) => {
-    const p = pasts[k]!;
-    p.data.concepts.forEach(([l, code, , gloss], ci) => {
-      if (before(l) !== y) return;
-      const gone = idx.dialects.map((_, x) => x).filter((x) => pastBase(p, ci, x)?.[5] === 0);
-      if (!gone.length || !keep(l, gone)) return;
-      const all = idx.dialects.map((_, x) => x).filter((x) => p.byEntry.has(`${ci}|${x}`));
-      const hs = [...new Set(gone.map((x) => pastBase(p, ci, x)![3]))];
-      const who = gone.length < all.length ? `（${gone.map(dialectName).join("、")}）` : "";
-      groups
-        .get("removed")!
-        .push(
-          `<li><span class="code">${esc(LEVEL_SHORT[l] ?? "")} ${esc(code)}</span><div>${hs.map((h) => `<span class="hw gone">${esc(h)}</span>`).join(SEP)}<span class="what">${y} 年度${esc(idx.levels[l] ?? "")} ${esc(code)}${esc(who)}，${idx.year} 年度沒有。${esc(gloss)}</span></div></li>`,
-        );
-    });
-  });
+  for (const [ry, l, code, gloss, gone, all] of data.removed) {
+    if (!keep(l, gone.map(([x]) => x))) continue;
+    const hs = [...new Set(gone.map(([, h]) => h))];
+    const who = gone.length < all.length ? `（${gone.map(([x]) => dialectName(x)).join("、")}）` : "";
+    groups
+      .get("removed")!
+      .push(
+        `<li><span class="code">${esc(LEVEL_SHORT[l] ?? "")} ${esc(code)}</span><div>${hs.map((h) => `<span class="hw gone">${esc(h)}</span>`).join(SEP)}<span class="what">${ry} 年度${esc(idx.levels[l] ?? "")} ${esc(code)}${esc(who)}，${y} 年度沒有。${esc(gloss)}</span></div></li>`,
+      );
+  }
 
-  const hash = (lv: number, dd: number) => {
-    const q = new URLSearchParams();
-    if (lv >= 0) q.set("lv", String(lv));
-    if (dd >= 0) q.set("d", String(dd));
-    return `#/changes${q.toString() ? `?${q}` : ""}`;
-  };
   const chip = (href: string, label: string, current: boolean) => `<a href="${href}"${current ? ` aria-current="page"` : ""}>${esc(label)}</a>`;
   const total = [...groups.values()].reduce((n, g) => n + g.length, 0);
-  const sections = CHANGE_KINDS.map((k) => {
-    const items = groups.get(k)!;
+  const sections = CHANGE_KINDS.map((c) => {
+    const items = groups.get(c)!;
     if (!items.length) return "";
-    const [title, what] = CHANGE_SECTIONS[k];
+    const [title, what] = CHANGE_SECTIONS[c];
     const body = `<p class="what">${esc(what)}</p><ol class="wordlist changes">${items.join("")}</ol>`;
     return `<details class="errata-group"><summary><h2>${esc(title)}（${items.length}）</h2></summary>${body}</details>`;
   }).join("");
   app().innerHTML = `
     <article class="lists errata-page">
-      <a class="back" href="#/lists">← 各級各腔詞表</a>
-      <h1>${idx.year} 年度異動紀錄</h1>
-      <p class="status">${esc(scopeNote(ctx))}每個詞義只列在最重要的一類，同一行列出它所有的更動。</p>
-      <nav class="chips small" aria-label="級別">${chip(hash(-1, d), "全部級別", level < 0)}${idx.levels
-        .map((_, l) => chip(hash(l, d), LEVEL_SHORT[l]!, l === level))
+      <a class="back" href="${listsHash(y)}">← ${y === idx.year ? "" : `${y} 年度`}各級各腔詞表</a>
+      <h1>${y} 年度異動紀錄</h1>
+      ${yearChips(y, (x) => changesHash(x, level, d), changeYears())}
+      <p class="status">${esc(scopeNote(ctx))}每個詞義只列在最重要的一類，同一行列出它所有的更動。${
+        y === idx.year ? "" : `詞目連到 ${idx.year} 年度的詞條頁，${idx.year} 年度已不在詞表上的沒有連結。`
+      }</p>
+      ${
+        levels.length > 1
+          ? `<nav class="chips small" aria-label="級別">${chip(changesHash(y, -1, d), "全部級別", level < 0)}${levels
+              .map((l) => chip(changesHash(y, l, d), LEVEL_SHORT[l]!, l === level))
+              .join("")}</nav>`
+          : ""
+      }
+      <nav class="chips small" aria-label="腔">${chip(changesHash(y, level, -1), "全部腔", d < 0)}${idx.dialects
+        .map((x, i) => chip(changesHash(y, level, i), x.name, i === d))
         .join("")}</nav>
-      <nav class="chips small" aria-label="腔">${chip(hash(level, -1), "全部腔", d < 0)}${idx.dialects
-        .map((x, i) => chip(hash(level, i), x.name, i === d))
-        .join("")}</nav>
-      <p class="status">${total} 筆：${CHANGE_KINDS.filter((k) => groups.get(k)!.length)
-        .map((k) => `${CHANGE_SECTIONS[k][0]} ${groups.get(k)!.length}`)
+      <p class="status">${total} 筆：${CHANGE_KINDS.filter((c) => groups.get(c)!.length)
+        .map((c) => `${CHANGE_SECTIONS[c][0]} ${groups.get(c)!.length}`)
         .join("、")}</p>
       ${sections || `<p class="status">沒有異動。</p>`}
     </article>`;
-  // The records need the entries' text: loaded when a section is opened.
+  // What changed in each field: written when a section is opened.
   app().querySelectorAll<HTMLDetailsElement>("details.errata-group").forEach((sec) =>
-    sec.addEventListener("toggle", async () => {
+    sec.addEventListener("toggle", () => {
       if (!sec.open || sec.dataset.detailed) return;
       sec.dataset.detailed = "1";
-      const recs = [...sec.querySelectorAll<HTMLElement>(".rec[data-ci]")];
-      const details = await Promise.all(recs.map((x) => conceptDetail(Number(x.dataset.ci))));
-      recs.forEach((x, i) => {
-        const { rec } = recordOf(Number(x.dataset.ci), details[i]);
+      for (const x of sec.querySelectorAll<HTMLElement>(".rec[data-k]")) {
+        const rec = recordOf(Number(x.dataset.k), true);
         if (rec) x.innerHTML = recordItemsHtml(rec, ctx);
-      });
+      }
     }),
   );
   window.scrollTo(0, 0);

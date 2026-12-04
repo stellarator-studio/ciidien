@@ -7,7 +7,7 @@
  * with what changed in each (src/textdiff.ts), per group of dialects with the same record. The 異動紀錄 page
  * lists the same for every concept of a year. Dialects are marked with chips where not all share it.
  */
-import type { DetailEntry, PackedHistoryStep, SiteHistoryStep } from "../src/site-data.ts";
+import type { DetailEntry, PackedHistoryStep, SiteHistoryStep, Snapshot } from "../src/site-data.ts";
 import { esc } from "./html.ts";
 import { linesChange, readingChange, swapChange, textChange, wholeChange } from "./textdiff.ts";
 
@@ -138,7 +138,7 @@ export interface HistoryContext {
   levelName: (l: number) => string;
   dialectName: (d: number) => string;
   /** [year, levels] of every snapshot */
-  snapshots: [number, number[]][];
+  snapshots: Snapshot[];
 }
 
 export interface Place {
@@ -204,8 +204,9 @@ interface PastEntry {
   versions: Version[];
 }
 
-/** The level was on an earlier year's lists: an entry with no earlier version there is new. */
-export const coveredBefore = (snapshots: [number, number[]][], year: number, level: number) => snapshots.some(([y, ls]) => y < year && ls.includes(level));
+/** The dialect's list of the level was published before `year`: an entry with no earlier version there is new. */
+export const coveredBefore = (snapshots: Snapshot[], year: number, level: number, d: number) =>
+  snapshots.some(([y, ls, missing]) => y < year && ls.includes(level) && !missing?.some(([l, x]) => l === level && x === d));
 
 /** The earlier list entries of one latest concept and the 異動紀錄 of every place it went through. */
 export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: PastEntry[]; records: HistoryRecord[] } {
@@ -231,7 +232,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
 
   for (const { version, steps } of c.entries) {
     const d = version.d;
-    if (!steps.length && coveredBefore(ctx.snapshots, ctx.year, c.level)) added.push(d);
+    if (!steps.length && coveredBefore(ctx.snapshots, ctx.year, c.level, d)) added.push(d);
     const versions = pastVersions(version, steps);
     const placeOf = (i: number): Place => (i < 0 ? current : { year: steps[i]![1], level: steps[i]![2], code: steps[i]![3] });
     steps.forEach((s, i) => {
@@ -387,7 +388,15 @@ const byPlace = (a: { place: Place }, b: { place: Place }) =>
 /** 比對 113–115 年度的詞表（113：高級；…） */
 export function scopeNote(ctx: HistoryContext): string {
   const years = ctx.snapshots.map(([y]) => y);
-  return `比對 ${years[0]}–${years.at(-1)} 年度的詞表（${ctx.snapshots.map(([y, ls]) => `${y}：${ls.map(ctx.levelName).join("、")}`).join("；")}），每個級別和它前一次公布的版本比較。`;
+  // 112：基礎級（沒有大埔）、初級（沒有大埔）、中級…
+  const levels = ([, ls, missing]: Snapshot) =>
+    ls
+      .map((l) => {
+        const no = (missing ?? []).filter(([x]) => x === l).map(([, d]) => ctx.dialectName(d));
+        return `${ctx.levelName(l)}${no.length ? `（沒有${no.join("、")}）` : ""}`;
+      })
+      .join("、");
+  return `比對 ${years[0]}–${years.at(-1)} 年度的詞表（${ctx.snapshots.map((s) => `${s[0]}：${levels(s)}`).join("；")}），每個級別和它前一次公布的版本比較。`;
 }
 
 /** The entry page's part: earlier list entries and 異動紀錄 of the word's concepts. */

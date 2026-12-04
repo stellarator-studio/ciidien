@@ -33,13 +33,19 @@ export function fieldValue(e: Entry, f: HistoryField): string {
 /** How a field changed: 0 edited, 1 added (empty before), 2 removed (empty after), 3 headword written with other hanzi. */
 export type ChangeKind = 0 | 1 | 2 | 3;
 
+/**
+ * Headword and pinyin as compared: the source's spacing is not a change (「ginˋ  zongˊ」 with two
+ * spaces, 「fiedˋ (hiedˋ)」 and 「fiedˋ(hiedˋ)」).
+ */
+const spacing = (s: string) => s.replace(/\s+/g, " ").replace(/\s*([(（])\s*/g, "$1").replace(/\s*([)）])/g, "$1").trim();
+
 /** [field number, kind] for each field that differs. A headword whose main hanzi stays and whose other wordings change is 0. */
 export function changedFields(earlier: Entry, later: Entry): [number, ChangeKind][] {
   const out: [number, ChangeKind][] = [];
   HISTORY_FIELDS.forEach((f, i) => {
     const a = fieldValue(earlier, f);
     const b = fieldValue(later, f);
-    if (a === b) return;
+    if (a === b || ((f === "headword" || f === "pinyin") && spacing(a) === spacing(b))) return;
     if (f === "headword") out.push([i, mainHanzi(earlier) !== mainHanzi(later) ? 3 : 0]);
     else out.push([i, !a ? 1 : !b ? 2 : 0]);
   });
@@ -60,10 +66,10 @@ export interface HistoryStep {
  * For every entry of the latest year: its earlier versions, newest first, each linked to the
  * version it became. Every year is linked to the state just before it (`linkSnapshots`).
  */
-export function buildHistory(snapshots: Map<number, Entry[]>): Map<Entry, HistoryStep[]> {
+export function buildHistory(snapshots: Map<number, Entry[]>, linked = linkSnapshots(snapshots)): Map<Entry, HistoryStep[]> {
   const years = [...snapshots.keys()].sort((a, b) => a - b);
   const preds = new Map<Entry, { from: Entry; merged: boolean }[]>();
-  for (const links of linkSnapshots(snapshots).values()) {
+  for (const links of linked.values()) {
     for (const l of links) preds.set(l.to, [...(preds.get(l.to) ?? []), { from: l.from, merged: l.merged }]);
   }
   const out = new Map<Entry, HistoryStep[]>();

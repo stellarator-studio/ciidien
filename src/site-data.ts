@@ -54,6 +54,12 @@ export type IndexWord = [
  */
 export type VarietyRow = [number, number, number, number, string, number];
 
+/**
+ * One year's lists: [year, levels published, lists missing [level, dialect index][] (a level some
+ * dialects did not publish that year: 112 大埔 基礎級, 初級; left out when none)]
+ */
+export type Snapshot = [number, number[], [number, number][]?];
+
 export interface SiteIndex {
   year: number;
   built: string;
@@ -75,8 +81,8 @@ export interface SiteIndex {
   varietyRows: VarietyRow[];
   /** years with errata (errata/<year>.json) */
   errataYears: number[];
-  /** [year, levels published] of every snapshot, oldest first: how far back history/ can look */
-  snapshots: [number, number[]][];
+  /** every snapshot, oldest first: how far back history/ can look */
+  snapshots: Snapshot[];
 }
 
 /**
@@ -115,6 +121,30 @@ export type PackedHistoryStep = [number, number, ...(number | string | null | [n
  * index; the entries, in dialect order) and per entry its steps, newest first.
  */
 export type HistoryChunk = [number, PackedHistoryStep[][]][];
+
+/**
+ * One entry of a concept on a 異動紀錄 page (YearChanges), as the year lists it:
+ * [dialect index, hanzi of its headword, word ID of the latest year it continues as (0 = no longer
+ * listed), raw [headword, pinyin], gloss, examples [text, translation, tag], pos, note,
+ * steps to the entries of the lists before it it continues (PackedHistoryStep, one step back)]
+ */
+export type ChangeEntry = [number, string, number, [string, string], string, [string, string, string][], string[], string, PackedHistoryStep[]];
+
+/**
+ * changes/<year>.json: the 異動紀錄 of one year against the lists in force before it, written for
+ * every year with an earlier list. Records are made on the site (site/history.ts conceptHistory),
+ * the same as on the entry page.
+ * - concepts: the year's concepts where something changed (an entry new, moved, merged or edited):
+ *   [level, code, category, entries]
+ * - removed: entries of the lists before, of the levels the year publishes, that it does not
+ *   continue, per concept there: [year, level, code, gloss, gone [dialect index, hanzi][],
+ *   dialect indices of the concept there]
+ */
+export interface YearChanges {
+  year: number;
+  concepts: [number, string, string, ChangeEntry[]][];
+  removed: [number, number, string, string, [number, string][], number[]][];
+}
 
 /**
  * One row of an earlier year's list (YearLists), with what is already known left out:
