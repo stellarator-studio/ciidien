@@ -9,6 +9,7 @@
  */
 import type { DetailEntry, PackedHistoryStep, SiteHistoryStep, Snapshot } from "../src/site-data.ts";
 import { esc } from "./html.ts";
+import { hanziSwaps } from "../src/history.ts";
 import { linesChange, readingChange, swapChange, textChange, wholeChange } from "./textdiff.ts";
 
 /** Field names in HISTORY_FIELDS order (src/history.ts). */
@@ -88,10 +89,11 @@ export function pastVersions(current: Version, steps: SiteHistoryStep[]): Versio
 
 /**
  * What a change is, most important first, for the 異動紀錄 page: new and removed entries, moved or
- * merged ones, headword hanzi, reading, meaning (gloss, part of speech, category), then the rest
- * (examples, translations, notes, other wordings).
+ * merged ones, the headword written anew, 更改用字 (hanzi swapped one for one in the headword or the
+ * examples), reading, meaning (gloss, part of speech, category), then the rest (examples,
+ * translations, notes, other wordings).
  */
-export const CHANGE_KINDS = ["new", "removed", "moved", "headword", "pinyin", "meaning", "other"] as const;
+export const CHANGE_KINDS = ["new", "removed", "moved", "headword", "hanzi", "pinyin", "meaning", "other"] as const;
 export type ChangeClass = (typeof CHANGE_KINDS)[number];
 
 /** Categories without their number (3代詞 → 代詞), unless only the number changed. */
@@ -117,9 +119,17 @@ const DETAILED: [(v: Version) => string, (a: string, b: string) => string][] = [
   [(v) => v.note, textChange],
 ];
 
-/** One change of the outline (詞目用字, 詞目其他寫法, 例句新增, 讀音 …) and its class. */
+/** 例句 or 翻譯 with hanzi swapped: each swap once, 異 → 已、佢 → 厥. */
+function swapsChange(a: string, b: string): string {
+  const bs = b.split("\n");
+  const pairs = new Set(a.split("\n").flatMap((x, i) => (hanziSwaps(x, bs[i] ?? "") ?? []).map(([p, q]) => `${p}\0${q}`)));
+  return [...pairs].map((k) => swapChange(...(k.split("\0") as [string, string]))).join("、");
+}
+
+/** One change of the outline (詞目改寫, 詞目更改用字, 詞目其他寫法, 例句新增, 讀音 …) and its class. */
 function change(field: number, kind: number): [string, ChangeClass] {
-  if (field === 0) return kind === 3 ? ["詞目用字", "headword"] : ["詞目其他寫法", "other"];
+  if (kind === 4) return [`${FIELD_NAMES[field]}更改用字`, "hanzi"];
+  if (field === 0) return kind === 3 ? ["詞目改寫", "headword"] : ["詞目其他寫法", "other"];
   const name = FIELD_NAMES[field] + (kind === 1 ? "新增" : kind === 2 ? "刪除" : "");
   return [name, field === 1 ? "pinyin" : field === 2 || field === 5 || field === 6 ? "meaning" : "other"];
 }
@@ -222,6 +232,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
   /** each place reached: where it came from, the dialects on the main line, their changes */
   interface Change {
     field: number;
+    kind: number;
     cls: ChangeClass;
     ds: number[];
     /** "earlier\0later" → dialects (with detail) */
@@ -261,7 +272,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
       const later = s[0] < 0 ? version : versions[s[0]]!;
       for (const [f, kind] of s[5]) {
         const [name, cls] = change(f, kind);
-        const ch = t.changes.get(name) ?? t.changes.set(name, { field: f, cls, ds: [], texts: new Map() }).get(name)!;
+        const ch = t.changes.get(name) ?? t.changes.set(name, { field: f, kind, cls, ds: [], texts: new Map() }).get(name)!;
         ch.ds.push(d);
         const text = DETAILED[f]?.[0];
         if (c.detail && text) {
@@ -325,7 +336,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
         classes.add("moved");
         involved.add(d);
       }
-      for (const [name, { field, cls, ds, texts }] of changes) {
+      for (const [name, { field, kind, cls, ds, texts }] of changes) {
         if (!ds.includes(d)) continue;
         classes.add(cls);
         involved.add(d);
@@ -336,7 +347,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
           continue;
         }
         const [was, now] = pair.split("\0") as [string, string];
-        add(d, 1 + field, `${esc(name)}：${DETAILED[field]![1](was, now)}`);
+        add(d, 1 + field, `${esc(name)}：${(kind === 4 && field !== 0 ? swapsChange : DETAILED[field]![1])(was, now)}`);
       }
     }
     const shown = new Set([...byItem.values()].flatMap((x) => x.dialects));
@@ -401,7 +412,8 @@ const CLASS_SHORT: Record<ChangeClass, string> = {
   new: "新增",
   removed: "刪除",
   moved: "改列・合併",
-  headword: "詞目改字",
+  headword: "詞目改寫",
+  hanzi: "更改用字",
   pinyin: "讀音",
   meaning: "詞義",
   other: "例句・其他",

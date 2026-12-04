@@ -22,7 +22,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
-import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, type HistoryStep } from "../src/history.ts";
+import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, sameSound, type HistoryStep } from "../src/history.ts";
 import { linkSnapshots, previousState } from "../src/link.ts";
 import { compareCodes, groupConcepts, headHanzi, parseIds, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
@@ -72,7 +72,8 @@ const readSnapshot = (y: string): Entry[] =>
 const snapshots = new Map(years.map((y) => [Number(y), readSnapshot(y)]));
 const entries = snapshots.get(Number(year))!;
 const linked = linkSnapshots(snapshots);
-const history = buildHistory(snapshots, linked);
+const sound = sameSound(snapshots);
+const history = buildHistory(snapshots, linked, sound);
 const readSources = (y: string) => JSON.parse(readFileSync(join(SNAP, y, "sources.json"), "utf8")) as SourceFile[];
 const sources = readSources(year);
 const ids = new Map(parseIds(readFileSync(join(ROOT, "data/ids.tsv"), "utf8")).map((r) => [r.key, r.id]));
@@ -341,7 +342,7 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
   const steps = new Map<Entry, HistoryStep[]>();
   for (const l of links) {
     const s = steps.get(l.to) ?? steps.set(l.to, []).get(l.to)!;
-    s.push({ entry: l.from, parent: -1, merged: l.merged, changes: changedFields(l.from, l.to) });
+    s.push({ entry: l.from, parent: -1, merged: l.merged, changes: changedFields(l.from, l.to, sound) });
   }
   // New: the dialect's list of that level was published before (112 has no 大埔 基礎級).
   const coveredBefore = (e: Entry) => [...publishedLists].some(([z, ls]) => z < y && ls.has(`${e.level}|${e.dialect}`));
