@@ -1,5 +1,5 @@
 /** Client-side search over merged words. */
-import { hanziLength, toneless } from "../src/notation.ts";
+import { hanziLength, pinyinAlternatives, toneless } from "../src/notation.ts";
 import type { IndexWord, SiteIndex } from "../src/site-data.ts";
 
 /** Level filter value for words not on the certified list (they have no level of their own). */
@@ -17,37 +17,31 @@ export interface Indexed {
   glossParts: string[];
   /** [dialect index, " syl syl " (tones removed, one per alternative)] */
   pinyin: [number, string][];
+  /** [dialect index, hanzi]: the headword's earlier hanzi (SiteIndex.oldHanzi) */
+  old: [number, string][];
 }
 
 export interface Hit {
   word: IndexWord;
   level: number;
   score: number;
-  via: "headword" | "variant" | "pinyin" | "gloss";
+  via: "headword" | "variant" | "old" | "pinyin" | "gloss";
+  /** for `old`: the earlier hanzi that matched */
+  old?: string;
 }
 
 /**
- * Expand "/" alternatives into separate readings, tones removed:
- * per-syllable ("shed/shid vud" → "shed vud", "shid vud") or, when every part
- * has `length` syllables, whole forms ("lo sid/lo siid" → "lo sid", "lo siid").
+ * The readings of a romanisation for search (pinyinAlternatives, `length` = the hanzi count), tones
+ * removed, each with a space before and after.
  */
 export function readings(pinyin: string, length: number, limit = 16): string[] {
-  // Most readings have no alternatives: one reading, tones removed (the search index is built from
-  // some 40,000 of them at start-up, so this path is kept cheap).
-  if (!pinyin.includes("/")) return [` ${toneless(pinyin.replace(/[、，,]/g, " "))} `];
-  // " / " separates whole-form alternatives written in parentheses in the source.
-  if (pinyin.includes(" / ")) return pinyin.split(" / ").flatMap((p) => readings(p, length, limit)).slice(0, limit);
-  const plain = toneless(pinyin).replace(/[、，,]/g, " ");
-  const whole = plain.split("/");
-  if (whole.length > 1 && whole.every((w) => w.trim().split(/\s+/).length === length)) {
-    return whole.map((w) => ` ${w.trim()} `);
-  }
-  let out = [""];
-  for (const s of plain.split(" ").filter(Boolean)) {
-    const alts = s.split("/").filter(Boolean);
-    out = out.flatMap((prefix) => alts.map((a) => (prefix ? `${prefix} ${a}` : a))).slice(0, limit);
-  }
-  return out.map((r) => ` ${r} `);
+  const plain = pinyin.replace(/[、，,]/g, " ");
+  // Most readings have no alternatives (the search index is built from some 40,000 of them at
+  // start-up, so this path is kept cheap).
+  if (!plain.includes("/")) return [` ${toneless(plain)} `];
+  return pinyinAlternatives(plain, length, limit)
+    .slice(0, limit)
+    .map((r) => ` ${toneless(r)} `);
 }
 
 /**
@@ -56,7 +50,9 @@ export function readings(pinyin: string, length: number, limit = 16): string[] {
  */
 export function* indexBatches(index: SiteIndex, size = 500): Generator<Indexed[]> {
   // Headwords of a local variety only (六堆「鴨胲仔」) are on the certified list too.
-  const varietyHeads = new Set((index.varietyRows ?? []).filter((r) => r[5]).map((r) => r[3]));
+  const varietyHeads = new Set(index.varietyRows.filter((r) => r[5]).map((r) => r[3]));
+  const old = new Map<number, [number, string][]>();
+  for (const [id, hanzi, ds] of index.oldHanzi) for (const d of ds) (old.get(id) ?? old.set(id, []).get(id)!).push([d, hanzi]);
   const item = (w: IndexWord): Indexed => {
     const certified = w[5].length > 0 || varietyHeads.has(w[0]);
     const concepts = [w[2], ...(w[8] ?? []).map(([c]) => c)].map((c) => index.concepts[c]!);
@@ -68,7 +64,7 @@ export function* indexBatches(index: SiteIndex, size = 500): Generator<Indexed[]
     const dialects = [...new Set([...w[3].map(([d]) => d), ...(w[6] ?? []), ...(w[8] ?? []).flatMap(([, , m]) => m)])];
     // Only certified words are found by their gloss: the others share it with their headword.
     const glossText = certified ? gloss : "";
-    return { w, level: certified ? Math.min(...levels) : UNLEVELED, levels, dialects, gloss: glossText, glossParts: glossText.split(/[，、；;。．\s（）()「」]+/).filter(Boolean), pinyin };
+    return { w, level: certified ? Math.min(...levels) : UNLEVELED, levels, dialects, gloss: glossText, glossParts: glossText.split(/[，、；;。．\s（）()「」]+/).filter(Boolean), pinyin, old: old.get(w[0]) ?? [] };
   };
   for (let i = 0; i < index.words.length; i += size) yield index.words.slice(i, i + size).map(item);
 }
@@ -95,6 +91,7 @@ function searchAll(items: Indexed[], query: string, levels: Set<number>, dialect
     if (dialects.size && !it.dialects.some((d) => dialects.has(d))) continue;
     let score = Infinity;
     let via: Hit["via"] = "headword";
+    let oldHit: string | undefined;
     if (latin) {
       for (const [d, p] of it.pinyin) {
         if (!okDialect(d)) continue;
@@ -113,13 +110,19 @@ function searchAll(items: Indexed[], query: string, levels: Set<number>, dialect
         const s = alt === q ? 1 : alt.startsWith(q) ? 2.5 : alt.includes(q) ? 3.5 : Infinity;
         if (s < score) [score, via] = [s, "variant"];
       }
+      // Earlier hanzi of the headword (濞 for 鼻): just after its other wordings.
+      for (const [d, old] of it.old) {
+        if (!okDialect(d)) continue;
+        const s = old === q ? 1.5 : old.startsWith(q) ? 2.75 : old.includes(q) ? 3.75 : Infinity;
+        if (s < score) [score, via, oldHit] = [s, "old", old];
+      }
       if (score === Infinity) {
         if (it.glossParts.includes(q)) [score, via] = [4, "gloss"];
         else if (it.gloss.includes(q)) [score, via] = [5, "gloss"];
       }
     }
     if (score < Infinity) {
-      hits.push({ word: it.w, level: it.level, score, via });
+      hits.push({ word: it.w, level: it.level, score, via, ...(via === "old" ? { old: oldHit } : {}) });
       matched.push(it);
     }
   }
@@ -137,8 +140,8 @@ const queryKey = (q: string) => {
 
 /**
  * Search as the user types. Every rule matches a substring of the query's key (headword, other
- * wording, gloss or toneless reading containing it), so when the key only grows, with the same
- * filters, the new hits are among the previous ones and only those are searched again.
+ * wording, earlier hanzi, gloss or toneless reading containing it), so when the key only grows,
+ * with the same filters, the new hits are among the previous ones and only those are searched again.
  */
 export class Searcher {
   private last?: { key: string; filters: string; matched: Indexed[] };

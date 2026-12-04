@@ -17,15 +17,18 @@
  * other four dialects all agree on replaces the list's own.
  *
  * Usage: npm run extract -- [year ...]      (default: 115)
+ * Only the latest year (of those given and data/snapshots) gets word IDs.
  * Parse issues go to .work/reports/extract-<year>.tsv for review.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { ERRATUM_KINDS, formatErrata, type Erratum } from "../src/errata.ts";
 import { extractSheet, type Correction, type Field, type PrivateUseHit, type PuaMap } from "../src/extract.ts";
-import { assignWordIds, compareCodes, formatIds, groupConcepts, parseIds } from "../src/merge.ts";
-import { DIALECTS, LEVELS, type DialectId, type Entry, type Issue, type Level, type SourceFile } from "../src/model.ts";
+import { assignWordIds, conceptKey, formatIds, groupConcepts, parseIds } from "../src/merge.ts";
+import { compareCodes, DIALECTS, LEVELS, type DialectId, type Entry, type Issue, type Level, type SourceFile } from "../src/model.ts";
+import { isPrivateUse } from "../src/notation.ts";
 import { readWorkbook } from "../src/raw/spreadsheet.ts";
+import { formatTsv, parseTsv } from "../src/tsv.ts";
 
 const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
 const RAW = join(ROOT, ".work/raw");
@@ -44,11 +47,7 @@ interface ManifestRow {
   zip_url: string;
 }
 
-function readTsv<T>(path: string): T[] {
-  const [head, ...rows] = readFileSync(path, "utf8").split("\n").filter(Boolean);
-  const cols = head!.split("\t");
-  return rows.map((r) => Object.fromEntries(r.split("\t").map((v, i) => [cols[i], v])) as T);
-}
+const readTsv = <T>(path: string) => parseTsv(readFileSync(path, "utf8")) as T[];
 
 interface PuaRow {
   codepoint: string;
@@ -59,7 +58,7 @@ interface PuaRow {
 const puaChar = (r: PuaRow) => String.fromCodePoint(parseInt(r.codepoint.replace(/^U\+/, ""), 16));
 
 function readPua(rows: PuaRow[]): PuaMap {
-  return new Map(rows.map((r) => [puaChar(r), r.replacement ?? ""]));
+  return new Map(rows.map((r) => [puaChar(r), r.replacement]));
 }
 
 interface CorrectionRow {
@@ -73,9 +72,8 @@ interface CorrectionRow {
   reason: string;
 }
 
-/** Corrections of one year (the year column may list several: "114,115"); "\n" in from/to is a line break. */
+/** Corrections of one year (the year column may list several: "114,115"). */
 function readCorrections(year: string): (Correction & { reason: string })[] {
-  const unescape = (s: string | undefined) => (s ?? "").replace(/\\n/g, "\n");
   return readTsv<CorrectionRow>(CORRECTIONS_TSV)
     .filter((r) => r.year.split(",").includes(year))
     .map((r) => ({
@@ -83,9 +81,9 @@ function readCorrections(year: string): (Correction & { reason: string })[] {
       level: Number(r.level) as Level,
       code: r.code,
       field: r.field as Field,
-      from: unescape(r.from),
-      to: unescape(r.to),
-      reason: r.reason ?? "",
+      from: r.from,
+      to: r.to,
+      reason: r.reason,
     }));
 }
 
@@ -151,15 +149,11 @@ const POS_FROM_OTHER_DIALECTS: { year: number; dialect: DialectId; level: Level 
  * concept and they all give the same part of speech, use theirs. Returns the entries changed.
  */
 function fixPosFromOtherDialects(entries: Entry[]): { entry: Entry; from: string[] }[] {
-  const byConcept = new Map<string, Entry[]>();
-  for (const e of entries) {
-    const k = `${e.year}|${e.level}|${e.code}`;
-    (byConcept.get(k) ?? byConcept.set(k, []).get(k)!).push(e);
-  }
+  const byConcept = new Map(groupConcepts(entries).map((c) => [c.key, c.entries]));
   const changed: { entry: Entry; from: string[] }[] = [];
   for (const e of entries) {
     if (!POS_FROM_OTHER_DIALECTS.some((l) => l.year === e.year && l.dialect === e.dialect && l.level === e.level)) continue;
-    const others = byConcept.get(`${e.year}|${e.level}|${e.code}`)!.filter((o) => o.dialect !== e.dialect);
+    const others = byConcept.get(conceptKey(e))!.filter((o) => o.dialect !== e.dialect);
     if (others.length !== DIALECTS.length - 1) continue;
     const pos = new Set(others.map((o) => o.pos.join("、")));
     if (pos.size !== 1 || others[0]!.pos.length === 0 || others[0]!.pos.join("、") === e.pos.join("、")) continue;
@@ -229,6 +223,9 @@ function sortEntries(list: Entry[]): Entry[] {
 function main(): void {
   const years = process.argv.slice(2).filter((a) => /^\d{3}$/.test(a));
   if (years.length === 0) years.push("115");
+  /** the latest year, whose words get IDs: of those given and those in data/snapshots */
+  const snapshotYears = existsSync(join(DATA, "snapshots")) ? readdirSync(join(DATA, "snapshots")).filter((y) => /^\d{3}$/.test(y)) : [];
+  const latest = [...years, ...snapshotYears].sort().at(-1)!;
   const manifest = readTsv<ManifestRow>(join(RAW, "manifest.tsv"));
   const ids = existsSync(IDS) ? parseIds(readFileSync(IDS, "utf8")) : [];
   const aliases = existsSync(ALIASES) ? readTsv<AliasRow>(ALIASES) : [];
@@ -248,7 +245,14 @@ function main(): void {
         const res = extractSheet(Number(year), f.saved_path, sheet, { pua, contractions, corrections });
         if (res.skipped) issues.push({ where: `${f.saved_path}#${sheet.name}`, kind: "skipped sheet", detail: res.skipped });
         if (res.entries.length && res.level !== undefined && res.dialect) {
-          sources.push({ dialect: res.dialect, level: res.level, file: basename(f.saved_path), sheet: sheet.name.trim(), zipUrl: f.zip_url });
+          sources.push({
+            dialect: res.dialect,
+            level: res.level,
+            file: basename(f.saved_path),
+            sheet: sheet.name.trim(),
+            zipUrl: f.zip_url,
+            ...(res.unpublished ? { unpublished: res.unpublished } : {}),
+          });
         }
         entries.push(...res.entries);
         issues.push(...res.issues);
@@ -288,7 +292,8 @@ function main(): void {
     writeFileSync(join(outDir, "errata.tsv"), formatErrata(errata));
 
     const concepts = groupConcepts(entries);
-    const added = assignWordIds(concepts, ids);
+    // Word IDs are for the latest year's words, the site's pages; earlier years link to those.
+    const added = year === latest ? assignWordIds(concepts, ids) : 0;
 
     // IDs of this year whose word no longer exists: a correction changed its hanzi.
     // When the corrected key has an ID of its own, the old one becomes an alias of it.
@@ -299,7 +304,7 @@ function main(): void {
     // 「A、B」 or 「A／B」 parsed as one wording before it was split (四縣【A、B】, 「毋好䀴相（毋好看相／毋好䀴相）」): now the word A.
     const splitKey = (key: string) => key.replace(/^((?:[^:]*:){3}[^、／]*)[、／].*$/, "$1");
     for (const r of ids) {
-      if (!r.key.startsWith(`${year}:`) || current.has(r.key) || aliased.has(r.id)) continue;
+      if (year !== latest || !r.key.startsWith(`${year}:`) || current.has(r.key) || aliased.has(r.id)) continue;
       const fix = [
         { key: fixKey(r.key), reason: "private-use character fixed" },
         { key: splitKey(r.key), reason: "several wordings split" },
@@ -314,10 +319,7 @@ function main(): void {
     // Private-use characters with no entry in data/mapping/pua.tsv.
     const unmapped = new Map<string, number>();
     for (const e of entries) {
-      for (const ch of JSON.stringify(e)) {
-        const cp = ch.codePointAt(0)!;
-        if ((cp >= 0xe000 && cp <= 0xf8ff) || cp >= 0xf0000) unmapped.set(ch, (unmapped.get(ch) ?? 0) + 1);
-      }
+      for (const ch of JSON.stringify(e)) if (isPrivateUse(ch)) unmapped.set(ch, (unmapped.get(ch) ?? 0) + 1);
     }
     for (const [ch, n] of unmapped) issues.push({ where: "all", kind: "private-use char", detail: `U+${ch.codePointAt(0)!.toString(16).toUpperCase()} ×${n}` });
 
@@ -339,7 +341,7 @@ function main(): void {
   }
   writeFileSync(IDS, formatIds(ids));
   aliases.sort((a, b) => Number(a.id) - Number(b.id));
-  writeFileSync(ALIASES, ["id\tsame_as\treason", ...aliases.map((a) => `${a.id}\t${a.same_as}\t${a.reason}`)].join("\n") + "\n");
+  writeFileSync(ALIASES, formatTsv(["id", "same_as", "reason"], aliases));
 }
 
 main();

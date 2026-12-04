@@ -3,26 +3,8 @@
  * with the same meaning (data/mapping/same-word.tsv): readings there that agree with the word's
  * own readings are shown together with them; only the conflicting ones stay under the other concept.
  */
+import { hanziLength, pinyinAlternatives } from "../src/notation.ts";
 import type { DetailEntry, SiteForm } from "../src/site-data.ts";
-
-/**
- * Readings a pinyin field allows, tones kept. "/" gives per-syllable alternatives
- * ("zuiˇ/zuiˊ muiˋ" → "zuiˇ muiˋ", "zuiˊ muiˋ"), or whole forms when every part has the same
- * number of syllables ("lo^ sid/lo^ siid"); " / " always separates whole forms.
- */
-export function pinyinAlternatives(pinyin: string): string[] {
-  return pinyin.split(" / ").flatMap((part) => {
-    const syllables = (s: string) => s.trim().split(/\s+/).filter(Boolean);
-    const whole = part.split("/").map(syllables);
-    if (whole.length > 1 && whole[0]!.length > 1 && whole.every((w) => w.length === whole[0]!.length)) return whole.map((w) => w.join(" "));
-    let out = [""];
-    for (const s of syllables(part)) {
-      const alts = s.split("/").filter(Boolean);
-      out = out.flatMap((pre) => alts.map((a) => (pre ? `${pre} ${a}` : a)));
-    }
-    return out;
-  });
-}
 
 /** 饒平 "卓蘭、平鎮" is both varieties. */
 const varietyKeys = (v: string) => (v === "卓蘭、平鎮" ? ["卓蘭", "平鎮"] : [v]);
@@ -51,12 +33,13 @@ export function splitAlso(hanzi: string, own: Map<number, SiteForm[]>, entries: 
   const extraReadings = new Map<number, [string, string[]][]>();
   const kept = new Map<number, SiteForm[]>();
   const push = <T>(m: Map<number, T[]>, d: number, x: T) => (m.get(d) ?? m.set(d, []).get(d)!).push(x);
+  const length = hanziLength(hanzi);
   for (const [d, forms] of entries.map((e) => [e[0], e[1].filter((f) => f[0] === hanzi)] as const)) {
     for (const f of forms) {
       const mine = own.get(d) ?? [];
-      const alts = pinyinAlternatives(f[1]);
+      const alts = pinyinAlternatives(f[1], length);
       const keys = varietyKeys(f[2]);
-      const known = keys.map((v) => mine.filter((g) => varietyKeys(g[2]).includes(v)).flatMap((g) => pinyinAlternatives(g[1])));
+      const known = keys.map((v) => mine.filter((g) => varietyKeys(g[2]).includes(v)).flatMap((g) => pinyinAlternatives(g[1], length)));
       if (known.some((k) => k.length > 0 && !alts.some((a) => k.includes(a)))) {
         push(kept, d, f);
         continue;

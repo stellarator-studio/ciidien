@@ -68,6 +68,22 @@ describe("changedFields", () => {
     expect(changedFields(withEx("好", "hoˋ", "異好。"), withEx("好", "hoˋ", "異好，"))).toEqual([[3, 0]]);
     expect(changedFields(withEx("好", "hoˋ", "好。"), withEx("好", "hoˋ", "盡好。"))).toEqual([[3, 0]]);
   });
+
+  it("marks a field the earlier list does not publish as 5, not added", () => {
+    const earlier: Entry = { ...withEx("好", "hoˋ", "好。"), year: 111 };
+    const later: Entry = { ...earlier, year: 112, pos: ["形容詞"], gloss: "美好。", examples: [{ text: "好。", translation: "好。" }] };
+    const unpublished = (e: Entry) => (e.year === 111 ? (["pos", "translations"] as const) : undefined);
+    expect(changedFields(earlier, later, undefined, unpublished)).toEqual([
+      [2, 1],
+      [4, 5],
+      [5, 5],
+    ]);
+    expect(changedFields(earlier, later)).toEqual([
+      [2, 1],
+      [4, 1],
+      [5, 1],
+    ]);
+  });
 });
 
 describe("hanziSwaps", () => {

@@ -10,6 +10,7 @@
 import type { DetailEntry, PackedHistoryStep, SiteHistoryStep, Snapshot } from "../src/site-data.ts";
 import { esc } from "./html.ts";
 import { hanziSwaps } from "../src/history.ts";
+import { compareCodes } from "../src/model.ts";
 import { linesChange, readingChange, swapChange, textChange, wholeChange } from "./textdiff.ts";
 
 /** Field names in HISTORY_FIELDS order (src/history.ts). */
@@ -293,6 +294,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
       t.dialects.push(d);
       const later = s[0] < 0 ? version : versions[s[0]]!;
       for (const [f, kind] of s[5]) {
+        if (kind === 5) continue; // a field the earlier or later list does not publish
         const [name, cls] = change(f, kind);
         const ch = t.changes.get(name) ?? t.changes.set(name, { field: f, kind, cls, ds: [], texts: new Map() }).get(name)!;
         ch.ds.push(d);
@@ -337,7 +339,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
         // 合併：114 年度・基礎級 7-39、中級 11-134, newest first, levels and codes marked (the
         // headwords are under 資料來源).
         const es = [...mine].sort(
-          (x, y) => y.from.year - x.from.year || x.from.level - y.from.level || x.from.code.localeCompare(y.from.code, undefined, { numeric: true }),
+          (x, y) => y.from.year - x.from.year || x.from.level - y.from.level || compareCodes(x.from.code, y.from.code),
         );
         const at = es.map((e, i) => {
           const prev = es[i - 1]?.from;
@@ -389,9 +391,10 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
 }
 
 /**
- * One list entry's source text, folded under its heading: headword, reading, part of speech, gloss,
- * examples (without their translations) and note; what all dialects share is given once, the rest
- * with the dialects' chips.
+ * One list entry's source text, folded under its heading: first what the dialects say of the
+ * meaning (part of speech, gloss, note; what all share given once, the rest with the dialects'
+ * chips), then each dialect's headword, reading and examples (without their translations),
+ * dialects whose three are the same together.
  */
 export function versionsHtml(ctx: HistoryContext, heading: string, versions: Version[], record?: HistoryRecord): string {
   const vs = [...versions].sort((a, b) => a.d - b.d);
@@ -411,17 +414,30 @@ export function versionsHtml(ctx: HistoryContext, heading: string, versions: Ver
     `<ol class="orig-ex">${v.examples
       .map(([t, , tag]) => `<li><p class="ex">${text(t)}${tag ? `<span class="tag">${esc(tag)}</span>` : ""}</p></li>`)
       .join("")}</ol>`;
+  const meaning = `${field("詞性", (v) => v.pos.join("、"), (v) => esc(v.pos.join("、")))}${field("詞義", (v) => v.gloss, (v) => text(v.gloss))}${field(
+    "備註",
+    (v) => v.note,
+    (v) => text(v.note),
+  )}`;
+  // Per dialect: headword, reading, examples.
+  const byDialect = new Map<string, Version[]>();
+  for (const v of vs) {
+    const k = JSON.stringify([v.raw, v.examples.map(([t, , tag]) => [t, tag])]);
+    byDialect.set(k, [...(byDialect.get(k) ?? []), v]);
+  }
+  const dialects = [...byDialect.values()]
+    .map((g) => {
+      const v = g[0]!;
+      const dd = (title: string, html: string) => (html ? `<dt>${esc(title)}</dt><dd>${html}</dd>` : "");
+      return `<div class="orig-d">${many ? `<div class="orig-who">${dialectChips(ctx, g.map((x) => x.d))}</div>` : ""}<dl>${dd(
+        "詞條",
+        v.raw[0] ? `<span class="raw">${esc(v.raw[0])}</span>` : "",
+      )}${dd("發音", v.raw[1] ? `<span class="fp">${esc(v.raw[1])}</span>` : "")}${dd("例句", v.examples.length ? examples(v) : "")}</dl></div>`;
+    })
+    .join("");
   const changes = record?.classes.size ? `<div class="hist-in"><p class="hist-label">異動</p>${recordItemsHtml(record, ctx)}</div>` : "";
   return `<details><summary>${heading}${statusHtml(record)}</summary>${changes}<div class="orig">${changes ? `<p class="hist-label">原文</p>` : ""}
-    <dl>${field("詞條", (v) => v.raw[0], (v) => `<span class="raw">${esc(v.raw[0])}</span>`)}${field(
-      "發音",
-      (v) => v.raw[1],
-      (v) => `<span class="fp">${esc(v.raw[1])}</span>`,
-    )}${field("詞性", (v) => v.pos.join("、"), (v) => esc(v.pos.join("、")))}${field("詞義", (v) => v.gloss, (v) => text(v.gloss))}${field(
-      "例句",
-      (v) => (v.examples.length ? JSON.stringify(v.examples.map(([t, , tag]) => [t, tag])) : ""),
-      examples,
-    )}${field("備註", (v) => v.note, (v) => text(v.note))}</dl>
+    ${meaning ? `<dl>${meaning}</dl>` : ""}${dialects}
   </div></details>`;
 }
 
@@ -459,7 +475,7 @@ function statusHtml(r: HistoryRecord | undefined): string {
 }
 
 const byPlace = (a: { place: Place }, b: { place: Place }) =>
-  b.place.year - a.place.year || a.place.level - b.place.level || a.place.code.localeCompare(b.place.code, undefined, { numeric: true });
+  b.place.year - a.place.year || a.place.level - b.place.level || compareCodes(a.place.code, b.place.code);
 
 /** 比對 113–115 年度的詞表（113：高級；…） */
 export function scopeNote(ctx: HistoryContext): string {

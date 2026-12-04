@@ -3,7 +3,8 @@
  *
  * Every run of Han characters is segmented with the fewest tokens (dynamic programming); a
  * character no word covers costs more than a word, so the segmentation covering the most text
- * wins, and words on the certified list win ties against other wordings. Patterns written with
+ * wins, and words on the certified list win ties against other wordings, and the words as now
+ * written against their earlier hanzi (濞 for 鼻, found as the word 鼻). Patterns written with
  * 「…」 (「…兜」, 「越…越…」) match their fixed parts: a single part as a word, several parts
  * in order within the same run of Han characters, each gap one to MAX_GAP characters.
  */
@@ -16,6 +17,8 @@ export interface LexWord {
   hanzi: string;
   /** lowest certified level, or UNLEVELED */
   level: number;
+  /** `hanzi` is the word's earlier writing (SiteIndex.oldHanzi), not its own */
+  old?: boolean;
 }
 
 export interface Lexicon {
@@ -42,6 +45,7 @@ const ELLIPSIS = "…";
 const MAX_GAP = 12;
 const UNKNOWN_COST = 1.5;
 const UNLEVELED_COST = 0.01;
+const OLD_COST = 0.01;
 
 const chars = (s: string) => [...s];
 
@@ -135,7 +139,11 @@ function segmentRun(cs: string[], offsets: number[], text: string, lex: Lexicon)
     for (let len = Math.min(lex.maxLen, n - i); len >= 1; len--) {
       if (blocked.slice(i, i + len).some(Boolean)) continue;
       const ws = lex.byForm.get(cs.slice(i, i + len).join(""));
-      const cost = ws ? 1 + (lowestLevel(ws) === UNLEVELED ? UNLEVELED_COST : 0) : len === 1 ? UNKNOWN_COST : Infinity;
+      const cost = ws
+        ? 1 + (lowestLevel(ws) === UNLEVELED ? UNLEVELED_COST : 0) + (ws.every((w) => w.old) ? OLD_COST : 0)
+        : len === 1
+          ? UNKNOWN_COST
+          : Infinity;
       if (cost + best[i + len]! < best[i]!) {
         best[i] = cost + best[i + len]!;
         step[i] = len;

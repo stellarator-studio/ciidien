@@ -36,6 +36,7 @@ describe("level filter", () => {
     varietyRows: [],
     errataYears: [],
     snapshots: [],
+    oldHanzi: [],
   } as SiteIndex;
   const items = buildIndex(index);
   const found = (lv: number[]) => search(items, "發", new Set(lv), new Set()).hits.map((h) => h.word[1]);
@@ -78,6 +79,7 @@ describe("typing", () => {
     varietyRows: [],
     errataYears: [],
     snapshots: [],
+    oldHanzi: [],
   } as SiteIndex;
   const items = buildIndex(index);
 
@@ -94,5 +96,41 @@ describe("typing", () => {
   it("the index built in batches is the whole index", () => {
     expect([...indexBatches(index, 2)].map((b) => b.length)).toEqual([2, 1]);
     expect([...indexBatches(index, 2)].flat()).toEqual(items);
+  });
+});
+
+describe("earlier hanzi", () => {
+  const index = {
+    year: 115,
+    built: "",
+    dialects: [{ id: "sixian", name: "四縣" }, { id: "hailu", name: "海陸" }],
+    levels: ["基礎級"],
+    categories: ["1人體"],
+    pos: ["名詞"],
+    chunkSize: 100,
+    sources: [],
+    concepts: [[0, "1-1", 0, "鼻涕", [0]]],
+    words: [[1, "鼻水", 0, [[0, "pi suiˋ"], [1, "phi shuiˊ"]], [], [0, 1]]],
+    aliases: [],
+    varieties: {},
+    varietyRows: [],
+    errataYears: [],
+    snapshots: [],
+    oldHanzi: [[1, "濞水", [0], [112, 114]]],
+  } as SiteIndex;
+  const items = buildIndex(index);
+
+  it("finds the latest headword by the hanzi it was written with before", () => {
+    const { hits } = search(items, "濞水", new Set(), new Set());
+    expect(hits.map((h) => [h.word[1], h.via, h.old])).toEqual([["鼻水", "old", "濞水"]]);
+    expect(search(items, "濞", new Set(), new Set()).hits.map((h) => h.word[1])).toEqual(["鼻水"]);
+  });
+
+  it("only in the dialects that wrote it so", () => {
+    expect(search(items, "濞水", new Set(), new Set([1])).hits).toEqual([]);
+  });
+
+  it("the headword itself still ranks first", () => {
+    expect(search(items, "鼻水", new Set(), new Set()).hits.map((h) => h.via)).toEqual(["headword"]);
   });
 });

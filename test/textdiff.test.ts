@@ -22,7 +22,8 @@ describe("diffChars", () => {
 describe("placesChanged", () => {
   it("gives each changed place with two characters of context", () => {
     expect(placesChanged("後腦杓", "後腦勺")!.map(plain)).toEqual(["後腦{杓} → 後腦[勺]"]);
-    expect(placesChanged("用腳掌踢動、推。例如「同石頭踔走」", "用腳掌踢動、推。例如「摎石頭踔走」")!.map(plain)).toEqual(["如「{同}石頭 → 如「[摎]石頭"]);
+    expect(placesChanged("用腳掌踢動、推。例如「同石頭踔走」", "用腳掌踢動、推。例如「摎石頭踔走」")!.map(plain)).toEqual(["⋯如「{同}石頭⋯ → ⋯如「[摎]石頭⋯"]);
+    expect(placesChanged("厚著臉皮低頭羞愧的樣子。", "厚著臉皮的樣子。")!.map(plain)).toEqual(["⋯臉皮{低頭羞愧}的樣⋯ → ⋯臉皮的樣⋯"]);
   });
   it("joins places close together, gives up when most of the text changed", () => {
     expect(placesChanged("甲乙丙丁", "甲X丙Y")!.map(plain)).toEqual(["甲{乙}丙{丁} → 甲[X]丙[Y]"]);
@@ -51,10 +52,10 @@ describe("textChange / wholeChange", () => {
 
 describe("linesChange", () => {
   it("pairs sentences by position and numbers them when there are several", () => {
-    expect(plain(linesChange("佢个鼻濞流忒。\n食飽了。", "佢个鼻流忒。\n食飽了。"))).toBe("第 1 句 个鼻{濞}流忒 → 个鼻流忒");
+    expect(plain(linesChange("佢个鼻濞流忒。\n食飽了。", "佢个鼻流忒。\n食飽了。"))).toBe("第 1 句 ⋯个鼻{濞}流忒⋯ → ⋯个鼻流忒⋯");
   });
   it("lists sentences added and removed when the count changes", () => {
     expect(plain(linesChange("甲句。", "甲句。\n乙句。"))).toBe("新增第 2 句 [乙句。]");
-    expect(plain(linesChange("甲句。\n乙句。", "乙句。"))).toBe("刪除 甲句。");
+    expect(plain(linesChange("甲句。\n乙句。", "乙句。"))).toBe("刪除 {甲句。}");
   });
 });

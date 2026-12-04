@@ -35,7 +35,14 @@ interface Brackets {
   trailing: string;
 }
 
-const HAN_CHAR = /[\p{Script=Han}\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}ㄤ○〇]/gu;
+/** Private-use code points (造字 of the source files), as a regex character class body. */
+export const PRIVATE_USE = "\\u{E000}-\\u{F8FF}\\u{F0000}-\\u{FFFFD}\\u{100000}-\\u{10FFFD}";
+
+const PRIVATE_USE_CHAR = new RegExp(`^[${PRIVATE_USE}]$`, "u");
+/** Whether `ch` is a private-use character. */
+export const isPrivateUse = (ch: string) => PRIVATE_USE_CHAR.test(ch);
+
+const HAN_CHAR = new RegExp(`[\\p{Script=Han}${PRIVATE_USE}ㄤ○〇]`, "gu");
 
 export function normalizeHanzi(s: string): string {
   return s.replace(/[\s 　]+/g, "").trim();
@@ -468,6 +475,29 @@ function dedupe(forms: Form[]): Form[] {
     seen.add(key);
     return true;
   });
+}
+
+/**
+ * The readings a romanisation allows, tones kept, each once. " / " always separates whole forms
+ * ("nai eˋ / lai eˊ"). Within a form, "/" separates whole forms when its parts all have the same
+ * number of syllables: `length` (the hanzi count) when given, else more than one ("lo^ sid/lo^ siid");
+ * otherwise it gives per-syllable alternatives ("zuiˇ/zuiˊ muiˋ" → "zuiˇ muiˋ", "zuiˊ muiˋ"), at
+ * most `limit` per form.
+ */
+export function pinyinAlternatives(pinyin: string, length?: number, limit = Infinity): string[] {
+  const syllables = (s: string) => s.trim().split(/\s+/).filter(Boolean);
+  const out = pinyin.split(" / ").flatMap((form) => {
+    const whole = form.split("/").map(syllables);
+    const n = whole[0]!.length;
+    if (whole.length > 1 && whole.every((w) => w.length === n) && (length === undefined ? n > 1 : n === length)) return whole.map((w) => w.join(" "));
+    let rs = [""];
+    for (const s of syllables(form)) {
+      const alts = s.split("/").filter(Boolean);
+      rs = rs.flatMap((pre) => alts.map((a) => (pre ? `${pre} ${a}` : a))).slice(0, limit);
+    }
+    return rs;
+  });
+  return [...new Set(out)];
 }
 
 /** Lowercase, tone marks removed, alternatives kept: for search indexing. */

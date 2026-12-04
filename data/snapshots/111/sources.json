@@ -1,0 +1,53 @@
+[
+ {
+  "dialect": "sixian",
+  "level": 4,
+  "file": "265.高級認證 ( 四縣腔 ) Excel 下載.ods",
+  "sheet": "無標記",
+  "zipUrl": "https://elearning.hakka.gov.tw/hakka/api/download/14/111%E5%B9%B4%E5%AE%A2%E8%AA%9E%E8%83%BD%E5%8A%9B%E8%AA%8D%E8%AD%89%E9%AB%98%E7%B4%9A%E8%AA%8D%E8%AD%89%20%E5%9B%9B%E7%B8%A3%E8%85%94-%E5%9F%BA%E6%9C%AC%E8%A9%9E%E5%BD%99%28%E5%90%AB%E9%9F%B3%E6%AA%94%29%E4%B8%8B%E8%BC%89.zip",
+  "unpublished": [
+   "pos",
+   "translations"
+  ]
+ },
+ {
+  "dialect": "hailu",
+  "level": 4,
+  "file": "高級認證 ( 海陸腔 ) Excel 下載.ods",
+  "sheet": "無標記",
+  "zipUrl": "https://elearning.hakka.gov.tw/hakka/api/download/14/111%E5%B9%B4%E5%AE%A2%E8%AA%9E%E8%83%BD%E5%8A%9B%E8%AA%8D%E8%AD%89%E9%AB%98%E7%B4%9A%E8%AA%8D%E8%AD%89%20%E6%B5%B7%E9%99%B8%E8%85%94-%E5%9F%BA%E6%9C%AC%E8%A9%9E%E5%BD%99%28%E5%90%AB%E9%9F%B3%E6%AA%94%29%E4%B8%8B%E8%BC%89.zip",
+  "unpublished": [
+   "translations"
+  ]
+ },
+ {
+  "dialect": "dabu",
+  "level": 4,
+  "file": "高級認證 ( 大埔腔 ) Excel 下載.ods",
+  "sheet": "無標記",
+  "zipUrl": "https://elearning.hakka.gov.tw/hakka/api/download/14/111%E5%B9%B4%E5%AE%A2%E8%AA%9E%E8%83%BD%E5%8A%9B%E8%AA%8D%E8%AD%89%E9%AB%98%E7%B4%9A%E8%AA%8D%E8%AD%89%20%E5%A4%A7%E5%9F%94%E8%85%94-%E5%9F%BA%E6%9C%AC%E8%A9%9E%E5%BD%99%28%E5%90%AB%E9%9F%B3%E6%AA%94%29%E4%B8%8B%E8%BC%89.zip",
+  "unpublished": [
+   "translations"
+  ]
+ },
+ {
+  "dialect": "raoping",
+  "level": 4,
+  "file": "高級認證 ( 饒平腔 ) Excel 下載.ods",
+  "sheet": "無標記",
+  "zipUrl": "https://elearning.hakka.gov.tw/hakka/api/download/14/111%E5%B9%B4%E5%AE%A2%E8%AA%9E%E8%83%BD%E5%8A%9B%E8%AA%8D%E8%AD%89%E9%AB%98%E7%B4%9A%E8%AA%8D%E8%AD%89%20%E9%A5%92%E5%B9%B3%E8%85%94-%E5%9F%BA%E6%9C%AC%E8%A9%9E%E5%BD%99%28%E5%90%AB%E9%9F%B3%E6%AA%94%29%E4%B8%8B%E8%BC%89.zip",
+  "unpublished": [
+   "translations"
+  ]
+ },
+ {
+  "dialect": "zhaoan",
+  "level": 4,
+  "file": "高級認證 ( 詔安腔 ) Excel 下載.ods",
+  "sheet": "無標記",
+  "zipUrl": "https://elearning.hakka.gov.tw/hakka/api/download/14/111%E5%B9%B4%E5%AE%A2%E8%AA%9E%E8%83%BD%E5%8A%9B%E8%AA%8D%E8%AD%89%E9%AB%98%E7%B4%9A%E8%AA%8D%E8%AD%89%20%E8%A9%94%E5%AE%89%E8%85%94-%E5%9F%BA%E6%9C%AC%E8%A9%9E%E5%BD%99%28%E5%90%AB%E9%9F%B3%E6%AA%94%29%E4%B8%8B%E8%BC%89.zip",
+  "unpublished": [
+   "translations"
+  ]
+ }
+]

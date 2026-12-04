@@ -63,3 +63,26 @@ describe("analyze", () => {
     expect(tokenAt(ts, 5)).toBeUndefined();
   });
 });
+
+describe("earlier hanzi", () => {
+  // 擤鼻 is now written so; 擤濞 is how earlier lists wrote it. 擤 and 濞 are words of their own too.
+  const nose = makeLexicon([
+    { id: 1, hanzi: "擤鼻", level: 3 },
+    { id: 1, hanzi: "擤濞", level: 3, old: true },
+    { id: 2, hanzi: "擤", level: 2 },
+    { id: 3, hanzi: "濞", level: 2 },
+    { id: 4, hanzi: "鼻", level: 0 },
+    { id: 4, hanzi: "濞", level: 0, old: true },
+  ]);
+  const words = (text: string) => analyze(text, nose).map((t) => (t.kind === "word" ? t.words.map((x) => `${x.id}${x.old ? "*" : ""}`).join("|") : "?"));
+
+  it("finds a word by the hanzi it was written with before", () => {
+    expect(words("擤濞")).toEqual(["1*"]);
+  });
+
+  it("an earlier writing loses a tie against a word written that way now", () => {
+    expect(words("擤鼻")).toEqual(["1"]);
+    // 濞 alone: the word 濞 (3) and 鼻 as written before (4*) are homographs of one token.
+    expect(words("濞")).toEqual(["3|4*"]);
+  });
+});

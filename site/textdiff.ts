@@ -76,7 +76,7 @@ const length = (s: string) => Array.from(s).length;
 /** 舊 → 新 as two values: the later one marked whole (詞性, 分類). */
 export function swapChange(a: string, b: string): string {
   if (!a) return hl(b);
-  if (!b) return esc(a);
+  if (!b) return del(a);
   return `${esc(a)} → ${hl(b)}`;
 }
 
@@ -101,10 +101,13 @@ const CONTEXT = 2;
 /** At most this many changed places are listed; more and the whole text is given. */
 const MAX_PLACES = 3;
 
+/** Marks text left out before or after a changed place. */
+const ELLIPSIS = "⋯";
+
 /**
  * The changed places of a text with CONTEXT characters on each side (後腦杓 → 後腦勺), places
- * closer than twice the context joined; undefined when the change is not local (too many places,
- * or most of the text).
+ * closer than twice the context joined, ⋯ where the text goes on (⋯臉皮低頭羞愧的樣⋯ → ⋯臉皮的樣⋯);
+ * undefined when the change is not local (too many places, or most of the text).
  */
 export function placesChanged(a: string, b: string): string[] | undefined {
   const ops = diffChars(a, b);
@@ -112,31 +115,32 @@ export function placesChanged(a: string, b: string): string[] | undefined {
   const changed = ops.reduce((n, [k, s]) => n + (k ? Array.from(s).length : 0), 0);
   if (changed > Math.max(4, 0.4 * Math.max(Array.from(a).length, Array.from(b).length))) return undefined;
   // Equal runs long enough to separate places split the ops into places.
-  const places: Op[][] = [];
-  let cur: Op[] | undefined;
+  const places: { ops: Op[]; before: string; after: string }[] = [];
+  let cur: { ops: Op[]; before: string; after: string } | undefined;
   ops.forEach((op, n) => {
     const [k, s] = op;
     const cs = Array.from(s);
     if (k) {
-      cur ??= [];
-      cur.push(op);
+      cur ??= { ops: [], before: "", after: "" };
+      cur.ops.push(op);
       return;
     }
     const inner = n > 0 && n < ops.length - 1;
     if (cur && inner && cs.length <= 2 * CONTEXT) {
-      cur.push(op);
+      cur.ops.push(op);
       return;
     }
     if (cur) {
-      cur.push([0, cs.slice(0, CONTEXT).join("")]);
+      cur.ops.push([0, cs.slice(0, CONTEXT).join("")]);
+      cur.after = cs.length > CONTEXT ? ELLIPSIS : "";
       places.push(cur);
       cur = undefined;
     }
-    if (n < ops.length - 1) cur = [[0, cs.slice(-CONTEXT).join("")]];
+    if (n < ops.length - 1) cur = { ops: [[0, cs.slice(-CONTEXT).join("")]], before: cs.length > CONTEXT ? ELLIPSIS : "", after: "" };
   });
-  if (cur?.some(([k]) => k)) places.push(cur);
+  if (cur?.ops.some(([k]) => k)) places.push(cur);
   if (places.length > MAX_PLACES) return undefined;
-  return places.map((ps) => `${markedEarlier(ps)} → ${markedLater(ps)}`);
+  return places.map(({ ops: ps, before, after }) => `${before}${markedEarlier(ps)}${after} → ${before}${markedLater(ps)}${after}`);
 }
 
 /** A changed gloss or note: its changed places, else the whole text. */
@@ -153,7 +157,7 @@ export function textChange(a: string, b: string): string {
 export function linesChange(a: string, b: string): string {
   const x = a ? a.split("\n") : [];
   const y = b ? b.split("\n") : [];
-  if (!x.length || !y.length) return y.map(hl).join("／") || x.map(esc).join("／");
+  if (!x.length || !y.length) return y.map(hl).join("／") || x.map(del).join("／");
   const pairs: [number, number][] = [];
   const added: number[] = [];
   const removed: number[] = [];
@@ -189,7 +193,7 @@ export function linesChange(a: string, b: string): string {
     out.push({ at: j, html: `${many ? `第 ${j + 1} 句 ` : ""}${what}` });
   }
   for (const j of added) out.push({ at: j, html: `新增第 ${j + 1} 句 ${hl(y[j]!)}` });
-  for (const i of removed) out.push({ at: -1, html: `刪除 ${esc(x[i]!)}` });
+  for (const i of removed) out.push({ at: -1, html: `刪除 ${del(x[i]!)}` });
   return out
     .sort((p, q) => p.at - q.at)
     .map((o) => o.html)

@@ -13,24 +13,25 @@ export type DialectId = (typeof DIALECTS)[number]["id"];
 /**
  * Local varieties with word lists of their own, the base variety first. A variety reads the forms
  * whose `Form.variety` is in `forms`; where it has none it reads as its `fallback` variety
- * (美濃 → 六堆 → 苗栗).
+ * (美濃 → 六堆 → 苗栗). `region`: where it is spoken (「南部六堆」→「四縣腔南部六堆地區」), for the site's tooltips.
  */
 export interface Variety {
   name: string;
   forms: string[];
   fallback: number;
+  region: string;
 }
 
 export const VARIETIES: Partial<Record<DialectId, Variety[]>> = {
   sixian: [
-    { name: "苗栗", forms: [], fallback: 0 },
-    { name: "六堆", forms: ["南四縣"], fallback: 0 },
-    { name: "美濃", forms: ["美濃"], fallback: 1 },
+    { name: "苗栗", forms: [], fallback: 0, region: "苗栗" },
+    { name: "六堆", forms: ["南四縣"], fallback: 0, region: "南部六堆" },
+    { name: "美濃", forms: ["美濃"], fallback: 1, region: "美濃" },
   ],
   raoping: [
-    { name: "新竹", forms: [], fallback: 0 },
-    { name: "卓蘭", forms: ["卓蘭", "卓蘭、平鎮"], fallback: 0 },
-    { name: "平鎮", forms: ["平鎮", "卓蘭、平鎮"], fallback: 0 },
+    { name: "新竹", forms: [], fallback: 0, region: "新竹" },
+    { name: "卓蘭", forms: ["卓蘭", "卓蘭、平鎮"], fallback: 0, region: "苗栗卓蘭" },
+    { name: "平鎮", forms: ["平鎮", "卓蘭、平鎮"], fallback: 0, region: "桃園平鎮" },
   ],
 };
 
@@ -86,6 +87,24 @@ export interface Entry {
   raw: { headword: string; pinyin: string };
 }
 
+/** The entry's main wording: its first form, or the headword cell when it has none. */
+export const headHanzi = (e: Entry) => e.forms[0]?.hanzi ?? e.raw.headword;
+
+/** Sort key for 客委會 codes like "12-3" or "2-1762-ha": numbers as numbers. */
+export function compareCodes(a: string, b: string): number {
+  const pa = a.split("-");
+  const pb = b.split("-");
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] ?? "";
+    const y = pb[i] ?? "";
+    const nx = Number(x);
+    const ny = Number(y);
+    const d = x !== "" && y !== "" && !Number.isNaN(nx) && !Number.isNaN(ny) ? nx - ny : x.localeCompare(y);
+    if (d) return d;
+  }
+  return 0;
+}
+
 /** Where one (dialect, level) list of a year came from. */
 export interface SourceFile {
   dialect: DialectId;
@@ -93,7 +112,12 @@ export interface SourceFile {
   file: string;
   sheet: string;
   zipUrl: string;
+  /** fields of the entries the list has no column for (111 高級: translations; 四縣 also part of speech) */
+  unpublished?: UnpublishedField[];
 }
+
+/** Fields of an entry a list may not publish at all (src/history.ts HISTORY_FIELDS). */
+export type UnpublishedField = "pos" | "translations" | "note" | "category";
 
 export interface Issue {
   where: string;

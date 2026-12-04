@@ -15,7 +15,8 @@
  * A later entry may continue several earlier ones: two entries merged into one (睡「睡覺」 and
  * 睡「睡；躺」 → 睡「睡；躺」).
  */
-import { DIALECTS, type Entry } from "./model.ts";
+import { DIALECTS, headHanzi, type Entry } from "./model.ts";
+import { hanziLength, pinyinAlternatives, toneless } from "./notation.ts";
 
 export type LinkRule = "same place" | "same word" | "alternate" | "same code" | "concept" | "meaning";
 export type LinkKind = "same" | "moved" | "renamed";
@@ -38,15 +39,21 @@ export interface YearLinks {
   removed: Entry[];
 }
 
-export const mainHanzi = (e: Entry) => e.forms[0]?.hanzi ?? e.raw.headword;
 const place = (e: Entry) => `${e.level}|${e.code}`;
 const allHanzi = (e: Entry) => new Set([...e.forms.map((f) => f.hanzi), ...(e.mentions ?? [])]);
 
-/** Readings of the entry's main form: "a b/c d" alternatives split, as syllable strings. */
+const readingCache = new WeakMap<Entry, [Set<string>, Set<string>]>();
+
+/** Readings of the entry's main form (pinyinAlternatives), with or without tones. */
 function readings(e: Entry, tones: boolean): Set<string> {
-  const p = e.forms[0]?.pinyin ?? "";
-  const strip = (s: string) => (tones ? s : s.replace(/[ˊˇˋ^+]/g, "")).replace(/\s+/g, " ").trim();
-  return new Set([p, ...p.split(/\s*\/\s*/)].map(strip).filter(Boolean));
+  let r = readingCache.get(e);
+  if (!r) {
+    const main = e.forms[0];
+    const all = main ? pinyinAlternatives(main.pinyin, hanziLength(main.hanzi)).filter(Boolean) : [];
+    r = [new Set(all), new Set(all.map(toneless))];
+    readingCache.set(e, r);
+  }
+  return r[tones ? 0 : 1];
 }
 
 const sameReading = (a: Entry, b: Entry, tones = true) => {
@@ -93,7 +100,7 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
   const linkedTo = new Map<Entry, Link[]>();
 
   const link = (from: Entry, to: Entry, rule: LinkRule) => {
-    const kind: LinkKind = mainHanzi(from) !== mainHanzi(to) ? "renamed" : place(from) === place(to) ? "same" : "moved";
+    const kind: LinkKind = headHanzi(from) !== headHanzi(to) ? "renamed" : place(from) === place(to) ? "same" : "moved";
     const l: Link = { from, to, rule, kind, merged: linkedTo.has(to) };
     links.push(l);
     linkedFrom.add(from);
@@ -136,7 +143,7 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
     const byMain = new Map<string, Entry[]>();
     const byAny = new Map<string, Entry[]>();
     for (const e of news) {
-      byMain.set(mainHanzi(e), [...(byMain.get(mainHanzi(e)) ?? []), e]);
+      byMain.set(headHanzi(e), [...(byMain.get(headHanzi(e)) ?? []), e]);
       for (const h of allHanzi(e)) byAny.set(h, [...(byAny.get(h) ?? []), e]);
     }
     const atPlace = (a: Entry) => (byPlace.has(place(a)) ? [byPlace.get(place(a))!] : []);
@@ -144,13 +151,13 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
     /** Later entries whose main hanzi is one of the earlier entry's wordings, in list order. */
     const mainIsAnyOf = (a: Entry) => [...allHanzi(a)].flatMap((h) => byMain.get(h) ?? []).sort((x, y) => order.get(x)! - order.get(y)!);
 
-    pass("same place", olds, atPlace, (a, b) => mainHanzi(a) === mainHanzi(b));
+    pass("same place", olds, atPlace, (a, b) => headHanzi(a) === headHanzi(b));
     pass("same code", olds, atPlace, alike);
-    pass("same word", olds, (a) => byMain.get(mainHanzi(a)) ?? [], alike);
+    pass("same word", olds, (a) => byMain.get(headHanzi(a)) ?? [], alike);
     pass(
       "alternate",
       olds,
-      (a) => [...(byAny.get(mainHanzi(a)) ?? []), ...mainIsAnyOf(a)],
+      (a) => [...(byAny.get(headHanzi(a)) ?? []), ...mainIsAnyOf(a)],
       (a, b) => alike(a, b) || sharedWordingReadsAlike(a, b),
     );
   }

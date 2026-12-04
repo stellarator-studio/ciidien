@@ -1,6 +1,6 @@
 /** Turn 客委會 vocabulary sheets into normalised entries. */
-import { DIALECTS, LEVELS, type DialectId, type Entry, type Example, type Issue, type Level } from "./model.ts";
-import { hanziLength, parseForms, type ParseOptions } from "./notation.ts";
+import { DIALECTS, LEVELS, type DialectId, type Entry, type Example, type Issue, type Level, type UnpublishedField } from "./model.ts";
+import { hanziLength, parseForms, PRIVATE_USE, type ParseOptions } from "./notation.ts";
 import type { Sheet } from "./raw/spreadsheet.ts";
 
 export type Field =
@@ -31,6 +31,26 @@ export function headerField(header: string): Field | undefined {
   if (h === "詞性2") return "pos2";
   if (h === "分類") return "category";
   return undefined;
+}
+
+/**
+ * Columns left out on purpose. 111 高級: 四縣「修正註記」「中央討論結果」 are internal notes; the
+ * local varieties' columns (四縣「南四縣客語／音標」, 饒平「卓蘭腔／桃園腔詞彙・音標」) repeat what the
+ * headword and romanisation cells give in 【】, as every other year has it, with more slips.
+ */
+const IGNORED_HEADER = /^(修正註記|中央討論結果|南四縣(客語|音標)|(卓蘭|桃園)腔(詞彙|音標))$/;
+
+/**
+ * Fields of the entry history (src/history.ts HISTORY_FIELDS) a sheet has no column for: 111 高級
+ * has no translations, and its 四縣 no part of speech.
+ */
+function unpublishedFields(has: (f: Field) => boolean): UnpublishedField[] {
+  const out: UnpublishedField[] = [];
+  if (!has("pos1") && !has("pos2")) out.push("pos");
+  if (!has("translations")) out.push("translations");
+  if (!has("note")) out.push("note");
+  if (!has("category")) out.push("category");
+  return out;
 }
 
 export function sheetLevel(name: string): Level | undefined {
@@ -157,7 +177,7 @@ export function pairExamples(examples: string, translations: string, issues: str
 /** Private-use characters → replacement ("" deletes), from data/mapping/pua.tsv. */
 export type PuaMap = Map<string, string>;
 
-const PUA = /[\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/gu;
+const PUA = new RegExp(`[${PRIVATE_USE}]`, "gu");
 
 function cleaner(pua: PuaMap) {
   return (s: string | undefined) =>
@@ -239,6 +259,8 @@ export interface SheetResult {
   /** private-use characters found in the entries' cells */
   privateUse: PrivateUseHit[];
   skipped?: string;
+  /** fields the sheet has no column for */
+  unpublished?: UnpublishedField[];
   level?: Level;
   dialect?: DialectId;
 }
@@ -291,7 +313,7 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
   header.forEach((h, i) => {
     const f = headerField(h);
     if (f && !col.has(f)) col.set(f, i);
-    else if (h.trim() && !f) issues.push({ where: `${file}#${sheet.name}`, kind: "unknown-header", detail: h });
+    else if (h.trim() && !f && !IGNORED_HEADER.test(h.replace(/\s+/g, ""))) issues.push({ where: `${file}#${sheet.name}`, kind: "unknown-header", detail: h });
   });
   if (!col.has("headword") || !col.has("pinyin")) {
     return { entries: [], issues, privateUse: [], skipped: "missing headword/pinyin column" };
@@ -324,6 +346,8 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
     if (!code && !get(row, "headword")) continue;
     // Placeholder rows keep codes aligned across dialects: 「此級無此單元」「此腔無此詞條」.
     if (/^此(級|腔)無此/.test(code) || /^此(級|腔)無此/.test(get(row, "headword"))) continue;
+    // A total at the end: 「共2926」.
+    if (/^共\d+$/.test(code)) continue;
     const where = `${dialect} ${LEVELS[level]} ${code || `row ${r + 1}`}`;
     // 115 codes are「分類-流水號」within a level (not「級別-流水碼」as the 編輯說明 says).
     if (!CODE.test(code)) rowIssues.push(`bad code: ${code}`);
@@ -380,5 +404,6 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
     }
   }
   for (const c of pending) issues.push({ where: `${dialect} ${LEVELS[level]} ${c.code}`, kind: "correction not applied", detail: `no such entry (${c.field})` });
-  return { entries, issues, privateUse, level, dialect };
+  const unpublished = unpublishedFields((f) => col.has(f));
+  return { entries, issues, privateUse, level, dialect, ...(unpublished.length ? { unpublished } : {}) };
 }

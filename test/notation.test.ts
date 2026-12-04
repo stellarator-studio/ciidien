@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizePinyin, parseForms, pinyinGroup, splitPinyinParts, toneless } from "../src/notation.ts";
+import { normalizePinyin, parseForms, pinyinAlternatives, pinyinGroup, splitPinyinParts, toneless } from "../src/notation.ts";
 
 describe("parseForms — examples from 〈編輯說明〉九、標示體例", () => {
   it("（） synonym", () => {
@@ -252,5 +252,19 @@ describe("helpers", () => {
 
   it("toneless", () => {
     expect(toneless("Shed/shid vudˋ con+ moi^")).toBe("shed/shid vud con moi");
+  });
+});
+
+describe("pinyinAlternatives", () => {
+  it("expands per-syllable and whole-form alternatives, tones kept", () => {
+    expect(pinyinAlternatives("zuiˇ/zuiˊ muiˋ")).toEqual(["zuiˇ muiˋ", "zuiˊ muiˋ"]);
+    expect(pinyinAlternatives("lo^ sid/lo^ siid")).toEqual(["lo^ sid", "lo^ siid"]);
+    expect(pinyinAlternatives("nai eˋ / lai eˊ")).toEqual(["nai eˋ", "lai eˊ"]);
+    expect(pinyinAlternatives("gidˊ/gi^")).toEqual(["gidˊ", "gi^"]);
+  });
+
+  it("takes parts of as many syllables as the hanzi as whole forms", () => {
+    expect(pinyinAlternatives("a b/c d", 2)).toEqual(["a b", "c d"]);
+    expect(pinyinAlternatives("a b/c d", 3)).toEqual(["a b d", "a c d"]);
   });
 });
