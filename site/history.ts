@@ -228,13 +228,21 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
     texts: Map<string, number[]>;
   }
   const into = new Map<string, { place: Place; edges: Map<string, Edge>; changes: Map<string, Change>; dialects: number[] }>();
-  const added: number[] = [];
+  /** each place → the dialects whose entry first appears there, in a list published before */
+  const added = new Map<string, { place: Place; ds: number[] }>();
 
   for (const { version, steps } of c.entries) {
     const d = version.d;
-    if (!steps.length && coveredBefore(ctx.snapshots, ctx.year, c.level, d)) added.push(d);
     const versions = pastVersions(version, steps);
     const placeOf = (i: number): Place => (i < 0 ? current : { year: steps[i]![1], level: steps[i]![2], code: steps[i]![3] });
+    // Where the entry has no earlier version at all (not even a merged one) it was new.
+    for (let i = -1; i < steps.length; i++) {
+      if (steps.some((s) => s[0] === i)) continue;
+      const at = placeOf(i);
+      if (!coveredBefore(ctx.snapshots, at.year, at.level, d)) continue;
+      const k = placeKey(at);
+      (added.get(k) ?? added.set(k, { place: at, ds: [] }).get(k)!).ds.push(d);
+    }
     steps.forEach((s, i) => {
       const from = placeOf(i);
       const to = placeOf(s[0]);
@@ -272,7 +280,10 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
   const records: HistoryRecord[] = [];
   const hl = (s: string) => `<span class="hl">${s}</span>`;
   for (const [key, { place, edges, changes, dialects }] of into) {
-    const all = [...new Set(key === currentKey ? c.entries.map((e) => e.version.d) : [...edges.values()].flatMap((e) => e.dialects))].sort((a, b) => a - b);
+    const addedHere = added.get(key)?.ds ?? [];
+    const all = [
+      ...new Set([...(key === currentKey ? c.entries.map((e) => e.version.d) : [...edges.values()].flatMap((e) => e.dialects)), ...addedHere]),
+    ].sort((a, b) => a - b);
     const list = [...edges.values()].sort((a, b) => Number(a.merged) - Number(b.merged) || b.from.year - a.from.year);
     const classes = new Set<ChangeClass>();
     const involved = new Set<number>();
@@ -285,7 +296,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
     for (const d of all) {
       const mine = list.filter((e) => e.dialects.includes(d));
       if (!mine.length) {
-        if (key !== currentKey || !added.includes(d)) continue;
+        if (!addedHere.includes(d)) continue;
         add(d, 0, hl("新增"));
         classes.add("new");
         involved.add(d);
@@ -334,8 +345,8 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
       .map(({ dialects: ds, html }) => ({ dialects: ds.length === shown.size ? [] : ds, html }));
     records.push({ place, items, classes, dialects: involved });
   }
-  if (!into.has(currentKey) && added.length)
-    records.push({ place: current, items: [{ dialects: [], html: hl("新增") }], classes: new Set(["new"]), dialects: new Set(added) });
+  for (const [key, { place, ds }] of added)
+    if (!into.has(key)) records.push({ place, items: [{ dialects: [], html: hl("新增") }], classes: new Set(["new"]), dialects: new Set(ds) });
   return { past: [...past.values()], records };
 }
 
