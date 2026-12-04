@@ -103,6 +103,13 @@ export interface SiteIndex {
  */
 export type SiteErratum = [number, number, number, string, string, string, string, string, string, number];
 
+/**
+ * chars.json: the readings of each hanzi in the latest lists (src/char-readings.ts), by hanzi:
+ * [dialect index, variety index (SiteIndex.varieties; 0 = the base), reading, IDs of the words read
+ * so, in list order]; a dialect's readings in variety order, the most used first.
+ */
+export type SiteChars = Record<string, [number, number, string, number[]][]>;
+
 /** [dialect index, forms, gloss, examples [text, translation, tag], pos, note, raw [headword, pinyin]] */
 export type DetailEntry = [number, SiteForm[], string, [string, string, string][], string[], string, [string, string]];
 

@@ -22,13 +22,14 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { charReadings } from "../src/char-readings.ts";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
 import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, sameSound, unpublishedIn, type HistoryStep } from "../src/history.ts";
 import { editions, editionYears, linkSnapshots, previousState } from "../src/link.ts";
 import { groupConcepts, parseIds, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
 import { parseTsv } from "../src/tsv.ts";
-import { compareCodes, DIALECTS, headHanzi, LEVELS, stayed, VARIETIES, type Entry, type Form, type SourceFile, type Variety } from "../src/model.ts";
+import { compareCodes, DIALECTS, headHanzi, LEVELS, stayed, VARIETIES, type DialectId, type Entry, type Form, type SourceFile, type Variety } from "../src/model.ts";
 import type {
   ChangeEntry,
   DetailChunk,
@@ -39,6 +40,7 @@ import type {
   OldHanzi,
   PackedHistoryStep,
   PackedYearRow,
+  SiteChars,
   SiteErratum,
   SiteIndex,
   Snapshot,
@@ -433,6 +435,17 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
   return { year: y, years: yearsOf.get(y)!, concepts, removed };
 });
 
+// Readings of each hanzi, for the search's 字卡, the 單字 pages and 音韻.
+const chars: SiteChars = {};
+for (const [key, table] of charReadings(entries).readings) {
+  const [dialect, v] = key.split("|") as [DialectId, string];
+  const vi = v ? (VARIETIES[dialect] ?? []).findIndex((x) => x.forms.includes(v)) : 0;
+  if (vi < 0) throw new Error(`no site variety reads ${dialect} ${v} (src/model.ts VARIETIES)`);
+  for (const [c, byReading] of table)
+    for (const [r, ss] of byReading) (chars[c] ??= []).push([dIdx.get(dialect)!, vi, r, [...new Set(ss.map((s) => latestWord(s.entry, s.form.hanzi)).filter(Boolean))]]);
+}
+for (const rs of Object.values(chars)) rs.sort((a, b) => a[0] - b[0] || a[1] - b[1] || b[3].length - a[3].length);
+
 const index: SiteIndex = {
   year: Number(year),
   built: new Date().toISOString().slice(0, 10),
@@ -467,8 +480,9 @@ mkdirSync(join(OUT, "years"), { recursive: true });
 mkdirSync(join(OUT, "changes"), { recursive: true });
 for (const c of yearChanges) writeFileSync(join(OUT, "changes", `${c.year}.json`), JSON.stringify(c));
 writeFileSync(join(OUT, "index.json"), JSON.stringify(index));
+writeFileSync(join(OUT, "chars.json"), JSON.stringify(chars));
 for (const [y, list] of errata) writeFileSync(join(OUT, "errata", `${y}.json`), JSON.stringify(list));
 chunks.forEach((chunk, n) => writeFileSync(join(OUT, "concepts", `${n}.json`), JSON.stringify(chunk)));
 historyChunks.forEach((chunk, n) => writeFileSync(join(OUT, "history", `${n}.json`), JSON.stringify(chunk)));
 for (const yl of yearLists) writeFileSync(join(OUT, "years", `${yl.year}.json`), JSON.stringify(yl));
-console.log(`site data for ${year}: ${concepts.length} concepts, ${words.length} words, ${chunks.length} detail chunks, ${oldHanzi.length} earlier hanzi`);
+console.log(`site data for ${year}: ${concepts.length} concepts, ${words.length} words, ${chunks.length} detail chunks, ${oldHanzi.length} earlier hanzi, ${Object.keys(chars).length} hanzi read`);
