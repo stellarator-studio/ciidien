@@ -35,6 +35,7 @@ import type {
   HistoryChunk,
   IndexConcept,
   IndexWord,
+  OldHanzi,
   PackedHistoryStep,
   PackedYearRow,
   SiteErratum,
@@ -282,6 +283,35 @@ const latestWord = (e: Entry, hanzi: string): number => {
   }
   return 0;
 };
+// Earlier hanzi of the latest headwords: the main hanzi of the entries each continues through
+// 更改用字 only (hanzi swapped one for one, the reading kept), not through a headword written anew
+// or a merge. Hanzi the concept still has as a word of its own are left out.
+const oldHanziOf = new Map<string, OldHanzi>();
+for (const [e, steps] of history) {
+  const { c } = conceptOfEntry.get(e)!;
+  const id = ids.get(wordKey(c.key, headHanzi(e)));
+  if (id === undefined || !wordById.has(finalTarget(id))) continue;
+  const current = new Set(c.words.map((w) => w.hanzi));
+  const swappedOnly: boolean[] = [];
+  steps.forEach((s, i) => {
+    const later = s.parent < 0 ? e : steps[s.parent]!.entry;
+    const old = headHanzi(s.entry);
+    const swapped = s.changes.some(([f, k]) => f === 0 && k === 4);
+    swappedOnly[i] = !s.merged && (old === headHanzi(later) || swapped) && (s.parent < 0 || swappedOnly[s.parent]!);
+    if (!swappedOnly[i] || current.has(old)) return;
+    const key = `${finalTarget(id)}|${old}`;
+    const row = oldHanziOf.get(key) ?? oldHanziOf.set(key, [finalTarget(id), old, [], []]).get(key)!;
+    const d = dIdx.get(e.dialect)!;
+    if (!row[2].includes(d)) row[2].push(d);
+    if (!row[3].includes(s.entry.year)) row[3].push(s.entry.year);
+  });
+}
+const oldHanzi = [...oldHanziOf.values()].sort((a, b) => a[0] - b[0]);
+for (const [, , ds, ys] of oldHanzi) {
+  ds.sort((a, b) => a - b);
+  ys.sort((a, b) => a - b);
+}
+
 const yearLists: YearLists[] = years.slice(0, -1).map((y) => {
   const cs = groupConcepts(snapshots.get(Number(y))!);
   const cats = categoriesOf(snapshots.get(Number(y))!);
@@ -404,6 +434,7 @@ const index: SiteIndex = {
   ) as Record<number, Variety[]>,
   varietyRows,
   errataYears,
+  oldHanzi,
   snapshots: [...snapshots].map(([y, es]): Snapshot => {
     const levels = [...new Set(es.map((e) => e.level))].sort((a, b) => a - b);
     const missing = levels.flatMap((l) => DIALECTS.flatMap((d, di): [number, number][] => (es.some((e) => e.level === l && e.dialect === d.id) ? [] : [[l, di]])));
@@ -423,4 +454,4 @@ for (const [y, list] of errata) writeFileSync(join(OUT, "errata", `${y}.json`), 
 chunks.forEach((chunk, n) => writeFileSync(join(OUT, "concepts", `${n}.json`), JSON.stringify(chunk)));
 historyChunks.forEach((chunk, n) => writeFileSync(join(OUT, "history", `${n}.json`), JSON.stringify(chunk)));
 for (const yl of yearLists) writeFileSync(join(OUT, "years", `${yl.year}.json`), JSON.stringify(yl));
-console.log(`site data for ${year}: ${concepts.length} concepts, ${words.length} words, ${chunks.length} detail chunks`);
+console.log(`site data for ${year}: ${concepts.length} concepts, ${words.length} words, ${chunks.length} detail chunks, ${oldHanzi.length} earlier hanzi`);

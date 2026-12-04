@@ -507,6 +507,17 @@ button[aria-pressed="true"] {
   font-size: 0.95rem;
 }
 
+/* 舊用字: the headword's earlier hanzi, under the tags */
+.old-hanzi {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+.old-hanzi .old-hz {
+  color: var(--fg);
+  font-size: 1.05rem;
+}
+
 a.fh {
   text-decoration: none;
 }
@@ -1212,6 +1223,12 @@ a.fh {
 .vocab .alt {
   font-size: 0.7rem;
   vertical-align: super;
+}
+
+.vocab .now {
+  flex: none;
+  font-size: 0.85rem;
+  color: var(--muted);
 }
 
 .vocab .n,

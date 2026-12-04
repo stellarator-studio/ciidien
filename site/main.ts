@@ -4,6 +4,7 @@ import type {
   DetailEntry,
   HistoryChunk,
   IndexWord,
+  OldHanzi,
   PackedHistoryStep,
   SiteErratum,
   SiteForm,
@@ -14,7 +15,7 @@ import type {
 import { ERRATUM_KINDS } from "../src/errata.ts";
 import { addReadings, splitAlso } from "./also.ts";
 import { esc } from "./html.ts";
-import { analyze, makeLexicon, tokenAt, type Lexicon, type Token } from "./analyze.ts";
+import { analyze, makeLexicon, tokenAt, type LexWord, type Lexicon, type Token } from "./analyze.ts";
 import {
   CHANGE_KINDS,
   CHANGE_SUBS,
@@ -87,6 +88,8 @@ const wordsById = new Map<number, IndexWord>();
 const wordsByConcept = new Map<number, IndexWord[]>();
 /** "concept index|hanzi" → certified word of another concept that an other wording was folded into */
 const foldedInto = new Map<string, IndexWord>();
+/** word ID → its headwords' earlier hanzi (SiteIndex.oldHanzi) */
+const oldHanzi = new Map<number, OldHanzi[]>();
 /** word ID → [concept, dialect, variety] where it is a local variety's headword but not the dialect's */
 const varietyHeads = new Map<number, [number, number, number][]>();
 
@@ -408,12 +411,16 @@ function renderSearch(q: string, lv: Set<number>) {
   const { hits: all, total } = getSearcher().search(q, lv, ds);
   const hits = all.slice(0, RESULT_LIMIT);
   status.textContent = total ? `${total} 筆（${scope}）${total > hits.length ? `，顯示前 ${hits.length} 筆` : ""}` : `查無結果（${scope}）`;
-  const row = ({ word: w, via }: Hit) => {
+  const row = ({ word: w, via, old }: Hit) => {
       const gloss = idx.concepts[w[2]]![3];
       const levels = [...new Set(conceptsOf(w).map((c) => idx.concepts[c]![0]))];
       const rd = readingsHtml(w, ds);
       const tag =
-        via === "variant" ? `<span class="via">其他說法符合</span>` : certified(w) ? "" : `<span class="via">${w[3].length ? "其他說法" : "見於詞義說明"}</span>`;
+        via === "old"
+          ? `<span class="via" title="${esc(`「${w[1]}」以前的寫法`)}">舊用字「${esc(old ?? "")}」</span>`
+          : via === "variant"
+            ? `<span class="via">其他說法符合</span>`
+            : certified(w) ? "" : `<span class="via">${w[3].length ? "其他說法" : "見於詞義說明"}</span>`;
       return `<li><a href="#/w/${w[0]}">
         <span class="hw">${esc(w[1])}</span>${certified(w) ? levels.map(levelBadge).join("") + posOfWord(w).map(posBadge).join("") : ""}${tag}
         <span class="rds">${rd}</span>
@@ -729,6 +736,19 @@ function glossHtml(w: IndexWord, cis: number[], details: DetailEntry[][]): strin
   return `<ul class="glosses">${[...ownGlosses.map(ownItem), ...otherGlosses.map(otherItem)].join("")}</ul>`;
 }
 
+/**
+ * The headword's earlier hanzi (詞目更改用字), with the dialects and the years that wrote it so:
+ * 「舊用字：濞（四縣、海陸，112、114 年度）」. Searching them finds this word.
+ */
+function oldHanziHtml(id: number): string {
+  const rows = oldHanzi.get(id);
+  if (!rows?.length) return "";
+  const items = rows.map(
+    ([, hanzi, ds, ys]) => `<span class="old-hz">${esc(hanzi)}</span>（${ds.map((d) => esc(dialectName(d))).join("、")}，${ys.join("、")} 年度）`,
+  );
+  return `<p class="old-hanzi" title="以前的詞表寫法不同、讀音相同（詞目更改用字）；不另立詞條">舊用字：${items.join("；")}</p>`;
+}
+
 async function renderEntry(id: number) {
   const replacedBy = idx.aliases?.find(([old]) => old === id)?.[1];
   if (replacedBy !== undefined) {
@@ -906,7 +926,7 @@ async function renderEntry(id: number) {
       <a class="back" href="#/" data-back>← 返回</a>
       <header>
         <h1>${esc(w[1])}</h1>
-        ${meta}
+        ${meta}${oldHanziHtml(id)}
       </header>
       <section><h2>華語詞義</h2>${glossHtml(w, cis, details)}${alsoHtml}</section>
       ${examplesHtml}
@@ -1356,10 +1376,17 @@ function lexiconFor(ds: Set<number>): Lexicon {
   const key = [...ds].sort().join(",");
   let lex = lexicons.get(key);
   if (!lex) {
-    const words = idx.words.flatMap((w) => {
+    const words: LexWord[] = idx.words.flatMap((w) => {
       const level = levelIn(w, ds);
       return level === undefined ? [] : [{ id: w[0], hanzi: w[1], level }];
     });
+    // Earlier hanzi of headwords (濞 for 鼻), in the dialects that wrote them so: the word as it is now.
+    for (const [id, hanzi, olds] of idx.oldHanzi) {
+      const w = wordsById.get(id);
+      const mine = ds.size ? olds.filter((d) => ds.has(d)) : olds;
+      const level = w && mine.length ? levelIn(w, new Set(mine)) : undefined;
+      if (level !== undefined) words.push({ id, hanzi, level, old: true });
+    }
     lex = makeLexicon(words);
     lexicons.set(key, lex);
   }
@@ -1397,7 +1424,8 @@ function tokenCard(t: Token | undefined, ds: Set<number>): string {
       const levels = levelsIn(w, ds);
       const tags = levels.length ? levels.map(levelBadge).join("") : levelChip(UNLEVELED);
       const rd = readingsHtml(w, ds);
-      return `<div class="cand"><a class="hw" href="#/w/${w[0]}">${esc(w[1])}</a>${tags}
+      const old = lw.old ? `<span class="via" title="以前的詞表寫作「${esc(lw.hanzi)}」">舊用字「${esc(lw.hanzi)}」</span>` : "";
+      return `<div class="cand"><a class="hw" href="#/w/${w[0]}">${esc(w[1])}</a>${tags}${old}
         ${rd ? `<span class="rds">${rd}</span>` : ""}<span class="gl">${esc(idx.concepts[w[2]]![3])}</span></div>`;
     })
     .join("");
@@ -1409,7 +1437,7 @@ const pct = (n: number, total: number) => `${Math.round((n / total) * 100)}%`;
 /** Counts by level and the words of each level, in order of first appearance. */
 function summaryHtml(tokens: Token[]): string {
   const levelOrder = [...idx.levels.map((_, l) => l), UNLEVELED];
-  const groups = new Map<number, Map<string, { text: string; ids: number[]; n: number }>>(levelOrder.map((l) => [l, new Map()]));
+  const groups = new Map<number, Map<string, { text: string; ids: number[]; old: boolean; n: number }>>(levelOrder.map((l) => [l, new Map()]));
   const unknown = new Map<string, number>();
   const chars = new Map<number, number>();
   let total = 0;
@@ -1428,7 +1456,7 @@ function summaryHtml(tokens: Token[]): string {
     const ids = t.words.map((w) => w.id);
     const g = groups.get(t.level)!;
     const key = `${text}|${ids.join(",")}`;
-    const item = g.get(key) ?? g.set(key, { text, ids, n: 0 }).get(key)!;
+    const item = g.get(key) ?? g.set(key, { text, ids, old: t.words.every((w) => w.old), n: 0 }).get(key)!;
     item.n++;
   }
   if (!total) return "";
@@ -1442,11 +1470,12 @@ function summaryHtml(tokens: Token[]): string {
   const sections = levelOrder
     .filter((l) => groups.get(l)!.size)
     .map((l) => {
-      const items = [...groups.get(l)!.values()].map(({ text, ids, n }) => {
+      const items = [...groups.get(l)!.values()].map(({ text, ids, old, n }) => {
         const words = ids.map((id) => wordsById.get(id)!);
         const more = words.length > 1 ? words.slice(1).map((w, k) => `<a class="alt" href="#/w/${w[0]}" title="${esc(idx.concepts[w[2]]![3])}">${k + 2}</a>`).join("") : "";
         const gloss = [...new Set(words.map((w) => idx.concepts[w[2]]![3]))].join("／");
-        return `<li><a class="hw" href="#/w/${words[0]![0]}" title="${esc(gloss)}">${esc(text)}</a>${more}${n > 1 ? `<span class="n">×${n}</span>` : ""}<span class="gl">${esc(gloss)}</span></li>`;
+        const now = old ? `<span class="now" title="舊用字">（今作「${esc(words[0]![1])}」）</span>` : "";
+        return `<li><a class="hw" href="#/w/${words[0]![0]}" title="${esc(gloss)}">${esc(text)}</a>${now}${more}${n > 1 ? `<span class="n">×${n}</span>` : ""}<span class="gl">${esc(gloss)}</span></li>`;
       });
       const name = l === UNLEVELED ? UNLEVELED_NAME : idx.levels[l]!;
       return `<section class="lvgroup"><h2><span class="swatch ${levelClass(l)}"></span>${esc(name)}<span class="count">${items.length} 詞</span></h2><ol class="vocab">${items.join("")}</ol></section>`;
@@ -1955,6 +1984,7 @@ async function boot() {
     for (const ci of conceptsOf(w)) (wordsByConcept.get(ci) ?? wordsByConcept.set(ci, []).get(ci)!).push(w);
     for (const ci of w[7] ?? []) foldedInto.set(`${ci}|${w[1]}`, w);
   }
+  for (const r of idx.oldHanzi) (oldHanzi.get(r[0]) ?? oldHanzi.set(r[0], []).get(r[0])!).push(r);
   for (const [ci, d, mask, id, , head] of idx.varietyRows) {
     if (!head) continue;
     for (let v = 1; 1 << v <= mask; v++) if (mask & (1 << v)) (varietyHeads.get(id) ?? varietyHeads.set(id, []).get(id)!).push([ci, d, v]);

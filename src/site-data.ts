@@ -55,6 +55,13 @@ export type IndexWord = [
 export type VarietyRow = [number, number, number, number, string, number];
 
 /**
+ * A headword's earlier hanzi (詞目更改用字: some hanzi swapped one for one, read the same, 濞 → 鼻):
+ * [word ID of the latest headword, earlier hanzi, dialect indices, years written so]. Found by
+ * search; listed on the word's page, not a word of its own.
+ */
+export type OldHanzi = [number, string, number[], number[]];
+
+/**
  * One year's lists: [year, levels published, lists missing [level, dialect index][] (a level some
  * dialects did not publish that year: 112 大埔 基礎級, 初級; left out when none)]
  */
@@ -83,6 +90,8 @@ export interface SiteIndex {
   errataYears: number[];
   /** every snapshot, oldest first: how far back history/ can look */
   snapshots: Snapshot[];
+  /** headwords written with other hanzi in earlier years (OldHanzi), by word ID */
+  oldHanzi: OldHanzi[];
 }
 
 /**
