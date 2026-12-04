@@ -90,8 +90,8 @@ const foldedInto = new Map<string, IndexWord>();
 /** word ID → [concept, dialect, variety] where it is a local variety's headword but not the dialect's */
 const varietyHeads = new Map<number, [number, number, number][]>();
 
-/** A data file's URL. */
-const dataUrl = (path: string) => `data/${path}`;
+/** A data file's URL, with the build so a new build never reads files of an older one from the cache. */
+const dataUrl = (path: string) => `data/${path}?v=${__APP_BUILD__}`;
 
 /** data/<path>: `missing` when the file is not there, else an error. */
 async function fetchData<T>(path: string, missing?: T): Promise<T> {
@@ -1904,7 +1904,46 @@ function trackSearchBarHeight() {
   set();
 }
 
+// ------------------------------------------------------------ updates
+
+/** The build the page last reloaded to get (sessionStorage): not reloaded for again. */
+const RELOADED_STORE = "ciidien.reloadedFor";
+let lastUpdateCheck = 0;
+
+/**
+ * Reload when another build is deployed. A web app on the iPhone home screen resumes the page it
+ * had open and has no reload button, and the browser may serve index.html from its cache: at start
+ * and whenever the page comes back to the foreground (at most once a minute), version.json, fetched
+ * uncached, names the deployed build. When it is not this one, the page loads again at an address
+ * with that build in the query, which no cache has. Data files carry the build in their address too
+ * (dataUrl), so a page never reads files of another build.
+ */
+async function checkForUpdate() {
+  if (Date.now() - lastUpdateCheck < 60_000) return;
+  lastUpdateCheck = Date.now();
+  try {
+    const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!r.ok) return;
+    const { build } = (await r.json()) as { build?: string };
+    // Once per build: if the reload still gets the old page, wait for the next build.
+    if (!build || build === __APP_BUILD__ || sessionStorage.getItem(RELOADED_STORE) === build) return;
+    sessionStorage.setItem(RELOADED_STORE, build);
+    location.replace(`${location.pathname}?v=${encodeURIComponent(build)}${location.hash}`);
+  } catch {
+    // Offline, or no version.json (vite dev server): keep this build.
+  }
+}
+
+function watchForUpdates() {
+  // The query of a reload (checkForUpdate) is only for the cache: off the address bar again.
+  if (location.search) history.replaceState(null, "", `${location.pathname}${location.hash}`);
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && void checkForUpdate());
+  window.addEventListener("pageshow", (e) => e.persisted && void checkForUpdate());
+  void checkForUpdate();
+}
+
 async function boot() {
+  watchForUpdates();
   try {
     idx = await fetchData<SiteIndex>("index.json");
   } catch {

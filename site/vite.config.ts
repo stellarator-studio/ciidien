@@ -15,13 +15,28 @@ function commit(): string {
   }
 }
 
+const COMMIT = commit();
+/** This build, different for every build: the site compares it with version.json to see a newer one deployed. */
+const BUILD = `${pkg.version}-${COMMIT || "local"}-${Date.now().toString(36)}`;
+
 // Relative base so the site works under https://<user>.github.io/<repo>/.
 export default defineConfig({
   base: "./",
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
-    __APP_COMMIT__: JSON.stringify(commit()),
+    __APP_COMMIT__: JSON.stringify(COMMIT),
+    __APP_BUILD__: JSON.stringify(BUILD),
   },
+  plugins: [
+    {
+      name: "version-json",
+      apply: "build",
+      // version.json: the deployed build, fetched uncached by the site (main.ts checkForUpdate).
+      generateBundle() {
+        this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ version: pkg.version, commit: COMMIT, build: BUILD }) + "\n" });
+      },
+    },
+  ],
   build: {
     outDir: "dist",
     emptyOutDir: true,

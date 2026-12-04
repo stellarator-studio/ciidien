@@ -22,6 +22,7 @@
 - **罕用字**：擴充 A 區、擴充 B 區以後的漢字（如「𠊎」）在裝置缺字時，以全字庫正宋體的子集顯示
 - **搜尋框**：搜尋頁和詞條頁都能直接搜尋（詞表、分析、關於頁不顯示）；桌機在頁首，手機固定在畫面底部。搜尋頁的腔調、級別篩選跟著搜尋框，捲動時不會被滑走（桌機收在搜尋框旁的下拉選單）
 - logo 旁標示網站版本號（`package.json` 的 version 和 commit）
+- **自動更新**：部署新版後，開著的頁面（包括 iPhone 加到主畫面的網頁 App）在開啟或切回前景時會自動重新載入新版
 
 規劃中：例句斷詞（連到詞條）、離線使用。
 
@@ -93,3 +94,5 @@ npm run typecheck
 2. `npm run font`（`scripts/build-font.ts`，自帶的 TrueType 子集化，不需另裝工具）
 
 GitHub Pages 由 `.github/workflows/pages.yml` 在推送到 `main` 時自動建置，只使用已提交的 `data/`。
+
+每次建置有自己的 build ID（版本、commit、建置時間），寫在 `site/dist/version.json`，資料檔的網址也帶著它（`data/…json?v=<build>`），新版不會讀到快取裡舊版的資料。網站在啟動和切回前景時（最多一分鐘一次）不經快取讀取 `version.json`，發現已部署別的 build 就以 `?v=<build>` 的網址重新載入，避開瀏覽器快取的舊 `index.html`；同一個 build 只重新載入一次。
