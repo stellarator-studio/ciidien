@@ -6,6 +6,7 @@ import type {
   IndexWord,
   OldHanzi,
   PackedHistoryStep,
+  SiteChars,
   SiteErratum,
   SiteForm,
   SiteIndex,
@@ -33,7 +34,9 @@ import {
   type RecordItem,
   type Version,
 } from "./history.ts";
+import { pinyinSpan, setupToneControls } from "./pinyin.ts";
 import { indexBatches, Searcher, UNLEVELED, type Hit, type Indexed } from "./search.ts";
+import { charCardHtml, charHash, charPageHtml, phonologyHtml, type SoundsContext } from "./sounds.ts";
 import { linesChange, readingChange, swapChange, textChange, wholeChange } from "./textdiff.ts";
 
 // ------------------------------------------------------------ data
@@ -150,6 +153,7 @@ function historyInput(ci: number, packed: PackedHistoryStep[][], entries: Detail
 }
 
 const dialectName = (d: number) => idx.dialects[d]?.name ?? "?";
+const dialectId = (d: number) => idx.dialects[d]!.id;
 
 const historyContext = (): HistoryContext => ({
   year: idx.year,
@@ -261,26 +265,26 @@ const readingsHtml = (w: IndexWord, ds: Set<number>, vm?: Map<number, Set<number
   mainReadings(w)
     .filter(([d]) => ds.size === 0 || ds.has(d))
     .map(([d, p]) => {
-      const plain = `<span class="rd"><span class="dn">${esc(dialectName(d))}</span>${esc(p)}</span>`;
+      const plain = `<span class="rd"><span class="dn">${esc(dialectName(d))}</span>${pinyinSpan(p, dialectId(d), "", "rp")}</span>`;
       const vs = vm?.get(d);
       if (!vs || headwordOf(w[2], d)?.[0] !== w[0]) return plain;
       // Each chosen variety's wordings (its fallback's, else the base headword), the same ones together.
-      const said = new Map<string, { tags: string[]; hanzi: string; pinyin: string }>();
+      const said = new Map<string, { tags: string[]; hanzi: string; pinyin: string; variety: string }>();
       for (const v of [...vs].sort((a, b) => a - b)) {
         const rows = v ? listWordings(latestLists(), w[2], d, v) : undefined;
         for (const [hanzi, pinyin] of rows?.map((r) => [r[3], r[4]] as const) ?? [[w[1], p] as const]) {
           const k = `${hanzi}|${pinyin}`;
-          (said.get(k) ?? said.set(k, { tags: [], hanzi, pinyin }).get(k)!).tags.push(varietyName(d, v));
+          (said.get(k) ?? said.set(k, { tags: [], hanzi, pinyin, variety: rows ? varietyName(d, v) : "" }).get(k)!).tags.push(varietyName(d, v));
         }
       }
       const only = [...said.values()];
       if (only.length === 1 && only[0]!.hanzi === w[1] && only[0]!.pinyin === p) return plain;
       return only
         .map(
-          ({ tags, hanzi, pinyin }) =>
+          ({ tags, hanzi, pinyin, variety }) =>
             `<span class="rd"><span class="dn">${esc(dialectName(d))}</span><span class="variety">${esc(tags.join("・"))}</span>${
               hanzi === w[1] ? "" : `<span class="fh">${esc(hanzi)}</span> `
-            }${esc(pinyin)}</span>`,
+            }${pinyinSpan(pinyin, dialectId(d), variety, "rp")}</span>`,
         )
         .join("");
     })
@@ -289,8 +293,10 @@ const readingsHtml = (w: IndexWord, ds: Set<number>, vm?: Map<number, Set<number
 // ------------------------------------------------------------ routing
 
 interface Route {
-  page: "search" | "entry" | "about" | "lists" | "list" | "analyze" | "errata" | "changes";
+  page: "search" | "entry" | "about" | "lists" | "list" | "analyze" | "errata" | "changes" | "phonology" | "char";
   id?: number;
+  /** char page: the hanzi */
+  key?: string;
   /** errata page: year (undefined = the latest with errata); lists and changes pages: year (undefined = the latest) */
   year?: number;
   q?: string;
@@ -318,6 +324,16 @@ function parseHash(): Route {
   const params = new URLSearchParams(qs);
   if (path!.startsWith("/w/")) return { page: "entry", id: Number(path!.slice(3)) };
   if (path === "/about") return { page: "about" };
+  if (/^\/phonology(\/\w*)?$/.test(path!)) return { page: "phonology" };
+  if (path!.startsWith("/c/")) {
+    let c = path!.slice(3);
+    try {
+      c = decodeURIComponent(c);
+    } catch {
+      // as typed
+    }
+    return { page: "char", key: c };
+  }
   const ls = path!.match(/^\/lists(?:\/(\d{3}))?$/);
   if (ls) return { page: "lists", year: ls[1] ? Number(ls[1]) : undefined };
   if (path === "/analyze") return { page: "analyze" };
@@ -353,6 +369,8 @@ async function render() {
   if (r.page === "analyze") return renderAnalyze();
   if (r.page === "errata") return renderErrata(r.year);
   if (r.page === "changes") return renderChanges(r.year, r.level ?? -1, r.dialect ?? -1);
+  if (r.page === "phonology") return renderPhonology();
+  if (r.page === "char") return renderChar(r.key ?? "");
   document.title = "植碘 ciidien・客語認證詞彙查詢";
   return renderSearch(r.q ?? "", r.lv ?? new Set());
 }
@@ -493,6 +511,7 @@ function renderSearch(q: string, lv: Set<number>) {
   if (!document.querySelector("#results")) {
     app().innerHTML = `
       <p id="status" class="status" aria-live="polite"></p>
+      <div id="charcard"></div>
       <ol id="results" class="results"></ol>`;
   }
   const ds = selectedDialects();
@@ -511,9 +530,11 @@ function renderSearch(q: string, lv: Set<number>) {
   if (!q.trim()) {
     status.textContent = `${idx.year} 年度客語能力認證詞彙・${idx.concepts.length} 個詞義、${idx.words.length} 個詞・目前範圍：${scope}`;
     list.innerHTML = "";
+    $("#charcard").innerHTML = "";
     watchListEnd(list, undefined);
     return;
   }
+  void showCharCard(q.trim(), ds);
   const { hits: all, total } = getSearcher().search(q, lv, ds);
   const hits = all.slice(0, RESULT_LIMIT);
   status.textContent = total ? `${total} 筆（${scope}）${total > hits.length ? `，顯示前 ${hits.length} 筆` : ""}` : `查無結果（${scope}）`;
@@ -630,8 +651,8 @@ function mergeForms(lists: SiteForm[][]): SiteForm[] {
 
 const SEP = `<span class="sep">・</span>`;
 
-/** A reading; a wording may have none in the source. */
-const pinyinHtml = (p: string) => (p ? `<span class="fp">${esc(p)}</span>` : `<span class="fp none">原資料未標音</span>`);
+/** A reading of dialect `d` (variety as Form.variety, "" = the base); a wording may have none in the source. */
+const pinyinHtml = (p: string, d: number, variety = "") => (p ? pinyinSpan(p, dialectId(d), variety) : `<span class="fp none">原資料未標音</span>`);
 
 /**
  * The other wordings of a dialect's entries under 各腔對照 (synonyms, a local variety's own
@@ -661,7 +682,7 @@ function wordingsHtml(cis: number[], d: number, forms: SiteForm[], wordHanzi: st
     .flatMap(({ tags, forms: fs }) =>
       fs.map((f, i) => {
         const own = conceptWord(cis, f[0]);
-        const body = own ? `<a class="fh" href="#/w/${own[0]}">${esc(f[0])}</a>` : `<span class="fh">${esc(f[0])}</span> ${pinyinHtml(f[1])}`;
+        const body = own ? `<a class="fh" href="#/w/${own[0]}">${esc(f[0])}</a>` : `<span class="fh">${esc(f[0])}</span> ${pinyinHtml(f[1], d, f[2])}`;
         // The tags stay on one line with the group's first wording.
         return `<span class="form">${i ? "" : tags.map(varietyTag).join("")}${body}</span>`;
       }),
@@ -685,13 +706,13 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
   // The base's readings: its main forms (another hanzi only for a variant the word folds in) and
   // any synonym written as the word.
   const mains = forms.filter((f) => !f[2] && (!f[3] || f[0] === wordHanzi));
-  const mainHtml = (f: SiteForm) => `${f[0] !== wordHanzi ? `${formHanzi(cis, f[0], wordHanzi)} ` : ""}${pinyinHtml(f[1])}`;
-  const baseLine = mains.length ? [...new Set(mains.map(mainHtml))].join(SEP) : `<span class="fp">${esc(rawPinyin)}</span>`;
+  const mainHtml = (f: SiteForm) => `${f[0] !== wordHanzi ? `${formHanzi(cis, f[0], wordHanzi)} ` : ""}${pinyinHtml(f[1], d)}`;
+  const baseLine = mains.length ? [...new Set(mains.map(mainHtml))].join(SEP) : pinyinHtml(rawPinyin, d);
   const lines = [{ tags: base ? [base] : [], html: baseLine }];
   const varieties = new Map<string, SiteForm[]>();
   for (const f of forms) if (f[2] && f[0] === wordHanzi) (varieties.get(f[2]) ?? varieties.set(f[2], []).get(f[2])!).push(f);
   for (const [v, fs] of varieties) {
-    const html = [...new Set(fs.map((f) => pinyinHtml(f[1])))].join(SEP);
+    const html = [...new Set(fs.map((f) => pinyinHtml(f[1], d, v)))].join(SEP);
     // Varieties reading it alike share a line; an untagged base line stays apart.
     const same = lines.find((l) => l.html === html && l.tags.length);
     if (same) same.tags.push(v);
@@ -712,7 +733,7 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
 function alternateRow(cis: number[], d: number, forms: SiteForm[], entryForms: SiteForm[], wordHanzi: string, wordings = true): string {
   const base = baseVariety(d, entryForms);
   const tag = (v: string) => (v || base ? varietyTag(v || base) : "");
-  const html = forms.map((f) => `<span class="form">${tag(f[2])}${pinyinHtml(f[1])}</span>`).join(SEP);
+  const html = forms.map((f) => `<span class="form">${tag(f[2])}${pinyinHtml(f[1], d, f[2])}</span>`).join(SEP);
   return readingRow(d, [html], wordings ? wordingsHtml(cis, d, entryForms, wordHanzi) : "");
 }
 
@@ -1042,7 +1063,7 @@ async function renderEntry(id: number) {
       <a class="back" href="#/" data-back>← 返回</a>
       <header>
         <h1>${esc(w[1])}</h1>
-        ${meta}${oldHanziHtml(id)}
+        ${meta}${oldHanziHtml(id)}${charLinks(w[1])}
       </header>
       <section><h2>華語詞義</h2>${glossHtml(w, cis, details)}${alsoHtml}</section>
       ${examplesHtml}
@@ -1463,7 +1484,7 @@ function renderUnleveledList(d: number) {
     const p = readingIn(w, d);
     const head = headwordOf(ci, d) ?? (wordsByConcept.get(ci) ?? []).find(certified);
     const of = head ? `<span class="of">「<a href="#/w/${head[0]}">${esc(head[1])}</a>」的其他說法</span>` : "";
-    const rd = p ? `<span class="fp">${esc(p)}</span>` : w[6]?.includes(d) ? `<span class="fp none">見於詞義說明</span>` : pinyinHtml("");
+    const rd = p ? pinyinHtml(p, d) : w[6]?.includes(d) ? `<span class="fp none">見於詞義說明</span>` : pinyinHtml("", d);
     out.add(
       `出自${idx.levels[idx.concepts[ci]![0]] ?? "?"}詞義`,
       `<li><span class="code">${esc(code)}</span><div><a class="hw" href="#/w/${w[0]}">${esc(w[1])}</a>${rd}${of}</div><span class="gl">${esc(gloss)}</span></li>`,
@@ -1519,7 +1540,7 @@ async function renderList(year: number, level: number, d: number, v: number) {
         const tip = now && now[1] !== h ? ` title="${idx.year} 年度寫作「${esc(now[1])}」"` : "";
         const word = now ? `<a class="hw" href="#/w/${id}"${tip}>${esc(h)}</a>` : `<span class="hw gone" title="${idx.year} 年度已不在詞表上">${esc(h)}</span>`;
         // A wording of the local varieties, not the base list's headword: whose it is.
-        return `${word}${local && h !== base?.[3] ? localChip(d, v, bits) : ""}${pinyinHtml(pinyin)}`;
+        return `${word}${local && h !== base?.[3] ? localChip(d, v, bits) : ""}${pinyinHtml(pinyin, d, local ? varietyName(d, v) : "")}`;
       })
       .join(SEP);
     const others = otherPlacesHtml(p, ci, d, v, new Set(heads.map((r) => r[3])));
@@ -1593,6 +1614,76 @@ async function fillExamples(root: HTMLElement, d: number) {
           .join("")}</ol>`
       : "";
   }
+}
+
+// ------------------------------------------------------------ 音韻 and 單字
+
+const loadChars = cached((_: 0) => fetchData<SiteChars>("chars.json"));
+
+async function soundsContext(): Promise<SoundsContext> {
+  return { dialects: idx.dialects, varieties: idx.varieties, chars: await loadChars(0), wordHanzi: (id) => wordsById.get(id)?.[1] };
+}
+
+/** One hanzi (a Han character, or one the lists write for a syllable): the 字卡 shows for it. */
+const ONE_HANZI = /^[\p{Script=Han}\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]$/u;
+
+/** The 字卡 above the results when the query is one hanzi the lists read. */
+async function showCharCard(q: string, ds: Set<number>) {
+  const box = document.querySelector<HTMLElement>("#charcard");
+  if (!box) return;
+  if (!ONE_HANZI.test(q)) {
+    box.innerHTML = "";
+    return;
+  }
+  let ctx: SoundsContext;
+  try {
+    ctx = await soundsContext();
+  } catch {
+    return;
+  }
+  // Still the query shown?
+  const r = parseRoute();
+  if (r.page !== "search" || (r.q ?? "").trim() !== q) return;
+  box.innerHTML = charCardHtml(ctx, q, ds);
+}
+
+/** Links to the 單字 pages of a word's hanzi (each once), under its headword. */
+function charLinks(hanzi: string): string {
+  const cs = [...new Set([...hanzi].filter((c) => ONE_HANZI.test(c)))];
+  return cs.length ? `<p class="chars">單字${cs.map((c) => `<a href="${charHash(c)}">${esc(c)}</a>`).join("")}</p>` : "";
+}
+
+async function renderPhonology() {
+  document.title = "音韻・植碘 ciidien";
+  let ctx: SoundsContext;
+  try {
+    ctx = await soundsContext();
+  } catch {
+    app().innerHTML = `<p class="status">資料載入失敗，請重新整理。</p>`;
+    return;
+  }
+  const { html, ready } = phonologyHtml(ctx);
+  app().innerHTML = html;
+  ready(app());
+}
+
+async function renderChar(c: string) {
+  document.title = `${c}・單字・植碘 ciidien`;
+  let ctx: SoundsContext;
+  try {
+    ctx = await soundsContext();
+  } catch {
+    app().innerHTML = `<p class="status">資料載入失敗，請重新整理。</p>`;
+    return;
+  }
+  app().innerHTML = charPageHtml(ctx, c);
+  app().querySelector<HTMLAnchorElement>("[data-back]")?.addEventListener("click", (ev) => {
+    if (history.length > 1) {
+      ev.preventDefault();
+      history.back();
+    }
+  });
+  window.scrollTo(0, 0);
 }
 
 // ------------------------------------------------------------ text analysis
@@ -2248,6 +2339,11 @@ function renderVersion() {
 
 /** Height of the bottom search bar on phones (filters included), for the page's bottom padding. */
 function trackSearchBarHeight() {
+  // The header's height too: table heads pinned under it (音韻).
+  const header = $("header.site");
+  const setHeader = () => document.documentElement.style.setProperty("--header-h", `${header.offsetHeight}px`);
+  new ResizeObserver(setHeader).observe(header);
+  setHeader();
   const form = $("form.searchbar");
   const set = () => {
     const fixed = getComputedStyle(form).position === "fixed";
@@ -2319,6 +2415,7 @@ async function boot() {
   renderVersion();
   setupSearchBox();
   setupFilters();
+  setupToneControls();
   trackSearchBarHeight();
   window.addEventListener("hashchange", () => void render());
   await render();

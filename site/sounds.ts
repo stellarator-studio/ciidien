@@ -1,0 +1,536 @@
+/**
+ * 音韻 (#/phonology): initials, finals (syllabic consonants with them) and tones as the 115 lists
+ * explain them (src/phonology.ts), in tables like the 詞表 overview: a column for each dialect and
+ * place, the number of hanzi of the lists read so in each (opened under the row), and the sounds
+ * the lists read where the book does not give them marked; then the 連讀變調 rules with the book's
+ * examples. 單字 (#/c/<hanzi>): every reading of a hanzi in the lists, by dialect and place, with
+ * the words read so. 字卡: those readings in short, above the search results for one hanzi.
+ */
+import type { DialectId, Variety } from "../src/model.ts";
+import {
+  finalRow,
+  FINAL_NOTES,
+  FINALS,
+  hasSound,
+  initialRow,
+  INITIAL_NOTES,
+  INITIALS,
+  parseSyllable,
+  SYLLABIC,
+  SYLLABIC_NOTE,
+  TONE_COLUMNS,
+  toneOf,
+  toneSystem,
+  columnOf,
+  type Column,
+  type SoundRow,
+  type Tone,
+  type ToneSystem,
+} from "../src/phonology.ts";
+import type { SiteChars } from "../src/site-data.ts";
+import { esc } from "./html.ts";
+import { pinyinSpan } from "./pinyin.ts";
+
+export interface SoundsContext {
+  dialects: { id: DialectId; name: string }[];
+  varieties: Record<number, Variety[]>;
+  chars: SiteChars;
+  /** a word's hanzi by ID (undefined: not a word of the latest year) */
+  wordHanzi: (id: number) => string | undefined;
+}
+
+/** A column of the tables: a dialect, or one of its places (苗栗 六堆 美濃, 新竹 卓蘭 平鎮). */
+interface Place {
+  d: number;
+  v: number;
+  dialect: DialectId;
+  /** 「四縣・六堆」, 「海陸」 */
+  name: string;
+  /** the column head: 「六堆」, 「海陸」 */
+  short: string;
+  /** the site variety name, to read pinyin ("" = the base) */
+  variety: string;
+  /** the book's column for it (南四縣 for 六堆 and 美濃) */
+  column: Column;
+  tones: ToneSystem;
+}
+
+function placesOf(ctx: SoundsContext): Place[] {
+  return ctx.dialects.flatMap((x, d) => {
+    const vs = ctx.varieties[d];
+    return (vs ?? [undefined]).map((y, v): Place => {
+      const variety = v && y ? y.name : "";
+      return {
+        d,
+        v,
+        dialect: x.id,
+        name: y ? `${x.name}・${y.name}` : x.name,
+        short: y ? y.name : x.name,
+        variety,
+        column: columnOf(x.id, variety),
+        tones: toneSystem(x.id, variety),
+      };
+    });
+  });
+}
+
+export const charHash = (c: string) => `#/c/${encodeURIComponent(c)}`;
+export const phonologyHash = () => "#/phonology";
+
+const BOOK = "客委會《115年基礎級暨初級詞彙》書前之〈臺灣客語拼音方案〉與〈客語變調規則〉";
+
+// ------------------------------------------------------------ 連讀變調 as the book gives it
+
+type Example = [string, string];
+interface SandhiRule {
+  text: string;
+  examples: Example[];
+}
+/** Changes not computed: [hanzi, written, read]. */
+interface Unruled {
+  text: string;
+  examples: [string, string, string][];
+}
+
+const SANDHI_RULES: Record<string, { intro?: string; rules: SandhiRule[]; unruled?: Unruled[] }> = {
+  sixian: {
+    rules: [
+      { text: "陰平（24）＋陰平（24）→ 陽平（11）＋陰平（24）", examples: [["新衫", "xinˊ samˊ"], ["買新衫", "maiˊ xinˊ samˊ"]] },
+      { text: "陰平（24）＋去聲（55）→ 陽平（11）＋去聲（55）", examples: [["針線", "ziimˊ xien"], ["拿針線", "naˊ ziimˊ xien"]] },
+      { text: "陰平（24）＋陽入（5）→ 陽平（11）＋陽入（5）", examples: [["音樂", "imˊ ngog"], ["聽音樂", "tangˊ imˊ ngog"]] },
+    ],
+  },
+  hailu: {
+    intro: "海陸客語的變調只有前字變調，沒有後字變調；只有上聲與陰入的前字變調，其餘調類均不發生變調。",
+    rules: [
+      { text: "上聲（24）＋任何聲調 → 中平調（33）＋任何聲調", examples: [["管理", "gonˊ liˋ"], ["好心", "hoˊ simˋ"], ["水車", "shuiˊ chaˋ"]] },
+      { text: "陰入（5）＋任何聲調 → 陽入（2）＋任何聲調", examples: [["竹東", "zhug dungˋ"], ["鐵鎚", "tied chui"], ["叔伯", "shug bag"]] },
+    ],
+  },
+  dabu: {
+    rules: [
+      { text: "規則 1　陰平（33）後接陽平（113）、上聲（31）、陰入（21）時，變成上升的陰平（35）", examples: [["肩頭", "gien+ teuˇ"], ["阿嫂", "a+ so^"], ["親戚", "cin+ cid^"]] },
+      { text: "規則 2　兩個陽平（113）在一起時，前字變成陰平（33）", examples: [["葡萄", "puˇ toˇ"], ["眠床", "minˇ congˇ"]] },
+      { text: "規則 3　去聲（53）後有上聲、去聲、陰入、陽入時，變為高平調（55）", examples: [["電火", "tienˋ fo^"], ["細倈", "seˋ laiˋ"], ["教室", "gauˋ shid^"], ["四月", "siˋ ngiedˋ"]] },
+    ],
+    unruled: [
+      {
+        text: "規則 4　重疊變調：三疊詞中間的字由陰平、上聲變陽平；或首字由陰平、陽平、上聲、陽入變上升的陰平（ˊ）",
+        examples: [
+          ["靚靚靚", "ziang+ ziang+ ziang+", "ziangˊ ziangˇ ziang+"],
+          ["醜醜醜", "chiu^ chiu^ chiu^", "chiuˊ chiuˇ chiu^"],
+          ["紅紅紅", "fungˇ fungˇ fungˇ", "fungˊ fung+ fungˇ"],
+          ["白白白", "pagˋ pagˋ pagˋ", "pagˊ pagˇ pagˋ"],
+        ],
+      },
+      {
+        text: "規則 5　同化現象：有些詞彙受到聲母或韻尾的影響而產生變化",
+        examples: [
+          ["檳榔", "bin+ longˇ", "binˊ nongˇ"],
+          ["燈籠", "den+ lungˇ", "denˊ nungˇ"],
+          ["幾多", "gi^ do+", "gid^ do+"],
+          ["隔壁", "gag^ biag^", "gab^ biag^"],
+          ["刻耐", "kad^ naiˋ", "kad^ ngaiˋ"],
+        ],
+      },
+    ],
+  },
+  raoping: {
+    intro: "雙音詞的變調都是前字變調，後字維持本調。陰平、陽入＋任何聲調都不變調。（陰去併入陰上。）",
+    rules: [
+      { text: "(1) 陰上＋陰平、陰上 → 由高降 53（ˋ）變中平 33（+）", examples: [["老弟", "loˋ teˇ"], ["老酒", "loˋ ziuˋ"], ["正身", "zhinˋ shinˇ"]] },
+      { text: "(2) 陰上＋陰入、陽平、陽去、陽入 → 由高降 53（ˋ）變低平 11（ˇ）", examples: [["老屋", "loˋ vugˋ"], ["老牛", "loˋ ngiu"], ["老命", "loˋ miangˊ"], ["老實", "loˋ shid"]] },
+      { text: "(3) 陽平＋陰平、陰上、陰入 → 由高平 55 變高降 53（ˋ）", examples: [["頭家", "teu gaˇ"], ["頭擺", "teu baiˋ"], ["頭七", "teu cidˋ"]] },
+      { text: "(4) 陽平＋陽平、陽去、陽入 → 由高平 55 變中平 33（+）", examples: [["頭前", "teu cien"], ["頭份", "teu funˊ"], ["頭頁", "teu rhiab"]] },
+      { text: "(5) 陽去＋任何聲調 → 由中升 24（ˊ）變中平 33（+）", examples: [["電車", "tienˊ chaˇ"], ["電筆", "tienˊ bidˋ"], ["電鑊", "tienˊ vog"]] },
+      { text: "(6) 陰入＋任何聲調 → 由低促 2（ˋ）變高促 5", examples: [["竹東", "zhugˋ dungˇ"], ["竹南", "zhugˋ nam"], ["竹葉", "zhugˋ rhiab"]] },
+    ],
+  },
+  zhaoan: {
+    intro: "詞彙的最後一個字保留本調，前面的字有規則性的變調；三字組前二字變調，最後一字不變調。",
+    rules: [
+      { text: "上聲（31）→ 11；後接上聲時 → 55", examples: [["起風", "ki^ fungˇ"], ["火爐", "foo^ luˋ"], ["粉筆", "fun^ bidˊ"], ["老鼠", "loo^ chi^"], ["韭菜", "giu^ coi^"]] },
+      { text: "陰入 -b、-d（24）→ 5", examples: [["北風", "bedˊ fungˇ"], ["接受", "ziabˊ shiu"], ["日頭", "ngidˊ teuˋ"]] },
+      { text: "陰入 -ø（g 韻尾消失，24）→ 55", examples: [["竹筍", "zhuˊ sun^"], ["壁角", "biaˊ gooˊ"], ["腳蹄", "giooˊ teˋ"]] },
+      { text: "陽平（53）→ 33", examples: [["蓮花", "lienˋ faˇ"], ["年底", "neenˋ de^"], ["肥肉", "puiˋ ngiuˊ"]] },
+      { text: "去聲（55）→ 33", examples: [["認真", "ngin zhinˇ"], ["重要", "chung rhioo^"], ["利便", "li pien"]] },
+      { text: "陽入 -b、-d（43）→ 3", examples: [["納稅", "nabˋ fe^"], ["食飯", "shiedˋ pon"], ["熱心", "ngiedˋ simˇ"]] },
+      { text: "重疊詞（AA）：入聲以外，相同調類的重疊詞前字讀 55", examples: [["冷冷", "lenˇ lenˇ"], ["苦苦", "ku^ ku^"], ["紅紅", "fungˋ fungˋ"]] },
+      { text: "三字組：前二字變調", examples: [["剪頭毛", "zien^ teuˋ mˇ"], ["滾水罐", "gun^ fi^ guan^"], ["田頭家", "teenˋ teuˋ gaˇ"], ["菜頭粄", "coi^ teuˋ ban^"]] },
+      {
+        text: "後字變調：這些詞第一個字保留本調，後面的字變調（網站逐詞比對這幾個讀音）",
+        examples: [["你人", "henˋ nginˋ"], ["𠊎人", "ngaiˋ nginˋ"], ["佢人", "guiˋ nginˋ"], ["𫣆人", "eenˇ nginˋ"], ["好無", "hoo^ moˋ"], ["有無", "rhiuˇ moˋ"], ["入來", "ngibˋ loiˋ"], ["落來", "loo loiˋ"]],
+      },
+    ],
+    unruled: [
+      {
+        text: "三字組的重疊詞（AAA）有多種變調方式",
+        examples: [
+          ["紅紅紅", "fungˋ fungˋ fungˋ", "fung55 fung33 fung53"],
+          ["苦苦苦", "ku^ ku^ ku^", "ku55 ku55 ku31"],
+        ],
+      },
+    ],
+  },
+};
+
+// ------------------------------------------------------------ hanzi by sound
+
+/**
+ * The hanzi each place reads with each sound: "<place index>|<row key>" → hanzi → readings. Row
+ * keys: i<no> (表一), f<no> (表二), y<no> (表三), t<tone index in the place's system>; sounds with
+ * no row: ix:<initial>, fx:<final>, tx:<mark>.
+ */
+type SoundIndex = Map<string, Map<string, Set<string>>>;
+
+let soundIndexCache: { chars: SiteChars; places: Place[]; ix: SoundIndex } | undefined;
+
+function soundIndex(ctx: SoundsContext): { places: Place[]; ix: SoundIndex } {
+  if (soundIndexCache?.chars === ctx.chars) return soundIndexCache;
+  const places = placesOf(ctx);
+  const at = new Map(places.map((p, i) => [`${p.d}|${p.v}`, i]));
+  const ix: SoundIndex = new Map();
+  const add = (key: string, c: string, r: string) => {
+    const m = ix.get(key) ?? ix.set(key, new Map()).get(key)!;
+    (m.get(c) ?? m.set(c, new Set()).get(c)!).add(r);
+  };
+  for (const [c, rs] of Object.entries(ctx.chars)) {
+    for (const [d, v, r] of rs) {
+      const pi = at.get(`${d}|${v}`);
+      const s = parseSyllable(r);
+      if (pi === undefined || !s) continue;
+      const ini = initialRow(s);
+      add(`${pi}|${ini ? `i${ini.no}` : `ix:${s.initial}`}`, c, r);
+      const fin = finalRow(s);
+      add(`${pi}|${fin ? `${fin.table === "final" ? "f" : "y"}${fin.row.no}` : `fx:${s.final}`}`, c, r);
+      const tones = places[pi]!.tones;
+      const t = toneOf(tones, s);
+      add(`${pi}|${t ? `t${tones.tones.indexOf(t)}` : `tx:${s.checked ? "vd" : "v"}${s.mark}`}`, c, r);
+    }
+  }
+  soundIndexCache = { chars: ctx.chars, places, ix };
+  return soundIndexCache;
+}
+
+const count = (ix: SoundIndex, key: string) => ix.get(key)?.size ?? 0;
+
+/** A count that opens its hanzi under the row; `outside`: the book does not give the place this sound. */
+const countButton = (ix: SoundIndex, key: string, label: string, outside = false) => {
+  const n = count(ix, key);
+  const tip = outside ? `書中這一腔沒有這個音，詞表裡有 ${n} 字` : `${n} 字，點選列出`;
+  return `<button type="button" class="cnt${outside ? " outside" : ""}" data-key="${esc(key)}" data-label="${esc(label)}" aria-expanded="false" title="${esc(tip)}"${
+    n ? "" : " disabled"
+  }>${n}</button>`;
+};
+
+/** Open, switch or close the hanzi of a count, in a row right under its own. */
+function setupCounts(root: HTMLElement, ix: SoundIndex) {
+  root.addEventListener("click", (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("button.cnt");
+    if (!b || !root.contains(b)) return;
+    const tr = b.closest("tr")!;
+    const next = tr.nextElementSibling as HTMLTableRowElement | null;
+    const open = next?.classList.contains("hzrow") ? next : undefined;
+    tr.querySelectorAll("button.cnt[aria-expanded=true]").forEach((x) => x.setAttribute("aria-expanded", "false"));
+    if (open && open.dataset.key === b.dataset.key) {
+      open.remove();
+      return;
+    }
+    const m = ix.get(b.dataset.key!)!;
+    const list = [...m]
+      .sort((x, y) => x[0].localeCompare(y[0], "zh-Hant"))
+      .map(([c, rs]) => `<a href="${charHash(c)}" title="${esc([...rs].join("、"))}">${esc(c)}</a>`)
+      .join("");
+    const html = `<td colspan="${[...tr.cells].reduce((n, c) => n + c.colSpan, 0)}"><p class="hzhead">${esc(b.dataset.label!)}：${m.size} 字${
+      b.classList.contains("outside") ? "（書中這一腔沒有這個音）" : ""
+    }</p><div class="hzlist">${list}</div></td>`;
+    if (open) open.innerHTML = html;
+    else tr.insertAdjacentHTML("afterend", `<tr class="hzrow">${html}</tr>`);
+    (tr.nextElementSibling as HTMLElement).dataset.key = b.dataset.key;
+    b.setAttribute("aria-expanded", "true");
+  });
+}
+
+// ------------------------------------------------------------ tables
+
+/** The column heads, as in the 詞表 overview: a dialect with places over its places' heads. */
+function placeHead(ctx: SoundsContext, places: Place[], corner: string): string {
+  const head1 = ctx.dialects
+    .map((x, d) => {
+      const vs = ctx.varieties[d];
+      return vs ? `<th scope="colgroup" colspan="${vs.length}" class="grp">${esc(x.name)}</th>` : `<th scope="col" rowspan="2" class="grp">${esc(x.name)}</th>`;
+    })
+    .join("");
+  const head2 = places
+    .filter((p) => ctx.varieties[p.d])
+    .map((p) => `<th scope="col" class="${p.v ? "var" : "grp"}">${esc(p.short)}</th>`)
+    .join("");
+  return `<thead><tr><th rowspan="2" class="corner">${corner}</th>${head1}</tr><tr>${head2}</tr></thead>`;
+}
+
+const colClass = (p: Place) => (p.v ? "var" : "grp");
+
+/** The spelling of a row: 「v」 with 詔安's 「bb」, 「ng(i) [ȵ]」. */
+function spellHtml(r: SoundRow): string {
+  const alt = Object.entries(r.spellIn ?? {}).map(([, x]) => x);
+  return `${esc(r.spell)}${alt.length ? `<span class="alt">（詔安 ${alt.map(esc).join("、")}）</span>` : ""}${r.ipa ? `<span class="alt"> [${esc(r.ipa)}]</span>` : ""}`;
+}
+
+/** A table of sounds: the book's rows, then groups (成音節輔音, 表外). */
+function soundTable(
+  ctx: SoundsContext,
+  places: Place[],
+  ix: SoundIndex,
+  corner: string,
+  groups: { title?: string; outside?: boolean; rows: { key: string; th: string; label: string; row?: SoundRow }[] }[],
+): string {
+  const body = groups
+    .filter((g) => g.rows.length)
+    .map(
+      (g) =>
+        `${g.title ? `<tr class="group${g.outside ? " outside" : ""}"><th scope="rowgroup" colspan="${places.length + 1}">${esc(g.title)}</th></tr>` : ""}${g.rows
+          .map(
+            ({ key, th, label, row }) =>
+              `<tr${g.outside ? ` class="outside"` : ""}><th scope="row">${th}</th>${places
+                .map((p, pi) => {
+                  const k = `${pi}|${key}`;
+                  const inBook = !!row && hasSound(row, p.column);
+                  const n = count(ix, k);
+                  if (!n && !inBook) return `<td class="none ${colClass(p)}">—</td>`;
+                  return `<td class="${colClass(p)}">${countButton(ix, k, `${p.name}・${row?.spellIn?.[p.column] ?? label}`, !inBook)}</td>`;
+                })
+                .join("")}</tr>`,
+          )
+          .join("")}`,
+    )
+    .join("");
+  return `<div class="snd-wrap"><table class="matrix sounds"><colgroup><col class="sp">${places.map((p) => `<col class="${colClass(p)}">`).join("")}</colgroup>${placeHead(
+    ctx,
+    places,
+    corner,
+  )}<tbody>${body}</tbody></table></div>`;
+}
+
+/** Sounds the lists read that no row of the book has: keys `<prefix><spelling>`, most hanzi first. */
+function outsideRows(ix: SoundIndex, prefix: string, label: (s: string) => string) {
+  const totals = new Map<string, number>();
+  for (const [k, m] of ix) {
+    const key = k.slice(k.indexOf("|") + 1);
+    if (key.startsWith(prefix)) totals.set(key, (totals.get(key) ?? 0) + m.size);
+  }
+  return [...totals]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([key]) => ({ key, th: `${esc(label(key.slice(prefix.length)))}<span class="badge out">表外</span>`, label: label(key.slice(prefix.length)) }));
+}
+
+const bookRows = (rows: SoundRow[], prefix: string) => rows.map((r) => ({ key: `${prefix}${r.no}`, th: spellHtml(r), label: r.spell, row: r }));
+
+/** 表四, a row per place: each tone's mark and value (over two columns where they are one), its hanzi. */
+function toneTable(ctx: SoundsContext, places: Place[], ix: SoundIndex): string {
+  const outside = places.map((_, pi) => [...ix.keys()].filter((k) => k.startsWith(`${pi}|tx:`)));
+  const anyOutside = outside.some((ks) => ks.length);
+  const toneHtml = (p: Place, pi: number, t: Tone) => {
+    const value = p.tones.underline && t.checked ? `<u>${t.value}</u>` : t.value;
+    const name = t.name !== TONE_COLUMNS[t.column - 1] && t.name !== "去聲" ? t.name : "";
+    const extra = [name, t.note].filter(Boolean).join("，");
+    return `<div class="tn"><span class="tl"><span class="tm"><span class="vp">${t.checked ? "vd" : "v"}</span>${esc(t.mark) || "&nbsp;"}</span><span class="tvl">${value}</span></span>${
+      extra ? `<span class="tx">${esc(extra)}</span>` : ""
+    }${countButton(ix, `${pi}|t${p.tones.tones.indexOf(t)}`, `${p.name}・${t.name} ${t.checked ? "vd" : "v"}${t.mark} ${t.value}`)}</div>`;
+  };
+  const rows = places.map((p, pi) => {
+    const cells: string[] = [];
+    for (let c = 1; c <= TONE_COLUMNS.length; ) {
+      const ts = p.tones.tones.filter((t) => t.column === c);
+      const span = Math.max(1, ...ts.map((t) => t.span));
+      cells.push(
+        ts.length
+          ? `<td${span > 1 ? ` colspan="${span}"` : ""}>${ts.map((t) => toneHtml(p, pi, t)).join("")}</td>`
+          : `<td class="none">—</td>`,
+      );
+      c += span;
+    }
+    if (anyOutside)
+      cells.push(
+        `<td class="grp">${outside[pi]!.map((k) => {
+          const mark = k.slice(k.indexOf(":") + 1);
+          return `<div class="tn"><span class="tl"><span class="tm">${esc(mark)}</span></span>${countButton(ix, k, `${p.name}・${mark}`, true)}</div>`;
+        }).join("") || "—"}</td>`,
+      );
+    // A place of a dialect with places: the dialect small over it (四縣 / 六堆).
+    const dialect = p.short === p.name ? "" : p.name.slice(0, -p.short.length - 1);
+    const first = !pi || places[pi - 1]!.d !== p.d;
+    const th = `${dialect ? `<span class="pd">${esc(dialect)}</span>` : ""}<span class="pv">${esc(p.short)}</span>`;
+    return `<tr${first && pi ? ` class="dstart"` : ""}><th scope="row" title="${esc(p.name)}">${th}</th>${cells.join("")}</tr>`;
+  });
+  return `<div class="snd-wrap"><table class="matrix tonetab"><thead><tr><th class="corner">調類</th>${TONE_COLUMNS.map((c) => `<th scope="col">${c}</th>`).join("")}${
+    anyOutside ? `<th scope="col" class="grp"><span class="badge out">表外</span></th>` : ""
+  }</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+}
+
+const notesHtml = (ns: string[]) => (ns.length ? `<ol class="note">${ns.map((n) => `<li>${esc(n)}</li>`).join("")}</ol>` : "");
+
+/** The tone notes of each system shown, after its name. */
+function toneNotes(places: Place[]): string {
+  const seen = new Set<string>();
+  const items: string[] = [];
+  for (const p of places) {
+    if (seen.has(p.tones.id)) continue;
+    seen.add(p.tones.id);
+    for (const n of p.tones.notes) items.push(`${p.tones.name}：${n}`);
+  }
+  return notesHtml(items);
+}
+
+/** The rules of each dialect the book gives them for, a tab each. */
+function sandhiHtml(ctx: SoundsContext): string {
+  const ids = Object.keys(SANDHI_RULES);
+  const ex = (dialect: DialectId, [h, p]: Example) => `<div class="sx"><span class="sxh">${esc(h)}</span>${pinyinSpan(p, dialect)}</div>`;
+  const panel = (id: string, i: number) => {
+    const r = SANDHI_RULES[id]!;
+    const dialect = id as DialectId;
+    return `<div data-panel="${id}"${i ? " hidden" : ""}>${r.intro ? `<p class="note">${esc(r.intro)}</p>` : ""}<ul class="rules">${r.rules
+      .map((x) => `<li><p class="rule">${esc(x.text)}</p><div class="rex">${x.examples.map((e) => ex(dialect, e)).join("")}</div></li>`)
+      .join("")}</ul>${
+      r.unruled?.length
+        ? `<h3>網站不計算的變調</h3><ul class="rules">${r.unruled
+            .map(
+              (u) =>
+                `<li><p class="rule">${esc(u.text)}</p><div class="rex wide">${u.examples
+                  .map(([h, a, b]) => `<div class="sx"><span class="sxh">${esc(h)}</span><span class="fp">${esc(a)}<span class="to">→</span>${esc(b)}</span></div>`)
+                  .join("")}</div></li>`,
+            )
+            .join("")}</ul>`
+        : ""
+    }</div>`;
+  };
+  return `<div class="tabs" role="tablist">${ids
+    .map((id, i) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${i === 0}">${esc(toneSystem(id as DialectId).name)}</button>`)
+    .join("")}</div>${ids.map(panel).join("")}`;
+}
+
+export function phonologyHtml(ctx: SoundsContext): { html: string; ready: (root: HTMLElement) => void } {
+  const { places, ix } = soundIndex(ctx);
+  const html = `
+    <article class="lists phonology">
+      <h1>音韻</h1>
+      <p class="status">依${esc(BOOK)}整理。數字是 115 年度詞表裡讀這個音的字數（逐詞對齊漢字與音節而得），點選在下方列出這些字；「—」表示書中這一腔沒有這個音，詞表裡也沒有。</p>
+      <p class="note">標著<span class="badge out">表外</span>或<button type="button" class="cnt outside demo" tabindex="-1" aria-hidden="true">虛線框</button>的，是詞表裡有、書中這一腔卻沒有的音。地方（六堆、美濃、卓蘭、平鎮）只算詞表【】中另外標音的字。</p>
+      <section><h2>聲母</h2>
+        ${soundTable(ctx, places, ix, "聲母", [
+          { rows: bookRows(INITIALS, "i") },
+          { title: "表外", outside: true, rows: outsideRows(ix, "ix:", (s) => s || "ø") },
+        ])}
+        ${notesHtml(INITIAL_NOTES)}
+      </section>
+      <section><h2>韻母</h2>
+        ${soundTable(ctx, places, ix, "韻母", [
+          { rows: bookRows(FINALS, "f") },
+          { title: "成音節輔音", rows: bookRows(SYLLABIC, "y") },
+          { title: "表外", outside: true, rows: outsideRows(ix, "fx:", (s) => s) },
+        ])}
+        ${notesHtml([...FINAL_NOTES, SYLLABIC_NOTE])}
+      </section>
+      <section><h2>聲調</h2>
+        ${toneTable(ctx, places, ix)}
+        <p class="note">v 表舒聲韻音節，vd 表入聲韻音節（-b、-d、-g 結尾）；高平調（55）及高促調（5）的調型省略不標。大埔、詔安入聲調值下加底線，表調值之短促。</p>
+        ${toneNotes(places)}
+      </section>
+      <section><h2>連讀變調</h2>
+        <p class="note">頁首「聲調」選單開啟「變調」後，全站的讀音依這些規則標出前字變調（→ 變調後）。規則只用在各腔的基準地方（六堆、美濃、卓蘭、平鎮書中沒有規則，不計算），看的是同一個說法裡相連的音節；斜線、標點隔開的不算相連。</p>
+        ${sandhiHtml(ctx)}
+      </section>
+    </article>`;
+  return {
+    html,
+    ready: (root) => {
+      setupCounts(root, ix);
+      root.querySelectorAll<HTMLButtonElement>(".tabs button").forEach((b) =>
+        b.addEventListener("click", () => {
+          root.querySelectorAll<HTMLButtonElement>(".tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+          root.querySelectorAll<HTMLElement>("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== b.dataset.tab));
+        }),
+      );
+    },
+  };
+}
+
+// ------------------------------------------------------------ one hanzi
+
+/** A reading's parts, for the 單字 page: 「f・ad・陰入」. */
+function partsOf(dialect: DialectId, variety: string, r: string): string {
+  const s = parseSyllable(r);
+  if (!s) return "";
+  const t = toneOf(toneSystem(dialect, variety), s);
+  return [s.syllabic && !s.initial ? "成音節" : s.initial || "ø", s.final, t?.name].filter(Boolean).join("・");
+}
+
+const placeName = (ctx: SoundsContext, d: number, v: number) => (v ? (ctx.varieties[d]?.[v]?.name ?? "") : "");
+
+/** The readings of hanzi `c` by dialect: [dialect index, [variety index, reading, word IDs][]][]. */
+function byDialect(ctx: SoundsContext, c: string, ds?: Set<number>) {
+  const out = new Map<number, [number, string, number[]][]>();
+  for (const [d, v, r, ids] of ctx.chars[c] ?? []) {
+    if (ds?.size && !ds.has(d)) continue;
+    (out.get(d) ?? out.set(d, []).get(d)!).push([v, r, ids]);
+  }
+  return out;
+}
+
+const WORDS_SHOWN = 12;
+
+export function charPageHtml(ctx: SoundsContext, c: string): string {
+  const readings = byDialect(ctx, c);
+  if (!readings.size)
+    return `<article class="entry charpage"><h1 class="bigchar">${esc(c)}</h1><p class="status">115 年度詞表的詞裡沒有這個字的讀音。<a href="#/?q=${encodeURIComponent(c)}">搜尋含「${esc(c)}」的詞</a></p></article>`;
+  const highlight = (h: string) => esc(h).replaceAll(esc(c), `<b>${esc(c)}</b>`);
+  const rows = [...readings]
+    .map(([d, rs]) => {
+      const dl = ctx.dialects[d]!;
+      const items = rs
+        .map(([v, r, ids]) => {
+          const variety = placeName(ctx, d, v);
+          const words = ids.map((id) => [id, ctx.wordHanzi(id)] as const).filter((x): x is readonly [number, string] => !!x[1]);
+          const link = ([id, h]: readonly [number, string]) => `<a href="#/w/${id}">${highlight(h)}</a>`;
+          const list = (ws: (readonly [number, string])[]) => `<p class="wl">${ws.map(link).join(`<span class="sep">・</span>`)}</p>`;
+          const more = words.length > WORDS_SHOWN ? `<details class="more"><summary>還有 ${words.length - WORDS_SHOWN} 個詞</summary>${list(words.slice(WORDS_SHOWN))}</details>` : "";
+          return `<li><div class="crd">${variety ? `<span class="variety">${esc(variety)}</span>` : ""}${pinyinSpan(r, dl.id, variety)}<a class="parts" href="${phonologyHash()}" title="聲母・韻母・聲調（看音韻）">${esc(
+            partsOf(dl.id, variety, r),
+          )}</a><span class="cnt">${words.length} 詞</span></div><div class="cwords">${list(words.slice(0, WORDS_SHOWN))}${more}</div></li>`;
+        })
+        .join("");
+      return `<section class="cdialect"><h2>${esc(dl.name)}</h2><ul class="creadings">${items}</ul></section>`;
+    })
+    .join("");
+  return `
+    <article class="entry charpage">
+      <a class="back" href="#/" data-back>← 返回</a>
+      <header><h1 class="bigchar">${esc(c)}</h1></header>
+      <p class="status">115 年度詞表裡這個字的讀音：逐詞對齊漢字與音節而得，讀音依用到的詞數排列。地方（六堆、美濃、卓蘭、平鎮）只列詞表【】中另外標音的讀法。</p>
+      ${rows}
+      <p class="status"><a href="#/?q=${encodeURIComponent(c)}">搜尋含「${esc(c)}」的詞</a></p>
+    </article>`;
+}
+
+/** The 字卡 above the search results for one hanzi: its readings by dialect, linked to its page. */
+export function charCardHtml(ctx: SoundsContext, c: string, ds: Set<number>): string {
+  const readings = byDialect(ctx, c, ds);
+  if (!readings.size) return "";
+  const lines = [...readings]
+    .map(([d, rs]) => {
+      const dl = ctx.dialects[d]!;
+      // A place's readings together after its name once: 六堆 bodˋ・fadˋ.
+      const byPlace = new Map<number, string[]>();
+      for (const [v, r] of rs) (byPlace.get(v) ?? byPlace.set(v, []).get(v)!).push(r);
+      const shown = [...byPlace]
+        .map(
+          ([v, ps]) =>
+            `<span class="cplace">${v ? `<span class="variety">${esc(placeName(ctx, d, v))}</span>` : ""}${ps
+              .map((r) => pinyinSpan(r, dl.id, placeName(ctx, d, v)))
+              .join(`<span class="sep">・</span>`)}</span>`,
+        )
+        .join(" ");
+      return `<span class="rd"><span class="dn">${esc(dl.name)}</span>${shown}</span>`;
+    })
+    .join("");
+  return `<a class="charcard" href="${charHash(c)}"><span class="bigchar">${esc(c)}</span><span class="rds">${lines}</span><span class="go">各腔讀音與詞例 →</span></a>`;
+}

@@ -1671,3 +1671,449 @@ a.fh {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* ---------------------------------------------------------------- tones (site/pinyin.ts) */
+
+/* 調值 raised after the syllable; the 連讀變調 after an arrow. */
+sup.tv,
+sup.sd {
+  font-size: 0.68em;
+  line-height: 0;
+  margin-left: 0.05em;
+  font-variant-numeric: tabular-nums;
+}
+.sd {
+  color: var(--accent);
+}
+sup.sd {
+  font-size: 0.8em;
+}
+sup.sd.num {
+  font-size: 0.68em;
+}
+
+/* The 聲調 menu in the header: a pill like 篩選, its choices in a dropdown. */
+.tonebox {
+  position: relative;
+  flex: none;
+}
+.tone-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--fg);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tone-toggle::after {
+  content: "▾";
+  color: var(--muted);
+}
+.tone-toggle .tt-short {
+  display: none;
+}
+@media (max-width: 40rem) {
+  .tone-toggle .tt-short {
+    display: inline;
+    min-width: 1em;
+    text-align: center;
+  }
+}
+.tone-toggle.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.tonepanel {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  z-index: 20;
+  width: max-content;
+  padding: 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+}
+.tonepanel .filter-label {
+  margin: 0 0 0.3rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.tonepanel .levels {
+  margin: 0 0 0.6rem;
+  gap: 0.3rem;
+}
+.tonepanel .levels button {
+  font-size: 0.85rem;
+  padding: 0.2rem 0.7rem;
+}
+.tone-more {
+  margin: 0;
+  font-size: 0.8rem;
+}
+/* Pages without readings keep its room, so the header does not shift. */
+body:is([data-page="lists"], [data-page="errata"], [data-page="changes"], [data-page="about"]) .tonebox {
+  visibility: hidden;
+}
+@media (max-width: 40rem) {
+  header.site {
+    gap: 0.6rem;
+  }
+  /* Room for the 聲調 button beside the four links. */
+  .links {
+    gap: 0.7rem;
+  }
+  .tone-toggle {
+    font-size: 0.8rem;
+    padding: 0.25rem 0.55rem;
+  }
+  .tone-toggle .tt-long {
+    display: none;
+  }
+  body:is([data-page="lists"], [data-page="errata"], [data-page="changes"], [data-page="about"]) .tonebox {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- 字卡, 單字 (site/sounds.ts) */
+
+.charcard {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 0.9rem;
+  align-items: center;
+  margin: 0.5rem 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: inherit;
+  text-decoration: none;
+}
+.charcard .bigchar {
+  grid-row: span 2;
+  font-size: 2.6rem;
+  line-height: 1;
+}
+.charcard .rds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.9rem;
+  font-size: 0.95rem;
+}
+.charcard .go {
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+
+.charpage .bigchar {
+  font-size: 3.6rem;
+  line-height: 1.1;
+  margin: 0.3rem 0 0;
+}
+.creadings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.creadings > li {
+  padding: 0.3rem 0;
+}
+.crd {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.crd .fp {
+  color: var(--fg);
+  font-size: 1.15rem;
+}
+.crd .parts {
+  font-size: 0.78rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+.crd .cnt {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.cwords .wl {
+  margin: 0.15rem 0 0;
+  line-height: 1.8;
+}
+/* A word in grey, the hanzi of the page in it marked. */
+.cwords a {
+  color: var(--muted);
+  text-decoration: none;
+  /* a word wraps whole, after its ・ */
+  white-space: nowrap;
+}
+.cwords a:hover {
+  text-decoration: underline;
+}
+.cwords b {
+  font-weight: 700;
+  color: var(--accent);
+}
+.cwords .sep {
+  color: var(--muted);
+  margin: 0 0.15rem;
+}
+.cwords .more summary {
+  font-size: 0.85rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+.entry .chars {
+  margin: 0.3rem 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.entry .chars a {
+  margin-left: 0.4rem;
+  font-size: 1.05rem;
+  text-decoration: none;
+}
+
+.charcard .cplace + .cplace {
+  margin-left: 0.4rem;
+}
+
+/* ---------------------------------------------------------------- 音韻 (site/sounds.ts) */
+
+/* The tables are the 詞表 overview's (.matrix), with a column of spellings first. */
+.matrix col.sp {
+  width: 4.6em;
+}
+.matrix.sounds th[scope="row"] {
+  font-weight: 600;
+  white-space: normal;
+}
+.matrix .corner {
+  text-align: left;
+}
+.matrix .alt {
+  font-weight: 400;
+  font-size: 0.8em;
+  color: var(--muted);
+}
+.matrix tr.group th {
+  text-align: left;
+  font-size: 0.8rem;
+  color: var(--muted);
+  padding-top: 0.8rem;
+}
+/* A count: the table's link look, opening its hanzi under the row. */
+.matrix button.cnt {
+  font: inherit;
+  padding: 0 0.1rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.matrix button.cnt:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.matrix button.cnt[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--bg);
+}
+/* What the lists read where the book gives the dialect no such sound. */
+button.cnt.outside {
+  border: 1px dashed var(--del);
+  color: var(--del);
+}
+.phonology .demo {
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 0 0.25rem;
+  background: none;
+  border-radius: 4px;
+  cursor: default;
+}
+.badge.out {
+  color: var(--del);
+  border: 1px dashed var(--del);
+  background: none;
+  margin-left: 0.3rem;
+}
+.matrix tr.hzrow > td {
+  text-align: left;
+  white-space: normal;
+  background: var(--card);
+}
+.hzhead {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.hzlist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.5rem;
+  font-size: 1.1rem;
+  padding: 0.2rem 0 0.3rem;
+}
+.hzlist a {
+  text-decoration: none;
+}
+/* 表四: a row per place, its tones under the 調類: mark and value, the count under them. */
+.matrix.tonetab {
+  table-layout: auto;
+}
+.matrix.tonetab td {
+  text-align: center;
+  vertical-align: top;
+  padding: 0.45rem 0.25rem;
+}
+.matrix.tonetab thead th {
+  text-align: center;
+}
+.matrix.tonetab th[scope="row"] {
+  vertical-align: top;
+  padding-top: 0.45rem;
+}
+.matrix.tonetab tr.dstart > * {
+  border-top: 2px solid var(--line);
+}
+.tonetab .pd {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.2;
+}
+.tonetab .pv {
+  font-weight: 600;
+}
+.tonetab .tn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+}
+.tonetab .tn + .tn {
+  margin-top: 0.45rem;
+}
+.tonetab .tl {
+  white-space: nowrap;
+}
+.tonetab .tm {
+  font-weight: 600;
+}
+.tonetab .tvl {
+  margin-left: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.tonetab .tx {
+  font-size: 0.68rem;
+  line-height: 1.25;
+  color: var(--muted);
+  white-space: normal;
+}
+/* The counts of 表四: small pills under the tones. */
+.matrix.tonetab button.cnt {
+  font-size: 0.8em;
+  min-width: 2.4em;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+}
+.matrix.tonetab button.cnt:disabled {
+  background: none;
+}
+.matrix.tonetab button.cnt.outside {
+  background: none;
+}
+.matrix.tonetab button.cnt[aria-expanded="true"] {
+  background: var(--accent);
+}
+/* Table heads stay in view under the page header while the rows scroll. */
+.snd-wrap {
+  margin-top: 0.6rem;
+}
+.snd-wrap .matrix thead {
+  position: sticky;
+  top: var(--header-h, 0px);
+  z-index: 2;
+}
+.snd-wrap .matrix thead th {
+  background: var(--bg);
+  box-shadow: inset 0 -1px var(--line);
+}
+.phonology ol.note {
+  padding-left: 1.4rem;
+  margin: 0.4rem 0;
+}
+.phonology h3 {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin: 1.2rem 0 0.4rem;
+}
+/* 連讀變調: a card per rule, its examples in a grid, the word small and grey over the reading. */
+.rules {
+  list-style: none;
+  padding: 0;
+  margin: 0.4rem 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.rules > li {
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.rules .rule {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+/* Examples side by side, each as wide as its reading (三字組 and → readings are long). */
+.rules .rex {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.6rem;
+}
+.sx {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sx .sxh {
+  font-size: 0.75rem;
+  color: var(--muted);
+  line-height: 1.3;
+}
+.sx .fp {
+  color: var(--fg);
+  font-size: 1.05rem;
+}
+.sx .to {
+  color: var(--muted);
+  margin: 0 0.35rem;
+}
+@media (max-width: 40rem) {
+  /* Phones: 表四 without the v / vd before the marks (the 調類 above says which), closer cells. */
+  .tonetab .vp {
+    display: none;
+  }
+  .matrix.tonetab td {
+    padding: 0.4rem 0.1rem;
+  }
+  .tonetab .tvl {
+    margin-left: 0.1rem;
+  }
+}
