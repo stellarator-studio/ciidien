@@ -18,3 +18,7 @@ year	dialect	level	code	field	from	to	reason
 112	sixian	2	17-41	pinyin	】、【	】【	兩個【】之間多一個「、」；114 沒有
 112	raoping	2	12-60	pinyin	ngangˊ ngangˊ、ngiangˊ ngiangˊ	ngangˊ ngangˊ(ngiangˊ ngiangˊ)	「硬硬」只有一個同義詞，兩個讀音是它的又讀；114 起寫成 ngangˊ ngangˊ(ngiangˊ ngiangˊ)
 112	dabu	4	10-550	translations	他最近腸胃	他很貪吃，什麼東西拿了就吃。\n他最近腸胃	第一句例句缺翻譯，第二句的翻譯排到第一句；取四縣、海陸、饒平 112 高級 10-550 第一句的翻譯
+111	sixian	4	10-81	pinyin	doˋ gaˊ nginˇ	doˋ nginˇ	拼音多一個「gaˊ」，詞目「觸著人」只有三字；112 作 cugˋ doˋ nginˇ
+111	raoping	4	8-243	pinyin	【longˋ longˋ ludˋ ludˋ】	【longˋ longˋ ludˋ ludˋ/longˋ longˋ ludˋ ludˋ】	詞目【】有兩種寫法，拼音【】只有一個讀音；兩種寫法同音，112 詞目改作【郎郎㪐㪐】，拼音同
+111	raoping	4	10-560	pinyin	(dau)	(shangˊ dau)	括號裡的又讀只寫了第二字；112 作 (shangˊ dau)
+111	raoping	4	10-671	pinyin	kongˋ miangˊ zeuˋ	zeuˋ	拼音前面多了上一詞的「kongˋ miangˊ」；112 作 zeuˋ mo kungˇ kongˋ
