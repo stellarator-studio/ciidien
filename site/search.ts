@@ -46,7 +46,7 @@ export function readings(pinyin: string, length: number, limit = 16): string[] {
  */
 export function* indexBatches(index: SiteIndex, size = 500): Generator<Indexed[]> {
   // Headwords of a local variety only (六堆「鴨胲仔」) are on the certified list too.
-  const varietyHeads = new Set((index.varietyRows ?? []).filter((r) => r[5]).map((r) => r[3]));
+  const varietyHeads = new Set(index.varietyRows.filter((r) => r[5]).map((r) => r[3]));
   const item = (w: IndexWord): Indexed => {
     const certified = w[5].length > 0 || varietyHeads.has(w[0]);
     const concepts = [w[2], ...(w[8] ?? []).map(([c]) => c)].map((c) => index.concepts[c]!);
