@@ -42,6 +42,7 @@ const LEVEL_SHORT = ["基礎", "初級", "中級", "中高", "高級"];
 const UNLEVELED_NAME = "未分級";
 const UNLEVELED_TITLE = "不在認證詞彙表上的其他說法：同義說法、地方說法的同義說法、詞義說明提到的說法";
 const DIALECT_STORE = "ciidien.dialects";
+const VARIETY_STORE = "ciidien.varieties";
 const ANALYZE_STORE = "ciidien.analyze";
 const DOWNLOAD_PAGE = "https://elearning.hakka.gov.tw/hakka/mooc/download.php";
 
@@ -171,6 +172,39 @@ function saveDialects(s: Set<number>) {
   localStorage.setItem(DIALECT_STORE, JSON.stringify([...s].sort()));
 }
 
+/**
+ * Local varieties chosen on the search page, per selected dialect that has them (苗栗・六堆・美濃):
+ * the search still filters by dialect, the results show these varieties' wordings and readings.
+ * A dialect selected with none stored (chosen on the 分析 page) has its base variety.
+ */
+function selectedVarieties(ds = selectedDialects()): Map<number, Set<number>> {
+  let stored: Record<string, number[]> = {};
+  try {
+    stored = JSON.parse(localStorage.getItem(VARIETY_STORE) ?? "{}") as Record<string, number[]>;
+  } catch {
+    // Unreadable: the base varieties.
+  }
+  const out = new Map<number, Set<number>>();
+  for (const d of ds) {
+    const n = idx.varieties[d]?.length ?? 0;
+    if (!n) continue;
+    const vs = new Set((stored[d] ?? []).filter((v) => v >= 0 && v < n));
+    out.set(d, vs.size ? vs : new Set([0]));
+  }
+  return out;
+}
+
+function saveVarieties(m: Map<number, Set<number>>) {
+  localStorage.setItem(VARIETY_STORE, JSON.stringify(Object.fromEntries([...m].map(([d, vs]) => [d, [...vs].sort()]))));
+}
+
+/** A selected dialect with its chosen varieties unless all: 「四縣（六堆）」. */
+function dialectScope(d: number, vm: Map<number, Set<number>>): string {
+  const vs = vm.get(d);
+  const all = idx.varieties[d]?.length ?? 0;
+  return vs && vs.size < all ? `${dialectName(d)}（${[...vs].sort((a, b) => a - b).map((v) => varietyName(d, v)).join("、")}）` : dialectName(d);
+}
+
 // ------------------------------------------------------------ html helpers
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -207,11 +241,38 @@ function baseVariety(d: number, forms: SiteForm[]): string {
 /** Main reading of each dialect of a word (readingIn), in the order of its readings. */
 const mainReadings = (w: IndexWord): [number, string][] => [...new Set(w[3].map(([d]) => d))].map((d) => [d, readingIn(w, d)]);
 
-/** The main readings of a word in the dialects `ds` (empty = all), each after the dialect's name. */
-const readingsHtml = (w: IndexWord, ds: Set<number>) =>
+/**
+ * The main readings of a word in the dialects `ds` (empty = all), each after the dialect's name.
+ * With local varieties chosen (`vm`, the search page) a dialect's headword gives what those
+ * varieties say instead, tagged where it differs from the base: 四縣 [六堆] 鴨胲仔 for 電球仔.
+ */
+const readingsHtml = (w: IndexWord, ds: Set<number>, vm?: Map<number, Set<number>>) =>
   mainReadings(w)
     .filter(([d]) => ds.size === 0 || ds.has(d))
-    .map(([d, p]) => `<span class="rd"><span class="dn">${esc(dialectName(d))}</span>${esc(p)}</span>`)
+    .map(([d, p]) => {
+      const plain = `<span class="rd"><span class="dn">${esc(dialectName(d))}</span>${esc(p)}</span>`;
+      const vs = vm?.get(d);
+      if (!vs || headwordOf(w[2], d)?.[0] !== w[0]) return plain;
+      // Each chosen variety's wordings (its fallback's, else the base headword), the same ones together.
+      const said = new Map<string, { tags: string[]; hanzi: string; pinyin: string }>();
+      for (const v of [...vs].sort((a, b) => a - b)) {
+        const rows = v ? listWordings(latestLists(), w[2], d, v) : undefined;
+        for (const [hanzi, pinyin] of rows?.map((r) => [r[3], r[4]] as const) ?? [[w[1], p] as const]) {
+          const k = `${hanzi}|${pinyin}`;
+          (said.get(k) ?? said.set(k, { tags: [], hanzi, pinyin }).get(k)!).tags.push(varietyName(d, v));
+        }
+      }
+      const only = [...said.values()];
+      if (only.length === 1 && only[0]!.hanzi === w[1] && only[0]!.pinyin === p) return plain;
+      return only
+        .map(
+          ({ tags, hanzi, pinyin }) =>
+            `<span class="rd"><span class="dn">${esc(dialectName(d))}</span><span class="variety">${esc(tags.join("・"))}</span>${
+              hanzi === w[1] ? "" : `<span class="fh">${esc(hanzi)}</span> `
+            }${esc(pinyin)}</span>`,
+        )
+        .join("");
+    })
     .join("");
 
 // ------------------------------------------------------------ routing
@@ -334,16 +395,31 @@ function setupFilters() {
   const box = $("#filters");
   const form = $<HTMLFormElement>("form.searchbar");
   const toggle = $<HTMLButtonElement>(".filter-toggle");
-  box.innerHTML = `<p class="filter-label">腔調（不選＝各腔）</p>${dialectButtons()}
+  box.innerHTML = `<p class="filter-label">腔調（不選＝各腔）</p>${placeButtons()}
     <p class="filter-label">級別（不選＝全部）</p><nav class="levels" aria-label="級別篩選">${idx.levels
       .map((name, i) => `<button type="button" data-lv="${i}" title="${esc(name)}">${LEVEL_SHORT[i]}</button>`)
       .join("")}<button type="button" data-lv="${UNLEVELED}" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</button></nav>`;
   box.querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) =>
     b.addEventListener("click", () => {
       const s = selectedDialects();
+      const vm = selectedVarieties(s);
       const d = Number(b.dataset.d);
-      s.has(d) ? s.delete(d) : s.add(d);
+      if (b.dataset.v === undefined) s.has(d) ? s.delete(d) : s.add(d);
+      else {
+        // A variety button: the dialect stays selected while one of its varieties is.
+        const v = Number(b.dataset.v);
+        const vs = s.has(d) ? vm.get(d)! : new Set<number>();
+        vs.has(v) ? vs.delete(v) : vs.add(v);
+        if (vs.size) {
+          s.add(d);
+          vm.set(d, vs);
+        } else {
+          s.delete(d);
+          vm.delete(d);
+        }
+      }
       saveDialects(s);
+      saveVarieties(vm);
       void render();
     }),
   );
@@ -376,11 +452,18 @@ function setupFilters() {
 }
 
 /** The dropdown button's label: the filters in force (「篩選」 when none). */
-function filterLabel(ds: Set<number>, lv: Set<number>) {
+function filterLabel(ds: Set<number>, lv: Set<number>, vm: Map<number, Set<number>>) {
   const toggle = $<HTMLButtonElement>(".filter-toggle");
   const levelLabel = (l: number) => (l === UNLEVELED ? UNLEVELED_NAME : LEVEL_SHORT[l]!);
   const parts = [
-    [...ds].sort((a, b) => a - b).map(dialectName).join("、"),
+    // Short: a dialect's chosen varieties by name (六堆、美濃), the dialect when all or none apply.
+    [...ds]
+      .sort((a, b) => a - b)
+      .flatMap((d) => {
+        const vs = vm.get(d);
+        return vs && vs.size < (idx.varieties[d]?.length ?? 0) ? [...vs].sort((a, b) => a - b).map((v) => varietyName(d, v)) : [dialectName(d)];
+      })
+      .join("、"),
     [...lv].sort((a, b) => a - b).map(levelLabel).join("、"),
   ].filter(Boolean);
   toggle.textContent = parts.length ? parts.join("・") : "篩選";
@@ -395,14 +478,18 @@ function renderSearch(q: string, lv: Set<number>) {
       <ol id="results" class="results"></ol>`;
   }
   const ds = selectedDialects();
+  const vm = selectedVarieties(ds);
   const box = $("#filters");
-  box.querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) => b.setAttribute("aria-pressed", String(ds.has(Number(b.dataset.d)))));
+  box.querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) => {
+    const d = Number(b.dataset.d);
+    b.setAttribute("aria-pressed", String(ds.has(d) && (b.dataset.v === undefined || vm.get(d)!.has(Number(b.dataset.v)))));
+  });
   box.querySelectorAll<HTMLButtonElement>(".levels button").forEach((b) => b.setAttribute("aria-pressed", String(lv.has(Number(b.dataset.lv)))));
-  filterLabel(ds, lv);
+  filterLabel(ds, lv, vm);
 
   const status = $("#status");
   const list = $("#results");
-  const scope = ds.size ? [...ds].sort().map(dialectName).join("、") : "各腔";
+  const scope = ds.size ? [...ds].sort().map((d) => dialectScope(d, vm)).join("、") : "各腔";
   if (!q.trim()) {
     status.textContent = `${idx.year} 年度客語能力認證詞彙・${idx.concepts.length} 個詞義、${idx.words.length} 個詞・目前範圍：${scope}`;
     list.innerHTML = "";
@@ -415,7 +502,7 @@ function renderSearch(q: string, lv: Set<number>) {
   const row = ({ word: w, via, old }: Hit) => {
       const gloss = idx.concepts[w[2]]![3];
       const levels = [...new Set(conceptsOf(w).map((c) => idx.concepts[c]![0]))];
-      const rd = readingsHtml(w, ds);
+      const rd = readingsHtml(w, ds, vm);
       const tag =
         via === "old"
           ? `<span class="via" title="${esc(`「${w[1]}」以前的寫法`)}">舊用字「${esc(old ?? "")}」</span>`
@@ -1604,6 +1691,22 @@ function summaryHtml(tokens: Token[]): string {
         .join("")}</p></section>`);
   }
   return head + sections.join("");
+}
+
+/**
+ * The search page's dialect buttons: a dialect with local varieties is a group of their buttons,
+ * named under it, as on the 詞表 pages (苗栗・六堆・美濃 四縣).
+ */
+function placeButtons(): string {
+  return `<nav class="dialects places" aria-label="腔調篩選">${idx.dialects
+    .map((x, d) => {
+      const vs = idx.varieties[d];
+      if (!vs) return `<button type="button" data-d="${d}">${esc(x.name)}</button>`;
+      return `<div class="chip-group" role="group" aria-label="${esc(x.name)}"><div class="cg-btns">${vs
+        .map((y, v) => `<button type="button" data-d="${d}" data-v="${v}" title="${esc(`${x.name}・${y.name}`)}">${esc(y.name)}</button>`)
+        .join("")}</div><span class="cg-name">${esc(x.name)}</span></div>`;
+    })
+    .join("")}</nav>`;
 }
 
 function dialectButtons(): string {

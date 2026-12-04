@@ -221,6 +221,7 @@ header.site .searchbar input {
   }
   body[data-page="search"] .searchbar.open .filters {
     display: block;
+    width: max-content;
     position: absolute;
     top: calc(100% + 0.4rem);
     right: 0;
@@ -230,6 +231,10 @@ header.site .searchbar input {
     border: 1px solid var(--line);
     border-radius: var(--radius);
     box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+  }
+  /* Room for the nine place buttons in one row. */
+  .filters .dialects.places {
+    flex-wrap: nowrap;
   }
   .filters .filter-label {
     margin: 0 0 0.3rem;
