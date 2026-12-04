@@ -34,6 +34,7 @@ import {
   type Version,
 } from "./history.ts";
 import { indexBatches, Searcher, UNLEVELED, type Hit, type Indexed } from "./search.ts";
+import { linesChange, readingChange, swapChange, textChange, wholeChange } from "./textdiff.ts";
 
 // ------------------------------------------------------------ data
 
@@ -1000,6 +1001,34 @@ const yearChips = (current: number, href: (y: number) => string, years = listYea
     .map((y) => `<a href="${href(y)}"${y === current ? ` aria-current="page"` : ""}>${y} 年度</a>`)
     .join("")}</nav>`;
 
+/** The 詞表 pages, one tab each: 總覽, 異動紀錄 and 勘誤表 of a year. */
+type ListsTab = "lists" | "changes" | "errata";
+const LISTS_TABS: [ListsTab, string, string][] = [
+  ["lists", "總覽", "各級各腔詞表的詞條數"],
+  ["changes", "異動紀錄", "和前一次公布的詞表相比，新增、刪除、改列和修改的詞條"],
+  ["errata", "勘誤表", "整理原始檔時對錯字、缺漏、分類、詞性和造字所做的更正"],
+];
+const errataHash = (y: number) => (y === idx.year ? "#/errata" : `#/errata/${y}`);
+const tabHash = (t: ListsTab, y: number) => (t === "lists" ? listsHash(y) : t === "changes" ? changesHash(y) : errataHash(y));
+const tabYears = (t: ListsTab) => (t === "lists" ? listYears() : t === "changes" ? changeYears() : idx.errataYears);
+
+/**
+ * Heading of the 詞表 pages: the tabs, a year's (one the year has not is greyed out), and the
+ * years of the tab now shown, linking to `yearHref` (the same filters kept).
+ */
+function listsHead(tab: ListsTab, y: number, yearHref: (y: number) => string = (x) => tabHash(tab, x)): string {
+  const tabs = LISTS_TABS.map(([t, label, title]) =>
+    t === tab
+      ? `<a href="${tabHash(t, y)}" aria-current="page" title="${esc(title)}">${esc(label)}</a>`
+      : tabYears(t).includes(y)
+        ? `<a href="${tabHash(t, y)}" title="${esc(title)}">${esc(label)}</a>`
+        : `<span aria-disabled="true" title="${y} 年度沒有${esc(label)}">${esc(label)}</span>`,
+  ).join("");
+  return `<h1>各級各腔詞表</h1>
+    <nav class="page-tabs" aria-label="詞表">${tabs}</nav>
+    ${yearChips(y, yearHref, tabYears(tab))}`;
+}
+
 interface ListsMatrix {
   year: number;
   /** entries per level and column; undefined = the level's lists were not published that year */
@@ -1068,8 +1097,7 @@ function listsHtml(m: ListsMatrix): string {
   const published = publishedLevels(m.year);
   return `
     <article class="lists">
-      <h1>各級各腔詞表</h1>
-      ${yearChips(m.year, listsHash)}
+      ${listsHead("lists", m.year)}
       <div class="matrix-wrap"><table class="matrix">
         <colgroup><col class="lv">${columns.map(([, v]) => `<col class="${v ? "var" : "grp"}">`).join("")}<col class="grp"></colgroup>
         <thead><tr><th rowspan="2"></th>${head1}<th scope="col" rowspan="2" class="grp" title="同級別同編號為一個詞義">詞義</th></tr>
@@ -1101,16 +1129,6 @@ function listsHtml(m: ListsMatrix): string {
         </table>
         <p>原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a></p>
       </details>
-      ${
-        changeYears().includes(m.year)
-          ? `<p class="errata-link"><a href="${changesHash(m.year)}">異動紀錄</a>：${m.year} 年度和前一次公布的詞表相比，新增、刪除、改列和修改的詞條。</p>`
-          : ""
-      }
-      ${
-        idx.errataYears.includes(m.year)
-          ? `<p class="errata-link"><a href="#/errata/${m.year}">勘誤表</a>：整理 ${m.year} 年度原始檔時對錯字、缺漏、分類、詞性和造字所做的更正，逐筆列出。</p>`
-          : ""
-      }
     </article>`;
 }
 
@@ -1644,7 +1662,7 @@ async function renderChanges(year: number | undefined, level: number, d: number)
   const y = year ?? idx.year;
   document.title = `${y} 年度異動紀錄・植碘 ciidien`;
   if (!changeYears().includes(y)) {
-    app().innerHTML = `<p class="status">${y} 年度沒有更早的詞表可以比較。<a href="#/lists">看詞表</a></p>`;
+    app().innerHTML = `<article class="lists errata-page">${listsHead("changes", y)}<p class="status">${y} 年度沒有更早的詞表可以比較。</p></article>`;
     return;
   }
   app().innerHTML = `<p class="status">載入中…</p>`;
@@ -1747,9 +1765,7 @@ async function renderChanges(year: number | undefined, level: number, d: number)
   }).join("");
   app().innerHTML = `
     <article class="lists errata-page">
-      <a class="back" href="${listsHash(y)}">← ${y === idx.year ? "" : `${y} 年度`}各級各腔詞表</a>
-      <h1>${y} 年度異動紀錄</h1>
-      ${yearChips(y, (x) => changesHash(x, level, d), changeYears())}
+      ${listsHead("changes", y, (x) => changesHash(x, level, d))}
       <p class="status">${esc(scopeNote(ctx))}一個詞義有幾類異動就列在幾類，每類只列那一類的更動。${
         y === idx.year ? "" : `詞目連到 ${idx.year} 年度的詞條頁，${idx.year} 年度已不在詞表上的沒有連結。`
       }</p>
@@ -1800,18 +1816,43 @@ const FIELD_NAME: Record<string, string> = {
 /** 中高級 and 高級 sheets have one 華語詞義/例句 column, which corrections of `examples` also match. */
 const fieldName = (e: SiteErratum) => (e[5] === "examples" && e[2] >= 3 ? FIELD_NAME.glossExamples! : (FIELD_NAME[e[5]] ?? e[5]));
 
+/** How a fix is shown, as on the 異動紀錄 page: by syllable, by sentence, the changed places, or the two values. */
+const FIELD_CHANGE: Record<string, (a: string, b: string) => string> = {
+  headword: wholeChange,
+  pinyin: readingChange,
+  gloss: textChange,
+  note: textChange,
+  examples: linesChange,
+  translations: linesChange,
+};
+
+/** A fix: 舊 → 新 with what was removed and what is new marked; an empty side said so. */
+function fixHtml(e: SiteErratum): string {
+  const [, , , , , field, from, to] = e;
+  const empty = (s: string) => `<span class="empty">${s}</span>`;
+  if (!from) return `${empty("（空白）")} → <span class="hl">${esc(to)}</span>`;
+  if (!to) return `<span class="del">${esc(from)}</span> → ${empty("（空白）")}`;
+  return (FIELD_CHANGE[field] ?? swapChange)(from, to).replace(/\n/g, "<br>");
+}
+
+/** Kinds whose fixes are mostly the same few swaps (詞性 動詞 → 形容詞, a 造字's code point), listed by swap. */
+const ERRATUM_BY_SWAP = new Set([ERRATUM_KINDS.indexOf("pos"), ERRATUM_KINDS.indexOf("pua")]);
+
 const loadErrata = cached((y: number) => fetchData<SiteErratum[]>(`errata/${y}.json`));
 
-/** Fixes npm run extract made to one year's source files, by kind. */
+/**
+ * Fixes npm run extract made to one year's source files: a card per kind, as on the 異動紀錄 page;
+ * 詞性 and 造字 by swap, the most frequent first. A reason every fix of a list gives is said once,
+ * above it.
+ */
 async function renderErrata(year?: number) {
-  const years = idx.errataYears;
-  const y = year ?? years.at(-1);
-  document.title = "勘誤表・植碘 ciidien";
-  if (y === undefined || !years.includes(y)) {
-    app().innerHTML = `<p class="status">沒有${y ? ` ${y} 年度的` : ""}勘誤表。<a href="#/errata">看勘誤表</a></p>`;
+  const y = year ?? idx.year;
+  document.title = `${y === idx.year ? "" : `${y} 年度`}勘誤表・植碘 ciidien`;
+  if (!idx.errataYears.includes(y)) {
+    app().innerHTML = `<article class="lists errata-page">${listsHead("errata", y)}<p class="status">${y} 年度沒有勘誤表。</p></article>`;
     return;
   }
-  document.title = `${y} 年度勘誤表・植碘 ciidien`;
+  app().innerHTML = `<p class="status">載入中…</p>`;
   let rows: SiteErratum[];
   try {
     rows = await loadErrata(y);
@@ -1819,46 +1860,66 @@ async function renderErrata(year?: number) {
     app().innerHTML = `<p class="status">勘誤表載入失敗，請重新整理。</p>`;
     return;
   }
-  if (parseRoute().page !== "errata") return;
-  const value = (s: string, empty: string) => (s ? esc(s).replace(/\n/g, "<br>") : `<span class="empty">${empty}</span>`);
-  const where = (e: SiteErratum) => {
-    const hw = e[9] ? `<a href="#/w/${e[9]}">${esc(e[4])}</a>` : esc(e[4]);
-    return `<span class="dn">${esc(dialectName(e[1]))}</span>${levelBadge(e[2])}<span class="code">${esc(e[3])}</span><span class="hw">${hw}</span>`;
+  const r = parseRoute();
+  if (r.page !== "errata" || (r.year ?? idx.year) !== y) return;
+  const count = (n: number) => `<span class="fold-count">${n}</span>`;
+  /**
+   * One fix, in the dialects that have it (the same fix of the same entry in several dialects is one
+   * row): where (level and code, headword, dialects, field), the fix unless the list's heading says
+   * it, why unless said above.
+   */
+  const item = ([e, ...more]: SiteErratum[], k: number, fix: boolean, why: boolean) => {
+    const hw = e![9] ? `<a class="hw" href="#/w/${e![9]}">${esc(e![4])}</a>` : `<span class="hw">${esc(e![4])}</span>`;
+    const dialects = [e!, ...more].map((x) => dialectName(x[1])).join("、");
+    const where = `${hw}<span class="of">${esc(dialects)}${k === REMARK ? "" : `・${esc(fieldName(e!))}`}</span>`;
+    return `<li><span class="code">${esc(LEVEL_SHORT[e![2]] ?? "")} ${esc(e![3])}</span><div>${where}${
+      fix ? `<span class="fix">${fixHtml(e!)}</span>` : ""
+    }${why && e![8] ? `<span class="why">${esc(e![8])}</span>` : ""}</div></li>`;
   };
+  const list = (es: SiteErratum[], k: number, fix: boolean, why: boolean) => {
+    const rows = new Map<string, SiteErratum[]>();
+    for (const e of es) {
+      const key = JSON.stringify([e[2], e[3], e[4], fieldName(e), e[6], e[7], e[8], e[9]]);
+      (rows.get(key) ?? rows.set(key, []).get(key)!).push(e);
+    }
+    return `<ol class="wordlist changes errata">${[...rows.values()].map((g) => item(g, k, fix, why)).join("")}</ol>`;
+  };
+  const sharedReason = (es: SiteErratum[]) => (new Set(es.map((e) => e[8])).size === 1 ? es[0]![8] : "");
   const sections = ERRATUM_ORDER.map((k) => {
-    const list = rows.filter((e) => e[0] === k);
-    if (!list.length) return "";
+    const es = rows.filter((e) => e[0] === k);
+    if (!es.length) return "";
     const [title, what] = ERRATUM_INFO[k]!;
-    // Every fix of a kind may give the same reason; then it is said once, above the list.
-    const reasons = new Set(list.map((e) => e[8]));
-    const shared = reasons.size === 1;
-    const items = list
-      .map((e) => {
-        // A remark changes nothing: where, and why.
-        if (k === REMARK) return `<li><div class="where">${where(e)}</div><p class="why">${esc(e[8])}</p></li>`;
-        const from = k === 3 ? `<code>${esc(e[6])}</code>` : value(e[6], "（空白）");
-        const to = value(e[7], k === 3 ? "（刪除）" : "（空白）");
-        return `<li><div class="where">${where(e)}<span class="field">${esc(fieldName(e))}</span></div>
-          <div class="fix"><span class="from">${from}</span><span class="arrow" aria-label="改為">→</span><span class="to">${to}</span></div>
-          ${shared || !e[8] ? "" : `<p class="why">${esc(e[8])}</p>`}</li>`;
-      })
-      .join("");
-    const body = `<p class="what">${esc(what)}${shared && list[0]![8] && k !== 1 && k !== 2 && k !== REMARK ? `<br>${esc(list[0]![8])}` : ""}</p><ol class="errata">${items}</ol>`;
-    return `<details class="errata-group"><summary><h2>${esc(title)}（${list.length}）</h2></summary>${body}</details>`;
+    // 分類 and 詞性 give the reason the kind's description already says.
+    const reason = k === 1 || k === 2 || k === REMARK ? "" : sharedReason(es);
+    let body: string;
+    if (ERRATUM_BY_SWAP.has(k)) {
+      const swaps = new Map<string, SiteErratum[]>();
+      for (const e of es) {
+        const key = `${e[6]}\u0001${e[7]}`;
+        (swaps.get(key) ?? swaps.set(key, []).get(key)!).push(e);
+      }
+      const subs = [...swaps.values()].sort((a, b) => b.length - a.length || a[0]![6].localeCompare(b[0]![6]));
+      body = `<div class="cg-subs">${subs
+        .map((g) => {
+          const [, , , , , , from, to] = g[0]!;
+          const label = k === ERRATUM_KINDS.indexOf("pua") ? `<code>${esc(from)}</code> → ${to ? esc(to) : "（刪除）"}` : `${esc(from)} → ${esc(to)}`;
+          const why = reason ? "" : sharedReason(g);
+          return `<details class="change-sub"><summary><span class="cs-title">${label}</span>${count(g.length)}</summary>${
+            why ? `<p class="what">${esc(why)}</p>` : ""
+          }${list(g, k, false, !reason && !why)}</details>`;
+        })
+        .join("")}</div>`;
+    } else body = list(es, k, k !== REMARK, !reason);
+    return `<details class="fold-card"><summary><h2>${esc(title)}</h2>${count(es.length)}</summary><p class="what">${esc(what)}${
+      reason ? `<br>${esc(reason)}` : ""
+    }</p>${body}</details>`;
   }).join("");
   const fixes = rows.filter((e) => e[0] !== REMARK);
   const remarks = rows.length - fixes.length;
-  const counts = ERRATUM_ORDER.filter((k) => k !== REMARK)
-    .map((k) => [k, rows.filter((e) => e[0] === k).length] as const)
-    .filter(([, n]) => n)
-    .map(([k, n]) => `${ERRATUM_INFO[k]![0]} ${n}`)
-    .join("、");
   app().innerHTML = `
     <article class="lists errata-page">
-      <a class="back" href="${listsHash(y)}">← ${y === idx.year ? "" : `${y} 年度`}各級各腔詞表</a>
-      <h1>勘誤表</h1>
-      ${yearChips(y, (x) => `#/errata/${x}`, years)}
-      <p class="status">本站整理 ${y} 年度原始檔時所做的更正，共 ${fixes.length} 筆：${counts}${remarks ? `；另有註記 ${remarks} 筆（照原樣收錄）` : ""}。詞目是原始檔的寫法${y === idx.year ? "，點選看詞條" : ""}。</p>
+      ${listsHead("errata", y)}
+      <p class="status">本站整理 ${y} 年度原始檔時所做的更正，共 ${fixes.length} 筆${remarks ? `；另有註記 ${remarks} 筆（照原樣收錄）` : ""}。詞目是原始檔的寫法${y === idx.year ? "，點選看詞條" : ""}。</p>
       <p class="note">以下不逐筆列出的一般整理：全形與半形標點、多餘的空白與換行、相容漢字與零寬字元、歇後語破折號統一為「——」、例句和翻譯其中一句以句號結尾時兩句都補上句號、詞性1 和詞性2 相同時只留一個。原始資料仍以<a href="${DOWNLOAD_PAGE}" rel="noopener">客家委員會公布的檔案</a>為準。</p>
       ${sections}
     </article>`;
