@@ -908,6 +908,49 @@ a.fh {
   color: var(--bg);
 }
 
+/* 詞表: dialects and local varieties in one row; 四縣 and 饒平 a group of joined buttons, named under it. */
+/* Too narrow for one row (phones): a group wraps whole, 饒平 and 詔安 on the second row. The
+   search filters (.dialects.places) the same. */
+.chips.places,
+.dialects.places {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.35rem;
+  overflow: visible;
+}
+.chips.places a {
+  padding: 0.35rem 0.5rem;
+}
+.chip-group {
+  flex: 3 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+.cg-btns {
+  display: flex;
+}
+.chip-group .cg-btns > * {
+  border-radius: 0;
+  margin-left: -1px;
+}
+.chip-group .cg-btns > :first-child {
+  margin-left: 0;
+  border-radius: 999px 0 0 999px;
+}
+.chip-group .cg-btns > :last-child {
+  border-radius: 0 999px 999px 0;
+}
+.chip-group .cg-btns > [aria-current="page"],
+.chip-group .cg-btns > [aria-pressed="true"] {
+  position: relative;
+}
+.cg-name {
+  margin-top: 0.1rem;
+  font-size: 0.7rem;
+  color: var(--muted);
+  text-align: center;
+}
+
 .wordlist {
   list-style: none;
   margin: 0;
@@ -945,6 +988,59 @@ a.fh {
 
 .wordlist .of a {
   text-decoration: none;
+}
+
+/* A list's entry: the dialect's other places' wordings, then the examples with translations,
+   under the gloss. */
+.wordlist .lex {
+  grid-column: 2;
+}
+/* The other places' wordings, smaller, at the right end of the headword's line (under it, still
+   at the right, when there is no room). */
+.wordlist .hwline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+.wordlist .others {
+  margin-left: auto;
+  padding-left: 0.6rem;
+  font-size: 0.8rem;
+  text-align: right;
+}
+.wordlist .other {
+  white-space: nowrap;
+}
+.wordlist .other + .other {
+  margin-left: 0.7rem;
+}
+.wordlist .other .variety {
+  margin-right: 0.25rem;
+}
+.wordlist .other a {
+  text-decoration: none;
+}
+.list-ex {
+  margin: 0.2rem 0 0.1rem;
+  padding-left: 1.2rem;
+  font-size: 0.9rem;
+}
+/* Plain numbered items, not list rows. */
+.wordlist .list-ex li {
+  display: list-item;
+  padding: 0;
+  border: 0;
+}
+.wordlist .list-ex li + li {
+  margin-top: 0.2rem;
+}
+.list-ex .ex,
+.list-ex .tr {
+  margin: 0;
+}
+.list-ex .tr {
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
 /* 異動紀錄 page: the bullet list under the headword. */

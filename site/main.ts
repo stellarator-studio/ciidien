@@ -1258,7 +1258,6 @@ async function renderLists(y: number) {
 
 /** Chips and heading of a list page; `sections` are its category groups. */
 function listPageHtml(year: number, level: number, d: number, v: number, n: number, sections: string[]): string {
-  const varieties = idx.varieties[d] ?? [];
   const title = `${levelName(level)}・${dialectName(d)}${v ? `（${varietyName(d, v)}）` : ""}`;
   document.title = `${year === idx.year ? "" : `${year} 年度`}${title}詞表・植碘 ciidien`;
   const chip = (href: string, label: string, current: boolean, tip = "") =>
@@ -1271,11 +1270,20 @@ function listPageHtml(year: number, level: number, d: number, v: number, n: numb
       <a class="back" href="${listsHash(year)}">← ${latest ? "" : `${year} 年度`}各級各腔詞表</a>
       <h1>${esc(title)}</h1>
       ${yearChips(year, sameList)}
-      <nav class="chips" aria-label="腔">${idx.dialects.map((x, i) => chip(listHash(level, i, 0, year), x.name, i === d)).join("")}</nav>
       ${
-        varieties.length && level !== UNLEVELED
-          ? `<nav class="chips small" aria-label="地方">${varieties.map((x, i) => chip(listHash(level, d, i, year), x.name, i === v)).join("")}</nav>`
-          : ""
+        // One row: a dialect with local varieties is a group of their buttons, named under it
+        // (四縣：苗栗 六堆 美濃); the unleveled words have no variety lists.
+        level === UNLEVELED
+          ? `<nav class="chips" aria-label="腔">${idx.dialects.map((x, i) => chip(listHash(level, i, 0, year), x.name, i === d)).join("")}</nav>`
+          : `<nav class="chips places" aria-label="腔與地方">${idx.dialects
+              .map((x, i) => {
+                const vs = idx.varieties[i];
+                if (!vs) return chip(listHash(level, i, 0, year), x.name, i === d);
+                return `<div class="chip-group" role="group" aria-label="${esc(x.name)}"><div class="cg-btns">${vs
+                  .map((y, k) => chip(listHash(level, i, k, year), y.name, i === d && k === v, `${x.name}・${y.name}`))
+                  .join("")}</div><span class="cg-name">${esc(x.name)}</span></div>`;
+              })
+              .join("")}</nav>`
       }
       <nav class="chips small" aria-label="級別">${publishedLevels(year)
         .map((l) => chip(listHash(l, d, v, year), LEVEL_SHORT[l]!, l === level, idx.levels[l]))
@@ -1339,6 +1347,19 @@ function renderUnleveledList(d: number) {
  * without a level (latest year). A local variety's list (`v` > 0) has its own wordings and readings
  * where 【】 gives them. Words of an earlier year link to the latest word they continue as.
  */
+/**
+ * Chip of a wording on local variety v's list that is not the base headword (六堆「鴨胲仔」): the
+ * varieties it is marked for (bits as in VarietyRow), said when v has it from its fallback (美濃
+ * without a wording of its own has 六堆's).
+ */
+function localChip(d: number, v: number, bits: number): string {
+  const vs = idx.varieties[d] ?? [];
+  const names = vs.filter((_, k) => k && bits & (1 << k)).map((x) => x.name);
+  const own = Boolean(bits & (1 << v));
+  const title = own ? `${names.join("、")}的說法，和${varietyName(d, 0)}不同` : `${varietyName(d, v)}沒有標示，沿用${names.join("、")}的說法`;
+  return `<span class="variety" title="${esc(title)}">${esc(names.join("・"))}</span>`;
+}
+
 async function renderList(year: number, level: number, d: number, v: number) {
   const latest = year === idx.year;
   if (level === UNLEVELED || v >= (idx.varieties[d] ?? []).length) v = 0;
@@ -1357,21 +1378,89 @@ async function renderList(year: number, level: number, d: number, v: number) {
     if (l !== level) return;
     const base = listBase(p, ci, d);
     // An entry with only a variety's wording (四縣「【賭拗蠻】」) is on that variety's list alone.
-    const heads = (v ? listWordings(p, ci, d, v) : undefined) ?? (base ? [base] : []);
+    const local = v ? listWordings(p, ci, d, v) : undefined;
+    const heads = local ?? (base ? [base] : []);
     if (!heads.length) return;
     const hw = heads
-      .map(([, , , h, pinyin, id]) => {
+      .map(([, , bits, h, pinyin, id]) => {
         const now = wordsById.get(id);
         const tip = now && now[1] !== h ? ` title="${idx.year} 年度寫作「${esc(now[1])}」"` : "";
         const word = now ? `<a class="hw" href="#/w/${id}"${tip}>${esc(h)}</a>` : `<span class="hw gone" title="${idx.year} 年度已不在詞表上">${esc(h)}</span>`;
-        return `${word}${pinyinHtml(pinyin)}`;
+        // A wording of the local varieties, not the base list's headword: whose it is.
+        return `${word}${local && h !== base?.[3] ? localChip(d, v, bits) : ""}${pinyinHtml(pinyin)}`;
       })
       .join(SEP);
-    out.add(categoryName(p.categories[cat] ?? "") || "未分類", `<li><span class="code">${esc(code)}</span><div>${hw}</div><span class="gl">${esc(gloss)}</span></li>`);
+    const others = otherPlacesHtml(p, ci, d, v, new Set(heads.map((r) => r[3])));
+    // The latest year's examples, filled in when the category is unfolded (fillExamples).
+    const ex = latest ? `<div class="lex" data-ci="${ci}"></div>` : "";
+    out.add(
+      categoryName(p.categories[cat] ?? "") || "未分類",
+      `<li><span class="code">${esc(code)}</span><div class="hwline">${hw}${others}</div><span class="gl">${esc(gloss)}</span>${ex}</li>`,
+    );
     n++;
   });
   app().innerHTML = listPageHtml(year, level, d, v, n, out.done());
+  if (latest)
+    app()
+      .querySelectorAll<HTMLDetailsElement>("details.fold-card")
+      .forEach((det) => det.addEventListener("toggle", () => det.open && void fillExamples(det, d)));
   window.scrollTo(0, 0);
+}
+
+/**
+ * What the dialect's other places write for an entry of place v's list, right of its headword (on
+ * 苗栗's, 六堆「鴨胲仔」): each other variety's wordings (its fallback's, else the base headword)
+ * whose hanzi are not shown already, the same ones together; no readings.
+ */
+function otherPlacesHtml(p: YearListsData, ci: number, d: number, v: number, shown: Set<string>): string {
+  const vs = idx.varieties[d];
+  if (!vs) return "";
+  const base = listBase(p, ci, d);
+  const said = new Map<string, { tags: string[]; id: number }>();
+  vs.forEach((x, k) => {
+    if (k === v) return;
+    for (const [, , , h, , id] of (k ? listWordings(p, ci, d, k) : undefined) ?? (base ? [base] : [])) {
+      if (shown.has(h)) continue;
+      const g = said.get(h) ?? said.set(h, { tags: [], id }).get(h)!;
+      if (!g.tags.includes(x.name)) g.tags.push(x.name);
+    }
+  });
+  if (!said.size) return "";
+  return `<span class="others">${[...said]
+    .map(([h, { tags, id }]) => {
+      const word = wordsById.has(id) ? `<a href="#/w/${id}">${esc(h)}</a>` : esc(h);
+      return `<span class="other"><span class="variety">${esc(tags.join("・"))}</span>${word}</span>`;
+    })
+    .join("")}</span>`;
+}
+
+/** The examples (with translations) of dialect d's entries in an unfolded category of a list. */
+async function fillExamples(root: HTMLElement, d: number) {
+  const slots = [...root.querySelectorAll<HTMLElement>(".lex[data-ci]:not([data-done])")];
+  if (!slots.length) return;
+  slots.forEach((x) => (x.dataset.done = "1"));
+  const chunkOf = (ci: number) => Math.floor(ci / idx.chunkSize);
+  let chunks: Map<number, DetailChunk>;
+  try {
+    const ns = [...new Set(slots.map((x) => chunkOf(Number(x.dataset.ci))))];
+    chunks = new Map(await Promise.all(ns.map(async (n) => [n, await loadChunk(n)] as const)));
+  } catch {
+    // Tried again on the next unfolding.
+    slots.forEach((x) => delete x.dataset.done);
+    return;
+  }
+  for (const x of slots) {
+    const ci = Number(x.dataset.ci);
+    const examples = chunks.get(chunkOf(ci))?.[ci % idx.chunkSize]?.find((e) => e[0] === d)?.[3] ?? [];
+    x.innerHTML = examples.length
+      ? `<ol class="list-ex">${examples
+          .map(
+            ([t, tr, tag]) =>
+              `<li><p class="ex">${esc(t)}${tag ? `<span class="tag">${esc(tag)}</span>` : ""}</p>${tr && tr !== t ? `<p class="tr">${esc(tr)}</p>` : ""}</li>`,
+          )
+          .join("")}</ol>`
+      : "";
+  }
 }
 
 // ------------------------------------------------------------ text analysis
