@@ -29,8 +29,8 @@ export const VARIETIES: Partial<Record<DialectId, Variety[]>> = {
   ],
   raoping: [
     { name: "新竹", forms: [], fallback: 0 },
-    { name: "卓蘭", forms: ["卓蘭", "卓蘭、桃園"], fallback: 0 },
-    { name: "桃園", forms: ["桃園", "卓蘭、桃園"], fallback: 0 },
+    { name: "卓蘭", forms: ["卓蘭", "卓蘭、平鎮"], fallback: 0 },
+    { name: "平鎮", forms: ["平鎮", "卓蘭、平鎮"], fallback: 0 },
   ],
 };
 

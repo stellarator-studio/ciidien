@@ -24,8 +24,8 @@ export function pinyinAlternatives(pinyin: string): string[] {
   });
 }
 
-/** 饒平 "卓蘭、桃園" is both varieties. */
-const varietyKeys = (v: string) => (v === "卓蘭、桃園" ? ["卓蘭", "桃園"] : [v]);
+/** 饒平 "卓蘭、平鎮" is both varieties. */
+const varietyKeys = (v: string) => (v === "卓蘭、平鎮" ? ["卓蘭", "平鎮"] : [v]);
 
 export interface AlsoSplit {
   /**

@@ -43,7 +43,7 @@ export type IndexWord = [
 ];
 
 /**
- * A local variety's entry of one concept (四縣 六堆・美濃, 饒平 卓蘭・桃園):
+ * A local variety's entry of one concept (四縣 六堆・美濃, 饒平 卓蘭・平鎮):
  * [concept index, dialect index, varieties (bit 1 << variety index), word ID, pinyin, certified (1/0)]
  * - one row per wording of the variety (forms in 【】 that are not synonyms; the synonyms when 【】
  *   reads only those, 浴堂（洗身間）【seˋ siinˊ gianˊ】), wordings that differ from the base headword

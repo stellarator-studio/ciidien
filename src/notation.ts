@@ -6,7 +6,7 @@
  *   【】       四縣: 南四縣（六堆）wording and pronunciation    電球仔【鴨胲仔】
  *   【（）】   四縣: 美濃 wording inside the 南四縣 bracket      寄雨【庰雨（救雨）】
  *   【()】     四縣 romanisation: 美濃 reading                 國 guedˋ【(giedˋ)】、滷卵 lo lonˋ【luˊ lonˋ (luˊ nonˋ)】
- *   【A／B】   饒平: A = 苗栗卓蘭, B = 桃園                      妹仔【妹子／妹仔】
+ *   【A／B】   饒平: A = 苗栗卓蘭, B = 桃園平鎮                   妹仔【妹子／妹仔】
  *   【A、B】   四縣: several 南四縣 wordings (115 data)          吂【毋曾、還無】
  *   /          romanisation only: regional alternative readings  qi/cii/qidˋ gaˊ
  */
@@ -241,7 +241,7 @@ export function splitTopLevel(s: string, sep: string): string[] {
 /** Varieties named by the bracket parts of a dialect. */
 function bracketVarieties(dialect: DialectId, parts: number): string[] {
   if (dialect === "sixian") return Array(parts).fill("南四縣");
-  if (dialect === "raoping") return parts === 2 ? ["卓蘭", "桃園"] : Array(parts).fill("卓蘭、桃園");
+  if (dialect === "raoping") return parts === 2 ? ["卓蘭", "平鎮"] : Array(parts).fill("卓蘭、平鎮");
   return Array(parts).fill("地方差異");
 }
 
@@ -304,7 +304,7 @@ export function parseForms(dialect: DialectId, headwordRaw: string, pinyinRaw: s
         pParts = undefined;
       }
     } else {
-      // 饒平 with one wording but two readings (【a/b】): 卓蘭 a, 桃園 b.
+      // 饒平 with one wording but two readings (【a/b】): 卓蘭 a, 平鎮 b.
       const len = hanziLength(hGroups[0]!.head);
       const two = dialect === "raoping" && hGroups.length === 1 && len > 0 ? splitPinyinParts(py.bracket, [len, len]) : undefined;
       if (two) {

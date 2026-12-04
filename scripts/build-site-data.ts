@@ -162,7 +162,7 @@ concepts.forEach((c, ci) => {
     words.push(mentioned.length ? [id, w.hanzi, ci, readings, alt, heads, mentioned] : [id, w.hanzi, ci, readings, alt, heads]);
   }
   // Local varieties: the wordings each one reads in 【】, those differing from the base headword
-  // first. A wording shared by several varieties (饒平「卓蘭、桃園」) is one row. A variety whose
+  // first. A wording shared by several varieties (饒平「卓蘭、平鎮」) is one row. A variety whose
   // 【】 reads only synonyms (浴堂（洗身間）【seˋ siinˊ gianˊ】) has those synonyms as its wordings.
   for (const e of c.entries) {
     const head = headHanzi(e);

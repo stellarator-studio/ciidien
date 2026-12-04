@@ -187,8 +187,8 @@ const VARIETY_LABEL: Record<string, [string, string]> = {
   南四縣: ["六堆", "南四縣：四縣腔南部六堆地區"],
   美濃: ["美濃", "四縣腔美濃地區"],
   卓蘭: ["卓蘭", "饒平腔苗栗卓蘭地區"],
-  桃園: ["桃園", "饒平腔桃園地區"],
-  "卓蘭、桃園": ["卓蘭・桃園", "饒平腔苗栗卓蘭、桃園地區"],
+  平鎮: ["平鎮", "饒平腔桃園平鎮地區"],
+  "卓蘭、平鎮": ["卓蘭・平鎮", "饒平腔苗栗卓蘭、桃園平鎮地區"],
   新竹: ["新竹", "饒平腔新竹地區"],
 };
 function varietyTag(v: string) {
@@ -198,7 +198,7 @@ function varietyTag(v: string) {
 
 /**
  * Label for a dialect's base forms when local-variety forms are shown beside them: 饒平's base
- * is 新竹, so once 卓蘭 or 桃園 appear the base forms are tagged 「新竹」 too.
+ * is 新竹, so once 卓蘭 or 平鎮 appear the base forms are tagged 「新竹」 too.
  */
 function baseVariety(d: number, forms: SiteForm[]): string {
   return idx.dialects[d]?.id === "raoping" && forms.some((f) => f[2]) ? "新竹" : "";
@@ -1845,8 +1845,8 @@ function renderAbout() {
         <dt>又</dt><dd>同義的其他說法</dd>
         <dt>六堆</dt><dd>南四縣：四縣腔南部六堆地區的用字及讀音</dd>
         <dt>美濃</dt><dd>四縣腔美濃地區的用語及讀音</dd>
-        <dt>卓蘭・桃園</dt><dd>饒平腔苗栗卓蘭、桃園地區的用字及讀音（基準為新竹）</dd>
-        <dt>新竹</dt><dd>饒平腔有卓蘭、桃園的說法時，標示原本的新竹說法</dd>
+        <dt>卓蘭・平鎮</dt><dd>饒平腔苗栗卓蘭、桃園平鎮地區的用字及讀音（基準為新竹）</dd>
+        <dt>新竹</dt><dd>饒平腔有卓蘭、平鎮的說法時，標示原本的新竹說法</dd>
         <dt>a/b</dt><dd>同一詞彙各地不同的讀音</dd>
       </dl>
       <h2>資料來源與授權</h2>
