@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import { coveredBefore } from "../site/history.ts";
+import { changedFields, hanziSwaps, sameSound } from "../src/history.ts";
+import type { Entry } from "../src/model.ts";
+import type { Snapshot } from "../src/site-data.ts";
+
+const entry = (headword: string, pinyin: string): Entry => ({
+  year: 115,
+  dialect: "sixian",
+  level: 0,
+  code: "2-8",
+  category: "",
+  pos: [],
+  forms: [{ hanzi: headword.replace(/[（(].*$/, ""), pinyin }],
+  gloss: "",
+  examples: [],
+  note: "",
+  raw: { headword, pinyin },
+});
+
+describe("changedFields", () => {
+  it("does not count the source's spacing as a change", () => {
+    expect(changedFields(entry("緊張", "ginˋ  zongˊ"), entry("緊張", "ginˋ zongˊ"))).toEqual([]);
+    expect(changedFields(entry("血", "hang fiedˋ (hiedˋ)"), entry("血", "hang fiedˋ(hiedˋ)"))).toEqual([]);
+    expect(changedFields(entry("緊張", "ginˋ zongˊ"), entry("緊張", "ginˋ zong"))).toEqual([[1, 0]]);
+  });
+
+  const withEx = (headword: string, pinyin: string, ...texts: string[]): Entry => ({
+    ...entry(headword, pinyin),
+    examples: texts.map((text) => ({ text, translation: "" })),
+  });
+  it("counts hanzi swapped one for one as 更改用字 (4)", () => {
+    // headword read the same, examples with it
+    expect(changedFields(withEx("濞水", "pi suiˋ", "流濞水。"), withEx("鼻水", "pi suiˋ", "流鼻水。"))).toEqual([
+      [0, 4],
+      [3, 4],
+    ]);
+    // examples only
+    expect(changedFields(withEx("好", "hoˋ", "異好。", "好"), withEx("好", "hoˋ", "已好。", "好"))).toEqual([[3, 4]]);
+  });
+  it("counts translations with the same swaps as 更改用字, other edits not", () => {
+    const ex = (text: string, translation: string): Entry => ({ ...entry("舀", "iauˋ"), examples: [{ text, translation }] });
+    expect(changedFields(ex("舀一杓水", "舀一杓水"), ex("舀一勺水", "舀一勺水"))).toEqual([
+      [3, 4],
+      [4, 4],
+    ]);
+    expect(changedFields(ex("舀一杓水", "舀一瓢水"), ex("舀一勺水", "舀一匙水"))).toEqual([
+      [3, 4],
+      [4, 0],
+    ]);
+  });
+  it("counts an example swap only between hanzi read the same, given readings", () => {
+    const sound = sameSound(new Map([[115, [withEx("已經", "i^ gin"), withEx("異", "i"), withEx("去", "hi"), withEx("都", "du")]]]));
+    expect(sound("sixian", "異", "已")).toBe(true);
+    expect(sound("sixian", "去", "都")).toBe(false);
+    expect(sound("sixian", "去", "䟘")).toBe(false);
+    expect(changedFields(withEx("好", "hoˋ", "異好。"), withEx("好", "hoˋ", "已好。"), sound)).toEqual([[3, 4]]);
+    expect(changedFields(withEx("好", "hoˋ", "去食。"), withEx("好", "hoˋ", "都食。"), sound)).toEqual([[3, 0]]);
+  });
+  it("does not count a word written anew or other edits as 更改用字", () => {
+    // read otherwise: another word, and its examples change with it
+    expect(changedFields(withEx("嗶嗶跳", "bid bid tiauˇ", "嗶嗶跳。"), withEx("蹦蹦跳", "bangˋ bangˋ tiauˇ", "蹦蹦跳。"))).toEqual([
+      [0, 3],
+      [1, 0],
+      [3, 0],
+    ]);
+    // a character added, punctuation changed
+    expect(changedFields(withEx("好", "hoˋ", "異好。"), withEx("好", "hoˋ", "異好，"))).toEqual([[3, 0]]);
+    expect(changedFields(withEx("好", "hoˋ", "好。"), withEx("好", "hoˋ", "盡好。"))).toEqual([[3, 0]]);
+  });
+});
+
+describe("hanziSwaps", () => {
+  it("gives the swapped hanzi, or nothing", () => {
+    expect(hanziSwaps("摞摞仔", "犖犖仔")).toEqual([
+      ["摞", "犖"],
+      ["摞", "犖"],
+    ]);
+    expect(hanziSwaps("好", "好")).toBeUndefined();
+    expect(hanziSwaps("好。", "好，")).toBeUndefined();
+    expect(hanziSwaps("好", "好仔")).toBeUndefined();
+  });
+});
+
+describe("coveredBefore", () => {
+  // 112 has no 大埔 (dialect 2) 基礎級 or 初級.
+  const snaps: Snapshot[] = [
+    [112, [0, 1, 4], [[0, 2], [1, 2]]],
+    [114, [0, 1]],
+  ];
+  it("asks whether the dialect's list of the level was published before", () => {
+    expect(coveredBefore(snaps, 114, 0, 0)).toBe(true);
+    expect(coveredBefore(snaps, 114, 0, 2)).toBe(false);
+    expect(coveredBefore(snaps, 114, 4, 2)).toBe(true);
+    expect(coveredBefore(snaps, 112, 0, 0)).toBe(false);
+  });
+});

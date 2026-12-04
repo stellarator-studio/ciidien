@@ -478,6 +478,30 @@ button[aria-pressed="true"] {
   font-size: 0.9rem;
 }
 
+/* 各腔對照: the word's readings (發音), and beside them the dialect's other wordings (其他說法),
+   that column only where some dialect has any. */
+.readings .rdcol {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.readings .wdcol {
+  display: none;
+}
+.readings.two .wdcol {
+  display: block;
+  flex: 0 0 38%;
+  min-width: 0;
+}
+/* A wording with its variety tags stays on one line; the list breaks between wordings. */
+.readings .wdcol .form {
+  white-space: nowrap;
+}
+.readings.two > li.cols {
+  padding: 0.1rem 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
 .meta.other {
   color: var(--muted);
   font-size: 0.95rem;
@@ -720,12 +744,25 @@ a.fh {
 
 .matrix-wrap {
   overflow-x: auto;
+  margin-top: 1rem;
 }
 
+/* Fixed columns: the table sits at the same place, with the same widths, in every year. */
 .matrix {
   width: 100%;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
+  table-layout: fixed;
+}
+/* Widths in em, so they scale with the table's font size: four digits in a list's column, three in a local variety's. */
+.matrix col.lv {
+  width: 3.4em;
+}
+.matrix col.grp {
+  width: 3em;
+}
+.matrix col.var {
+  width: 2.2em;
 }
 
 .matrix {
@@ -756,6 +793,10 @@ a.fh {
 .matrix .grp {
   border-left: 1px solid var(--line);
   padding-left: 0.4rem;
+}
+/* A local variety's column: a faint divider, so neighbouring numbers do not run together on phones. */
+.matrix .var {
+  border-left: 1px dotted var(--line);
 }
 .matrix thead th[colspan] {
   text-align: center;
@@ -1240,11 +1281,29 @@ a.fh {
   color: var(--muted);
 }
 
-/* 異動紀錄: per year, level and code a bullet list; dialects as chips. */
-.hist-record {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* 資料來源: what changed at each list entry, at the right of its heading; unfolded, the changes
+   (per dialect group a bullet list, dialects as chips) above the source text. */
+.hist-status {
+  float: right;
+  margin-left: 0.5rem;
+}
+.hist-status.same {
+  color: var(--muted);
+}
+.hist-status .badge.chg {
+  margin: 0 0 0 0.25rem;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--fg);
+}
+/* 異動 and 原文: small headings with a rule, so the two parts read apart. */
+.hist-label {
+  margin: 0.7rem 0 0.25rem;
+  padding-bottom: 0.15rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--fg);
 }
 .hist-items {
   margin: 0.15rem 0 0;
@@ -1264,15 +1323,6 @@ a.fh {
 }
 .hist-items .del {
   text-decoration: line-through;
-}
-/* A year with no change: a plain row, lined up with the headings of the folded ones. */
-.hist-same {
-  border-bottom: 1px solid var(--line);
-  padding: 0.3rem 0 0.3rem 1.1em;
-}
-.hist-same .hl {
-  color: var(--fg);
-  margin-left: 0.6em;
 }
 /* The dialects the bullets below are about. */
 .hist-who {
@@ -1311,6 +1361,89 @@ a.fh {
 }
 .errata-group summary h2 {
   display: inline;
+}
+/* 異動紀錄: each class a card, its heading and count on one row; unfolded, what it lists, then its
+   subgroups (新增, 詞性, 濞 → 鼻 …) as rows with their counts, each unfolding its list. */
+.fold-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin: 0.6rem 0;
+}
+.fold-card > summary,
+.change-sub > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+  list-style: none;
+}
+.fold-card > summary::-webkit-details-marker,
+.change-sub > summary::-webkit-details-marker {
+  display: none;
+}
+/* A chevron: right when folded, down when open. */
+.fold-card > summary::before,
+.change-sub > summary::before {
+  content: "";
+  flex: none;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.fold-card[open] > summary::before,
+.change-sub[open] > summary::before {
+  transform: rotate(45deg);
+}
+.fold-card > summary {
+  padding: 0.75rem 0.9rem;
+}
+.fold-card > summary h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.05rem;
+}
+.fold-count {
+  flex: none;
+  min-width: 2.2em;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  font-size: 0.8rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.fold-card > .what {
+  margin: -0.3rem 0.9rem 0.6rem;
+}
+.fold-card > .wordlist {
+  margin: 0 0.9rem 0.6rem;
+}
+/* A list's category: its rows straight under the heading. */
+.fold-card[open] > summary + .wordlist {
+  border-top: 1px solid var(--line);
+}
+.cg-subs {
+  border-top: 1px solid var(--line);
+}
+.change-sub + .change-sub {
+  border-top: 1px solid var(--line);
+}
+.change-sub > summary {
+  padding: 0.5rem 0.9rem 0.5rem 1.6rem;
+}
+.cs-title {
+  flex: 1;
+  font-weight: 600;
+}
+.change-sub[open] > summary {
+  background: var(--accent-soft);
+}
+.change-sub > .wordlist {
+  margin: 0 0.9rem 0.4rem 1.6rem;
 }
 ol.errata {
   list-style: none;

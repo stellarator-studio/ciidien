@@ -27,11 +27,11 @@ describe("parseForms — examples from 〈編輯說明〉九、標示體例", ()
     ]);
   });
 
-  it("【A／B】 饒平 卓蘭／桃園", () => {
+  it("【A／B】 饒平 卓蘭／平鎮", () => {
     expect(parseForms("raoping", "妹仔【妹子／妹仔】", "moiˋ erˋ【moiˆ ziiˆ/  moiˆ eˆ】").forms).toEqual([
       { hanzi: "妹仔", pinyin: "moiˋ erˋ" },
       { hanzi: "妹子", pinyin: "moi^ zii^", variety: "卓蘭" },
-      { hanzi: "妹仔", pinyin: "moi^ e^", variety: "桃園" },
+      { hanzi: "妹仔", pinyin: "moi^ e^", variety: "平鎮" },
     ]);
   });
 
@@ -52,7 +52,7 @@ describe("parseForms — patterns found in the 115 data", () => {
     expect(parseForms("raoping", "食物", "shed(shid) vud【sed vud/siid(sed) vud】").forms).toEqual([
       { hanzi: "食物", pinyin: "shed/shid vud" },
       { hanzi: "食物", pinyin: "sed vud", variety: "卓蘭" },
-      { hanzi: "食物", pinyin: "siid/sed vud", variety: "桃園" },
+      { hanzi: "食物", pinyin: "siid/sed vud", variety: "平鎮" },
     ]);
   });
 
@@ -64,8 +64,8 @@ describe("parseForms — patterns found in the 115 data", () => {
       { hanzi: "入去", pinyin: "ngib kiuˋ", synonym: true },
       { hanzi: "落去", pinyin: "log ki^", variety: "卓蘭" },
       { hanzi: "入去", pinyin: "ngib ki^", synonym: true, variety: "卓蘭" },
-      { hanzi: "落去", pinyin: "log hiu^/hi^", variety: "桃園" },
-      { hanzi: "入去", pinyin: "ngib hiu^/hi^", synonym: true, variety: "桃園" },
+      { hanzi: "落去", pinyin: "log hiu^/hi^", variety: "平鎮" },
+      { hanzi: "入去", pinyin: "ngib hiu^/hi^", synonym: true, variety: "平鎮" },
     ]);
   });
 
