@@ -83,22 +83,30 @@ header.site {
   color: var(--fg);
 }
 
-/* Logo | name | version on one line; on phones the version goes under the name (below). */
+/* Logo, then the name with the version under it. */
 .brand-wrap {
   display: grid;
-  grid-template-columns: auto auto auto;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
   align-items: center;
   column-gap: 0.45rem;
   flex: none;
 }
 
+/* The logo spans both lines, centred on the name and version together. */
 .logo-link {
   display: flex;
+  grid-row: 1 / 3;
+}
+
+.brand {
+  line-height: 1.2;
 }
 
 .ver {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.7rem;
+  line-height: 1.2;
   text-decoration: none;
   font-variant-numeric: tabular-nums;
 }
@@ -107,22 +115,9 @@ header.site {
   flex: none;
 }
 
-/* Phones: the version goes under the name, so the links keep their room. */
 @media (max-width: 40rem) {
-  .brand-wrap {
-    grid-template-columns: auto auto;
-    grid-template-rows: auto auto;
-  }
-  /* The logo spans both lines, centred on the name and version together. */
-  .logo-link {
-    grid-row: 1 / 3;
-  }
-  .brand {
-    line-height: 1.2;
-  }
   .ver {
     font-size: 0.65rem;
-    line-height: 1.2;
   }
 }
 
