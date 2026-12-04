@@ -857,20 +857,22 @@ async function renderEntry(id: number) {
 
   // 資料來源: the source text of each list entry, this year's first, then the earlier years' (the
   // word's own concepts, not the ones it is only another wording in), the other-wording ones last.
-  // 異動紀錄 follows: what changed each year.
+  // Each list entry with what changed there against the lists before it (none for the other
+  // wordings' concepts: their records are on their own entry pages).
   const hctx = historyContext();
-  const sourceItem = (ci: number, detail: DetailEntry[], note: string) => {
-    const [level, code] = idx.concepts[ci]!;
-    return versionsHtml(hctx, `${esc(placeLabel(hctx, { year: idx.year, level, code }))}${note}`, detail.map(versionOf));
-  };
   const past = historyHtml(
     cis.map((ci, k) => historyInput(ci, histories[k]!, details[k]!)),
     hctx,
   );
+  const sourceItem = (ci: number, detail: DetailEntry[], note: string, withRecord: boolean) => {
+    const [level, code] = idx.concepts[ci]!;
+    const place = { year: idx.year, level, code };
+    return versionsHtml(hctx, `${esc(placeLabel(hctx, place))}${note}`, detail.map(versionOf), withRecord ? past.recordAt(place) : undefined);
+  };
   const sources = [
-    ...cis.map((ci, k) => sourceItem(ci, details[k]!, "")),
+    ...cis.map((ci, k) => sourceItem(ci, details[k]!, "", true)),
     past.sources,
-    ...also.map((ci, i) => sourceItem(ci, alsoDetails[i]!, "（其他說法）")),
+    ...also.map((ci, i) => sourceItem(ci, alsoDetails[i]!, "（其他說法）", false)),
   ].join("");
 
   document.title = `${w[1]}・植碘 ciidien`;
@@ -885,8 +887,7 @@ async function renderEntry(id: number) {
       ${examplesHtml}
       <section><h2>各腔對照</h2>${groups}</section>
       ${notesHtml}
-      <section class="source"><h2>資料來源</h2>${sources}</section>
-      ${past.record}
+      <section class="source"><h2>資料來源</h2>${sources}${past.scope ? `<p class="hist-scope">${esc(past.scope)}</p>` : ""}</section>
       <p class="id">ID：${id}</p>
     </article>`;
 

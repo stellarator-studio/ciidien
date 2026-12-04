@@ -1257,11 +1257,29 @@ a.fh {
   color: var(--muted);
 }
 
-/* 異動紀錄: per year, level and code a bullet list; dialects as chips. */
-.hist-record {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* 資料來源: what changed at each list entry, at the right of its heading; unfolded, the changes
+   (per dialect group a bullet list, dialects as chips) above the source text. */
+.hist-status {
+  float: right;
+  margin-left: 0.5rem;
+}
+.hist-status.same {
+  color: var(--muted);
+}
+.hist-status .badge.chg {
+  margin: 0 0 0 0.25rem;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--fg);
+}
+/* 異動 and 原文: small headings with a rule, so the two parts read apart. */
+.hist-label {
+  margin: 0.7rem 0 0.25rem;
+  padding-bottom: 0.15rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--fg);
 }
 .hist-items {
   margin: 0.15rem 0 0;
@@ -1281,15 +1299,6 @@ a.fh {
 }
 .hist-items .del {
   text-decoration: line-through;
-}
-/* A year with no change: a plain row, lined up with the headings of the folded ones. */
-.hist-same {
-  border-bottom: 1px solid var(--line);
-  padding: 0.3rem 0 0.3rem 1.1em;
-}
-.hist-same .hl {
-  color: var(--fg);
-  margin-left: 0.6em;
 }
 /* The dialects the bullets below are about. */
 .hist-who {

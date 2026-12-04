@@ -344,7 +344,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
  * examples (without their translations) and note; what all dialects share is given once, the rest
  * with the dialects' chips.
  */
-export function versionsHtml(ctx: HistoryContext, heading: string, versions: Version[]): string {
+export function versionsHtml(ctx: HistoryContext, heading: string, versions: Version[], record?: HistoryRecord): string {
   const vs = [...versions].sort((a, b) => a.d - b.d);
   const many = vs.length > 1;
   const field = (title: string, key: (v: Version) => string, show: (v: Version) => string) => {
@@ -362,7 +362,8 @@ export function versionsHtml(ctx: HistoryContext, heading: string, versions: Ver
     `<ol class="orig-ex">${v.examples
       .map(([t, , tag]) => `<li><p class="ex">${text(t)}${tag ? `<span class="tag">${esc(tag)}</span>` : ""}</p></li>`)
       .join("")}</ol>`;
-  return `<details><summary>${heading}</summary><div class="orig">
+  const changes = record?.classes.size ? `<div class="hist-in"><p class="hist-label">異動</p>${recordItemsHtml(record, ctx)}</div>` : "";
+  return `<details><summary>${heading}${statusHtml(record)}</summary>${changes}<div class="orig">${changes ? `<p class="hist-label">原文</p>` : ""}
     <dl>${field("詞條", (v) => v.raw[0], (v) => `<span class="raw">${esc(v.raw[0])}</span>`)}${field(
       "發音",
       (v) => v.raw[1],
@@ -376,10 +377,32 @@ export function versionsHtml(ctx: HistoryContext, heading: string, versions: Ver
 }
 
 export interface HistoryHtml {
-  /** folded source text of the earlier years' list entries, newest first */
+  /** folded source text of the earlier years' list entries, newest first, each with its changes */
   sources: string;
-  /** 異動紀錄 section, or "" when no earlier year was compared */
-  record: string;
+  /** the changes of the word's list entry at a place (none for the earliest year compared) */
+  recordAt: (p: Place) => HistoryRecord | undefined;
+  /** what was compared (scopeNote), or "" when no earlier year was */
+  scope: string;
+}
+
+/** Short names of the change classes, at the right of a 資料來源 heading. */
+const CLASS_SHORT: Record<ChangeClass, string> = {
+  new: "新增",
+  removed: "刪除",
+  moved: "改列・合併",
+  headword: "詞目改字",
+  pinyin: "讀音",
+  meaning: "詞義",
+  other: "例句・其他",
+};
+
+/** What changed at a list entry, against the lists before it: its classes, or 無更動. */
+function statusHtml(r: HistoryRecord | undefined): string {
+  if (!r) return "";
+  if (!r.classes.size) return `<span class="hist-status same">無更動</span>`;
+  return `<span class="hist-status">${CHANGE_KINDS.filter((k) => r.classes.has(k))
+    .map((k) => `<span class="badge chg">${CLASS_SHORT[k]}</span>`)
+    .join("")}</span>`;
 }
 
 const byPlace = (a: { place: Place }, b: { place: Place }) =>
@@ -399,29 +422,24 @@ export function scopeNote(ctx: HistoryContext): string {
   return `比對 ${years[0]}–${years.at(-1)} 年度的詞表（${ctx.snapshots.map((s) => `${s[0]}：${levels(s)}`).join("；")}），每個級別和它前一次公布的版本比較。`;
 }
 
-/** The entry page's part: earlier list entries and 異動紀錄 of the word's concepts. */
+/**
+ * The entry page's part of 資料來源: the earlier list entries of the word's concepts, each with what
+ * changed there; the changes of the latest year's entries for their own rows (recordAt).
+ */
 export function historyHtml(concepts: HistoryInput[], ctx: HistoryContext): HistoryHtml {
-  if (!ctx.snapshots.some(([y]) => y < ctx.year)) return { sources: "", record: "" };
+  if (!ctx.snapshots.some(([y]) => y < ctx.year)) return { sources: "", recordAt: () => undefined, scope: "" };
   const past: PastEntry[] = [];
-  const records: HistoryRecord[] = [];
+  const records = new Map<string, HistoryRecord>();
   for (const c of concepts) {
     const h = conceptHistory(c, ctx);
     past.push(...h.past);
-    records.push(...h.records);
+    for (const r of h.records) if (!records.has(placeKey(r.place))) records.set(placeKey(r.place), r);
   }
   past.sort((a, b) => byPlace(a, b) || Number(a.merged) - Number(b.merged));
-  records.sort(byPlace);
+  const recordAt = (p: Place) => records.get(placeKey(p));
   return {
-    sources: past.map((p) => versionsHtml(ctx, `${esc(placeLabel(ctx, p.place))}${esc(p.heads)}`, p.versions)).join(""),
-    record: records.length
-      ? `<section class="source history"><h2>異動紀錄</h2><ul class="hist-record">${records
-          .map((r) =>
-            // Kept as it was: nothing to unfold, the heading says so.
-            r.classes.size
-              ? `<li><details><summary>${esc(placeLabel(ctx, r.place))}</summary>${recordItemsHtml(r, ctx)}</details></li>`
-              : `<li class="hist-same">${esc(placeLabel(ctx, r.place))}<span class="hl">無更動</span></li>`,
-          )
-          .join("")}</ul><p class="hist-scope">${esc(scopeNote(ctx))}</p></section>`
-      : "",
+    sources: past.map((p) => versionsHtml(ctx, `${esc(placeLabel(ctx, p.place))}${esc(p.heads)}`, p.versions, recordAt(p.place))).join(""),
+    recordAt,
+    scope: scopeNote(ctx),
   };
 }
