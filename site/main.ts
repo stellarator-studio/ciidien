@@ -1983,7 +1983,10 @@ async function renderChanges(year: number | undefined, level: number, d: number)
   // An entry only removed is counted with the attributes too, as a concept would be.
   counts.set("attr", counts.get("attr")! + removed);
   const total = listed + removed;
-  const list = (lis: string[]) => `<ol class="wordlist changes">${lis.join("")}</ol>`;
+  // A list goes in the page when its fold opens: laying out every record of a year (112: about
+  // 5,000 concepts, 140,000 elements) at once takes seconds.
+  const lazy: string[] = [];
+  const list = (lis: string[]) => `<ol class="wordlist changes" data-lazy="${lazy.push(lis.join("")) - 1}"></ol>`;
   const count = (n: number) => `<span class="fold-count">${n}</span>`;
   const sections = CHANGE_KINDS.map((c) => {
     const n = counts.get(c)!;
@@ -2024,6 +2027,15 @@ async function renderChanges(year: number | undefined, level: number, d: number)
       <p class="status">共 ${total} 筆。</p>
       ${sections || `<p class="status">沒有異動。</p>`}
     </article>`;
+  for (const det of app().querySelectorAll<HTMLDetailsElement>("details"))
+    det.addEventListener("toggle", () => {
+      if (!det.open) return;
+      for (const ol of det.querySelectorAll<HTMLElement>("ol[data-lazy]")) {
+        if (ol.closest("details") !== det) continue;
+        ol.innerHTML = lazy[Number(ol.dataset.lazy)]!;
+        delete ol.dataset.lazy;
+      }
+    });
   window.scrollTo(0, 0);
 }
 

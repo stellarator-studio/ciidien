@@ -395,17 +395,25 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
       c.level,
       c.code,
       c.entries[0]!.category,
-      c.entries.map((e): ChangeEntry => [
-        dIdx.get(e.dialect)!,
-        headHanzi(e),
-        latestWord(e, headHanzi(e)),
-        [e.raw.headword, e.raw.pinyin],
-        e.gloss,
-        siteExamples(e),
-        e.pos,
-        e.note,
-        packHistory(e, steps.get(e) ?? []),
-      ]),
+      c.entries.map((e): ChangeEntry => {
+        // The record shows the text of what changed only (not in a merge, nor a field a list does
+        // not publish): the rest is left empty, most of the file otherwise.
+        const ss = steps.get(e) ?? [];
+        const shown = new Set(ss.flatMap((s) => (s.merged ? [] : s.changes.filter(([, k]) => k !== 5).map(([f]) => f))));
+        const ex = shown.has(3);
+        const tr = shown.has(4);
+        return [
+          dIdx.get(e.dialect)!,
+          headHanzi(e),
+          latestWord(e, headHanzi(e)),
+          [e.raw.headword, e.raw.pinyin],
+          shown.has(2) ? e.gloss : "",
+          ex || tr ? siteExamples(e).map(([t, x, tag]): [string, string, string] => [ex ? t : "", tr ? x : "", ex ? tag : ""]) : [],
+          shown.has(5) ? e.pos : [],
+          shown.has(7) ? e.note : "",
+          packHistory(e, ss),
+        ];
+      }),
     ]);
   // Removed: entries of the lists before, of the lists this year publishes, no year up to it continues.
   const own = publishedLists.get(y)!;
