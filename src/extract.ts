@@ -41,6 +41,14 @@ export function headerField(header: string): Field | undefined {
 const IGNORED_HEADER = /^(修正註記|中央討論結果|南四縣(客語|音標)|(卓蘭|桃園)腔(詞彙|音標))$/;
 
 /**
+ * Internal sheets left in some 110 workbooks, not to be published: recording scripts (海陸
+ * 「中級詞彙錄音稿-男」「中高級詞彙剪輯稿-女」「中高級詞彙只有錄音-男」, column 「錄音／剪輯情形」) and
+ * a reviewed copy with the reviewers' names and notes (詔安「中級詞彙 (李幸妃老師)」, 「李老師核校」).
+ */
+const INTERNAL_SHEET = /錄音|剪輯|老師/;
+const INTERNAL_HEADER = /核校|錄音|剪輯/;
+
+/**
  * Fields of the entry history (src/history.ts HISTORY_FIELDS) a sheet has no column for: 111 高級
  * has no translations, and its 四縣 no part of speech.
  */
@@ -309,6 +317,9 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
     return { entries: [], issues, privateUse: [], skipped: `no header/level/dialect (level=${level}, dialect=${dialect})` };
   }
   const header = sheet.rows[headerRow]!;
+  if (INTERNAL_SHEET.test(sheet.name) || header.some((h) => INTERNAL_HEADER.test(h))) {
+    return { entries: [], issues, privateUse: [], skipped: "internal sheet (recording scripts or reviewers' notes)" };
+  }
   const col = new Map<Field, number>();
   header.forEach((h, i) => {
     const f = headerField(h);

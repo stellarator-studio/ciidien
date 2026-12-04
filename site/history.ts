@@ -10,7 +10,7 @@
 import type { DetailEntry, PackedHistoryStep, SiteHistoryStep, Snapshot } from "../src/site-data.ts";
 import { esc } from "./html.ts";
 import { hanziSwaps } from "../src/history.ts";
-import { compareCodes } from "../src/model.ts";
+import { compareCodes, stayed } from "../src/model.ts";
 import { linesChange, readingChange, swapChange, textChange, wholeChange } from "./textdiff.ts";
 
 /** Field names in HISTORY_FIELDS order (src/history.ts). */
@@ -139,7 +139,11 @@ function change(field: number, kind: number): [string, ChangeClass] {
 }
 
 export interface HistoryInput {
-  /** Concept of the latest year: its level and code, and per entry its version and history. */
+  /**
+   * Concept of the latest year (or of the year given, on a 異動紀錄 page): its level and code, and
+   * per entry its version and history.
+   */
+  year?: number;
   level: number;
   code: string;
   entries: { version: Version; steps: SiteHistoryStep[] }[];
@@ -153,6 +157,8 @@ export interface HistoryContext {
   dialectName: (d: number) => string;
   /** [year, levels] of every snapshot */
   snapshots: Snapshot[];
+  /** years published as one and compared as one ([[110, 111], [112], …]) */
+  editions: number[][];
 }
 
 export interface Place {
@@ -243,7 +249,7 @@ export const coveredBefore = (snapshots: Snapshot[], year: number, level: number
 
 /** The earlier list entries of one latest concept and the 異動紀錄 of every place it went through. */
 export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: PastEntry[]; records: HistoryRecord[] } {
-  const current: Place = { year: ctx.year, level: c.level, code: c.code };
+  const current: Place = { year: c.year ?? ctx.year, level: c.level, code: c.code };
   const currentKey = placeKey(current);
   const currentHeads = new Set(c.entries.map((e) => rawMain(e.version.raw[0])));
   const past = new Map<string, PastEntry>();
@@ -348,8 +354,11 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
           return `${sameYear ? "" : `${e.from.year} 年度・`}${hl(`${short ? "" : `${esc(ctx.levelName(e.from.level))} `}${esc(e.from.code)}`)}`;
         });
         add(d, 0, `合併：${at.join("、")}${unchanged}`, "attr", ["合併"]);
-      } else if (mine.length === 1 && mine[0]!.from.level === place.level && mine[0]!.from.code === place.code) {
-        add(d, 0, `沿用 ${hl(`${mine[0]!.from.year} 年度`)}${unchanged}`);
+      } else if (mine.length === 1 && stayed(mine[0]!.from, place)) {
+        // From the old 初級 (another code): 沿用 110 年度・初級 3-46.
+        const from = mine[0]!.from;
+        const old = from.level !== place.level || from.code !== place.code ? `・${esc(ctx.levelName(from.level))} ${esc(from.code)}` : "";
+        add(d, 0, `沿用 ${hl(`${from.year} 年度`)}${old}${unchanged}`);
       } else {
         // 改列：113 年度・高級 8-156 → 中級, levels and codes marked.
         const from = mine.map((e) => `${e.from.year} 年度・${hl(`${esc(ctx.levelName(e.from.level))} ${esc(e.from.code)}`)}`).join("、");
@@ -357,7 +366,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
           mine.some((e) => e.from.level !== place.level) ? "換級別" : "換編號",
         ]);
       }
-      const kept = mine.length === 1 && !mine[0]!.merged && mine[0]!.from.level === place.level && mine[0]!.from.code === place.code;
+      const kept = mine.length === 1 && !mine[0]!.merged && stayed(mine[0]!.from, place);
       if (mine.length && !kept) {
         classes.add("attr");
         involved.add(d);
@@ -477,7 +486,7 @@ function statusHtml(r: HistoryRecord | undefined): string {
 const byPlace = (a: { place: Place }, b: { place: Place }) =>
   b.place.year - a.place.year || a.place.level - b.place.level || compareCodes(a.place.code, b.place.code);
 
-/** 比對 113–115 年度的詞表（113：高級；…） */
+/** 比對 110–115 年度的詞表（110：初級、中級、中高級；…），110 和 111、113 和 114 年度合為一次比較… */
 export function scopeNote(ctx: HistoryContext): string {
   const years = ctx.snapshots.map(([y]) => y);
   // 112：基礎級（沒有大埔）、初級（沒有大埔）、中級…
@@ -488,7 +497,10 @@ export function scopeNote(ctx: HistoryContext): string {
         return `${ctx.levelName(l)}${no.length ? `（沒有${no.join("、")}）` : ""}`;
       })
       .join("、");
-  return `比對 ${years[0]}–${years.at(-1)} 年度的詞表（${ctx.snapshots.map((s) => `${s[0]}：${levels(s)}`).join("；")}），每個級別和它前一次公布的版本比較。`;
+  const together = ctx.editions.filter((e) => e.length > 1 && e.every((y) => years.includes(y))).map((e) => e.join(" 和 "));
+  return `比對 ${years[0]}–${years.at(-1)} 年度的詞表（${ctx.snapshots.map((s) => `${s[0]}：${levels(s)}`).join("；")}），${
+    together.length ? `${together.join("、")} 年度合為一次比較，` : ""
+  }每個級別和它前一次公布的版本比較。`;
 }
 
 /**

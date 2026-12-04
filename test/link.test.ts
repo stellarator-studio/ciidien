@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkSnapshots, linkYears, previousState, textSimilarity, type Link } from "../src/link.ts";
+import { editions, editionYears, linkSnapshots, linkYears, previousState, textSimilarity, type Link } from "../src/link.ts";
 import type { DialectId, Entry, Form, Level } from "../src/model.ts";
 
 function entry(year: number, dialect: DialectId, level: Level, code: string, forms: (string | Form)[], gloss: string, pinyin = "x"): Entry {
@@ -89,6 +89,35 @@ describe("linkYears", () => {
   });
 });
 
+describe("editions", () => {
+  const e = (year: number, level: Level) => entry(year, "sixian", level, "1-1", ["詞"], "", "x");
+  const snaps = new Map([
+    [110, [e(110, 1), e(110, 2), e(110, 3)]],
+    [111, [e(111, 4)]],
+    [112, [e(112, 0), e(112, 4)]],
+    [113, [e(113, 4)]],
+    [114, [e(114, 0), e(114, 3)]],
+    [115, [e(115, 0), e(115, 4)]],
+  ]);
+
+  it("puts the years of an edition together, under the last, the later year first", () => {
+    const ed = editions(snaps);
+    expect([...editionYears(ed)]).toEqual([
+      [111, [110, 111]],
+      [112, [112]],
+      [114, [113, 114]],
+      [115, [115]],
+    ]);
+    expect(ed.get(114)!.map((x) => `${x.year}/${x.level}`)).toEqual(["114/0", "114/3", "113/4"]);
+  });
+
+  it("takes the editions given, not lists that happen not to overlap", () => {
+    // 110 and 111 do not overlap, but no edition names them together.
+    expect([...editionYears(editions(snaps, [[113, 114]]))].map(([, ys]) => ys)).toEqual([[110], [111], [112], [113, 114], [115]]);
+    expect(() => editions(snaps, [[112, 113]])).toThrow("113 and 112 both publish 4|sixian");
+  });
+});
+
 describe("previousState", () => {
   it("takes each level from the latest earlier year that published it", () => {
     const e = (year: number, level: Level) => entry(year, "sixian", level, "1-1", ["詞"], "", "x");
@@ -129,5 +158,19 @@ describe("linkSnapshots", () => {
       [115, [e(115, 3, "11-18", "發脹"), e(115, 4, "1-34", "其他")]],
     ]);
     expect(shown(linkSnapshots(snaps))).toEqual(["114: 113/4/1-33 → 3/11-18", "115: 114/3/11-18 → 3/11-18"]);
+  });
+
+  it("the old 初級 goes on in 基礎級 and 初級, with other codes", () => {
+    // 左片: 110 初級 18-143 (the old list), 112 基礎級. 111 has only 高級, with a word like it: 111
+    // does not take 左片, which goes on in 112.
+    const snaps = new Map([
+      [110, [e(110, 1, "18-143", "左片"), e(110, 1, "1-8", "發燒")]],
+      [111, [e(111, 4, "1-222", "左片")]],
+      [112, [e(112, 0, "11-3", "左片"), e(112, 1, "1-8", "發燒"), e(112, 4, "1-222", "左片")]],
+    ]);
+    expect(shown(linkSnapshots(snaps))).toEqual(["111: ", "112: 111/4/1-222 → 4/1-222, 110/1/18-143 → 0/11-3, 110/1/1-8 → 1/1-8"]);
+    const links = linkSnapshots(snaps).get(112)!;
+    // the same code says nothing between the old 初級 and the new: 1-8 is not the same place
+    expect(links.map((l) => l.kind)).toEqual(["same", "moved", "moved"]);
   });
 });

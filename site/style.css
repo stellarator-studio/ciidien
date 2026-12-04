@@ -957,6 +957,42 @@ a.fh {
   text-align: center;
 }
 
+/* Phones: the nine place buttons in one row (search filters and 詞表), smaller and sharing the
+   width; the other chip rows (年度, 級別) tighter, a year by its number only. */
+@media (max-width: 40rem) {
+  .filters .dialects.places,
+  .chips.places {
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+  }
+  :is(.filters .dialects.places, .chips.places) > *,
+  :is(.filters .dialects.places, .chips.places) .cg-btns > * {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  :is(.filters .dialects.places, .chips.places) > .chip-group {
+    flex-grow: 3;
+  }
+  .filters .dialects.places button,
+  .chips.places a {
+    font-size: 0.8rem;
+    padding: 0.25rem 0;
+  }
+  .chips {
+    gap: 0.3rem;
+  }
+  .chips a {
+    padding-inline: 0.45rem;
+  }
+  .chips.small a {
+    font-size: 0.8rem;
+    padding-inline: 0.35rem;
+  }
+  .yr-unit {
+    display: none;
+  }
+}
+
 .wordlist {
   list-style: none;
   margin: 0;
