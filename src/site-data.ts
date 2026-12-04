@@ -71,8 +71,6 @@ export interface SiteIndex {
   errataYears: number[];
   /** [year, levels published] of every snapshot, oldest first: how far back history/ can look */
   snapshots: [number, number[]][];
-  /** source files of the earlier years: [year, dialect index, level, file name] */
-  pastSources: [number, number, number, string][];
 }
 
 /**
@@ -91,11 +89,12 @@ export type DetailChunk = DetailEntry[][];
 /**
  * An earlier version of an entry (src/history.ts), as the site uses it:
  * [parent step (-1 = the entry itself), year, level, code, merged (1/0), changes, raw [headword, pinyin]]
- * - changes: [field number (HISTORY_FIELDS), kind (ChangeKind)] for the fields that differ from the
+ * - changes: [field number (HISTORY_FIELDS), kind (ChangeKind), earlier text (fieldValue; left out
+ *   when empty, and for headword and pinyin, which are in raw)] for the fields that differ from the
  *   version it became (the parent)
  * - merged: the parent also continues another earlier entry, listed before this one
  */
-export type SiteHistoryStep = [number, number, number, string, number, [number, number][], [string, string]];
+export type SiteHistoryStep = [number, number, number, string, number, [number, number, string?][], [string, string]];
 
 /**
  * A SiteHistoryStep as stored, without what it shares with the version it became (most earlier
@@ -103,7 +102,7 @@ export type SiteHistoryStep = [number, number, number, string, number, [number, 
  * pinyin], where level, code, headword and pinyin are null when the same as the parent's; trailing
  * nulls, merged 0 and empty changes are left out. Parents come before their steps.
  */
-export type PackedHistoryStep = [number, number, ...(number | string | null | [number, number][])[]];
+export type PackedHistoryStep = [number, number, ...(number | string | null | [number, number, string?][])[]];
 
 /**
  * One file history/<n>.json, beside concepts/<n>.json: per concept its dialects (bit 1 << dialect

@@ -33,7 +33,6 @@ describe("level filter", () => {
     varietyRows: [],
     errataYears: [],
     snapshots: [],
-    pastSources: [],
   } as SiteIndex;
   const items = buildIndex(index);
   const found = (lv: number[]) => search(items, "發", new Set(lv), new Set()).hits.map((h) => h.word[1]);
@@ -75,7 +74,6 @@ describe("typing", () => {
     varietyRows: [],
     errataYears: [],
     snapshots: [],
-    pastSources: [],
   } as SiteIndex;
   const items = buildIndex(index);
 

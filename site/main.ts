@@ -2,7 +2,21 @@ import "./style.css";
 import type { DetailChunk, DetailEntry, HistoryChunk, IndexWord, PackedHistoryStep, SiteErratum, SiteForm, SiteIndex, VarietyRow, YearLists } from "../src/site-data.ts";
 import { addReadings, splitAlso } from "./also.ts";
 import { analyze, makeLexicon, tokenAt, type Lexicon, type Token } from "./analyze.ts";
-import { CHANGE_KINDS, conceptHistory, expandSteps, historyHtml, scopeNote, type ChangeClass, type HistoryContext } from "./history.ts";
+import {
+  CHANGE_KINDS,
+  conceptHistory,
+  expandSteps,
+  historyHtml,
+  placeLabel,
+  recordItemsHtml,
+  scopeNote,
+  versionOf,
+  versionsHtml,
+  type ChangeClass,
+  type HistoryContext,
+  type HistoryInput,
+  type Version,
+} from "./history.ts";
 import { indexBatches, Searcher, UNLEVELED, type Hit, type Indexed } from "./search.ts";
 
 // ------------------------------------------------------------ data
@@ -100,6 +114,28 @@ async function loadHistory(ci: number): Promise<PackedHistoryStep[][]> {
   return (await historyChunk(Math.floor(ci / idx.chunkSize)))[ci % idx.chunkSize]?.[1] ?? [];
 }
 
+/**
+ * A concept's entries and their earlier versions for 異動紀錄 (site/history.ts), the same on the
+ * entry page and the 異動紀錄 page. With the concept's details the record says what changed in each
+ * field; without (`dialects` only, to sort the 異動紀錄 page) it names the fields.
+ */
+function historyInput(ci: number, packed: PackedHistoryStep[][], entries: DetailEntry[] | number[]): HistoryInput {
+  const [level, code, cat] = idx.concepts[ci]!;
+  const detail = entries.length > 0 && typeof entries[0] !== "number";
+  return {
+    level,
+    code,
+    detail,
+    entries: entries.map((e, j) => {
+      const version: Version =
+        typeof e === "number"
+          ? { d: e, raw: [headwordOf(ci, e)?.[1] ?? "", ""], gloss: "", examples: [], pos: [], note: "" }
+          : { ...versionOf(e), category: idx.categories[cat] ?? "" };
+      return { version, steps: expandSteps(packed[j] ?? [], { level, code, raw: version.raw }) };
+    }),
+  };
+}
+
 const dialectName = (d: number) => idx.dialects[d]?.name ?? "?";
 
 const historyContext = (): HistoryContext => ({
@@ -107,7 +143,6 @@ const historyContext = (): HistoryContext => ({
   levelName: (l) => idx.levels[l] ?? "?",
   dialectName,
   snapshots: idx.snapshots ?? [],
-  pastSources: idx.pastSources ?? [],
 });
 
 /** Selected dialect filter (indices); empty = all dialects. */
@@ -574,6 +609,9 @@ const headsUsing = (ci: number, hanzi: string, detail: DetailEntry[]) => {
   return (wordsByConcept.get(ci) ?? []).filter((x) => x[1] !== hanzi && roleIn(x, ci).heads.some((d) => users.includes(d)));
 };
 
+const dialectChip = (label: string) => `<span class="badge dc">${esc(label)}</span>`;
+const glossText = (g: string) => esc(g).replace(/\n/g, "<br>");
+
 /**
  * Another concept where `hanzi` is a synonym, local wording or gloss mention with the same
  * meaning, shown with the gloss: its headwords, a chip for each dialect that has the wording
@@ -583,34 +621,65 @@ const headsUsing = (ci: number, hanzi: string, detail: DetailEntry[]) => {
 function alsoInGroup(ci: number, hanzi: string, detail: DetailEntry[], kept: Map<number, SiteForm[]>): string {
   const rows = detail.filter((e) => kept.has(e[0])).map((e) => alternateRow(e[0], kept.get(e[0])!, e[1]));
   const heads = headsUsing(ci, hanzi, detail);
-  const chips = [...new Set(usersIn(detail, hanzi))].sort((a, b) => a - b).map((d) => `<span class="badge dc">${esc(dialectName(d))}</span>`).join("");
+  const chips = [...new Set(usersIn(detail, hanzi))].sort((a, b) => a - b).map((d) => dialectChip(dialectName(d))).join("");
   const gloss = idx.concepts[ci]![3];
   return `<li><p class="also-title">${heads.map((x) => `「<a href="#/w/${x[0]}">${esc(x[1])}</a>」`).join("")}的其他說法${chips}</p>
     <p class="also-gloss">${esc(gloss)}</p>${rows.length ? `<ul class="readings">${rows.join("")}</ul>` : ""}</li>`;
 }
 
-const conceptLabel = (ci: number) => {
-  const [level, code] = idx.concepts[ci]!;
-  return `${idx.levels[level] ?? ""} ${code}`;
-};
-
-/** Gloss: one line when all agree; otherwise each wording with where it comes from. */
-function glossHtml(cis: number[], details: DetailEntry[][]): string {
-  const all = cis.flatMap((ci, k) => details[k]!.map((e) => ({ ci, k, d: e[0], g: e[2] })));
-  const glosses = [...new Set(all.map((x) => x.g))];
-  if (glosses.length <= 1) return `<p class="gloss">${esc(glosses[0] ?? "").replace(/\n/g, "<br>")}</p>`;
-  const label = (g: string) => {
-    const mine = all.filter((x) => x.g === g);
-    if (cis.length === 1) return mine.map((x) => dialectName(x.d)).join("、");
-    return [...new Set(mine.map((x) => x.k))]
-      .map((k) => {
-        const ds = mine.filter((x) => x.k === k).map((x) => x.d);
-        const whole = details[k]!.every((e) => ds.includes(e[0]));
-        return `${conceptLabel(cis[k]!)}${whole ? "" : ` ${ds.map(dialectName).join("、")}`}`;
-      })
-      .join("；");
+/**
+ * Gloss of the word's concepts. The glosses of the dialects listing the word come first, with a
+ * chip for each of those dialects when not all the word's dialects share it (a dialect listing it
+ * only in a local variety's 【】 named with the variety). The glosses only other words have (the
+ * dialect's headword is another word: 詔安「快活」 for 鬆爽) follow, marked as that word's, as under
+ * 也是其他詞目的說法: 「快活」的詞義, or 「浴堂」的其他說法 where the word is another wording there.
+ * A word not on the word list counts the dialects using it as its own (the page says whose
+ * wording it is).
+ */
+function glossHtml(w: IndexWord, cis: number[], details: DetailEntry[][]): string {
+  const varietyLabels = (ci: number, d: number) =>
+    (varietyHeads.get(w[0]) ?? []).filter(([c, x]) => c === ci && x === d).map(([, , v]) => `${dialectName(d)}${varietyName(d, v)}`);
+  const own: { g: string; d: number; labels: string[] }[] = [];
+  const borrowed: { g: string; d: number; heads: string; alt: boolean }[] = [];
+  cis.forEach((ci, k) => {
+    const r = roleIn(w, ci);
+    for (const e of details[k]!) {
+      const d = e[0];
+      if (r.heads.includes(d)) own.push({ g: e[2], d, labels: [dialectName(d)] });
+      else if (r.varieties.includes(d)) own.push({ g: e[2], d, labels: varietyLabels(ci, d) });
+      else {
+        const alt = r.mentioned.includes(d) || e[1].some((f) => f[0] === w[1]);
+        if (alt && !certified(w)) {
+          own.push({ g: e[2], d, labels: [dialectName(d)] });
+          continue;
+        }
+        const hs = (wordsByConcept.get(ci) ?? []).filter((x) => x !== w && roleIn(x, ci).heads.includes(d));
+        const heads = hs.length ? hs.map((x) => `「<a href="#/w/${x[0]}">${esc(x[1])}</a>」`).join("") : `「${esc(e[1][0]?.[0] ?? e[6][0])}」`;
+        borrowed.push({ g: e[2], d, heads, alt });
+      }
+    }
+  });
+  const ownGlosses = [...new Set(own.map((x) => x.g))];
+  const ownDialects = new Set(own.map((x) => x.d));
+  const otherGlosses = [...new Set(borrowed.map((x) => x.g))].filter((g) => !ownGlosses.includes(g));
+  const chips = (ds: { d: number; labels: string[] }[]) =>
+    [...new Set([...ds].sort((a, b) => a.d - b.d).flatMap((x) => x.labels))].map(dialectChip).join("");
+  const ownItem = (g: string) => {
+    const mine = own.filter((x) => x.g === g);
+    const all = [...ownDialects].every((d) => mine.some((x) => x.d === d));
+    return `<li><p class="gloss">${glossText(g)}${all ? "" : chips(mine)}</p></li>`;
   };
-  return `<ul class="glosses">${glosses.map((g) => `<li><span class="src">${esc(label(g))}</span><span>${esc(g)}</span></li>`).join("")}</ul>`;
+  const otherItem = (g: string) => {
+    const parts = new Map<string, { d: number; labels: string[] }[]>();
+    for (const x of borrowed.filter((y) => y.g === g)) {
+      const key = `${x.heads}的${x.alt ? "其他說法" : "詞義"}`;
+      (parts.get(key) ?? parts.set(key, []).get(key)!).push({ d: x.d, labels: [dialectName(x.d)] });
+    }
+    const title = [...parts].map(([key, ds]) => `${key}${chips(ds)}`).join("　");
+    return `<li class="borrowed"><p class="also-title">${title}</p><p class="also-gloss">${glossText(g)}</p></li>`;
+  };
+  if (ownGlosses.length === 1 && !otherGlosses.length) return `<p class="gloss">${glossText(ownGlosses[0]!)}</p>`;
+  return `<ul class="glosses">${[...ownGlosses.map(ownItem), ...otherGlosses.map(otherItem)].join("")}</ul>`;
 }
 
 async function renderEntry(id: number) {
@@ -763,30 +832,17 @@ async function renderEntry(id: number) {
         .join("")}</ul></section>`
     : "";
 
-  // Sources: one collapsed item per list entry (level and code), the other-wording sources last.
+  // 資料來源: the source text of each list entry, this year's first, then the earlier years' (the
+  // word's own concepts, not the ones it is only another wording in), the other-wording ones last.
+  // 異動紀錄 follows: what changed each year.
+  const hctx = historyContext();
   const sourceItem = (ci: number, detail: DetailEntry[], note: string) => {
     const [level, code] = idx.concepts[ci]!;
-    const files = detail
-      .map((e) => {
-        const src = idx.sources.find(([d, l]) => d === e[0] && l === level);
-        return `<li><span class="dn">${esc(dialectName(e[0]))}</span><span>${esc(src?.[2] ?? "")}<br><span class="raw">原文：${esc(e[6][0])}　${esc(e[6][1])}</span></span></li>`;
-      })
-      .join("");
-    return `<details><summary>${idx.year} 年度客語能力認證詞彙・${esc(idx.levels[level] ?? "")}・編號 ${esc(code)}${note}</summary>
-      <ul class="per-dialect">${files}</ul></details>`;
+    return versionsHtml(hctx, `${esc(placeLabel(hctx, { year: idx.year, level, code }))}${note}`, detail.map(versionOf));
   };
-  // Earlier years: the word's own concepts (not the ones it is only another wording in), their list
-  // entries after this year's and an outline of the changes after all sources.
   const past = historyHtml(
-    cis.map((ci, k) => {
-      const [level, code] = idx.concepts[ci]!;
-      return {
-        level,
-        code,
-        entries: details[k]!.map((e, j) => ({ d: e[0], raw: e[6], steps: expandSteps(histories[k]![j] ?? [], { level, code, raw: e[6] }) })),
-      };
-    }),
-    historyContext(),
+    cis.map((ci, k) => historyInput(ci, histories[k]!, details[k]!)),
+    hctx,
   );
   const sources = [
     ...cis.map((ci, k) => sourceItem(ci, details[k]!, "")),
@@ -802,16 +858,13 @@ async function renderEntry(id: number) {
         <h1>${esc(w[1])}</h1>
         ${meta}
       </header>
-      <section><h2>華語詞義</h2>${glossHtml(cis, details)}${alsoHtml}</section>
+      <section><h2>華語詞義</h2>${glossHtml(w, cis, details)}${alsoHtml}</section>
       ${examplesHtml}
       <section><h2>各腔對照</h2>${groups}</section>
       ${notesHtml}
-      <section class="source"><h2>資料來源</h2>
-        ${sources}
-        ${past.record}
-        <p>原始檔案：<a href="${DOWNLOAD_PAGE}" rel="noopener">哈客網路學院 下載專區</a></p>
-        <p class="id">ID：${id}</p>
-      </section>
+      <section class="source"><h2>資料來源</h2>${sources}</section>
+      ${past.record}
+      <p class="id">ID：${id}</p>
     </article>`;
 
   app().querySelector<HTMLAnchorElement>("[data-back]")!.addEventListener("click", (ev) => {
@@ -1524,21 +1577,20 @@ async function renderChanges(level: number, d: number) {
 
   const groups = new Map<ChangeClass, string[]>(CHANGE_KINDS.map((k) => [k, []]));
   const keep = (l: number, ds: Iterable<number>) => (level < 0 || l === level) && (d < 0 || [...ds].includes(d));
-  idx.concepts.forEach(([l, code], ci) => {
+  /** The latest year's record of a concept, as on its entry page; without details only to sort it. */
+  const recordOf = (ci: number, detail?: DetailEntry[]) => {
     const [mask, packed] = chunks[Math.floor(ci / idx.chunkSize)]?.[ci % idx.chunkSize] ?? [0, []];
     const ds = idx.dialects.map((_, x) => x).filter((x) => mask & (1 << x));
+    return { ds, rec: conceptHistory(historyInput(ci, packed, detail ?? ds), ctx).records.find((x) => x.place.year === idx.year) };
+  };
+  idx.concepts.forEach(([l, code], ci) => {
+    const { ds, rec } = recordOf(ci);
+    if (!rec || !rec.classes.size || !keep(l, rec.dialects)) return;
+    const cls = CHANGE_KINDS.find((k) => rec.classes.has(k))!;
     const heads = ds.map((x) => headwordOf(ci, x));
-    const entries = ds.map((x, j) => {
-      const raw: [string, string] = [heads[j]?.[1] ?? "", ""];
-      return { d: x, raw, steps: expandSteps(packed[j] ?? [], { level: l, code, raw }) };
-    });
-    for (const rec of conceptHistory({ level: l, code, entries }, ctx).records) {
-      if (rec.place.year !== idx.year || !rec.classes.size || !keep(l, rec.dialects)) continue;
-      const cls = CHANGE_KINDS.find((k) => rec.classes.has(k))!;
-      const words = [...new Map(heads.filter((w): w is IndexWord => !!w).map((w) => [w[0], w])).values()];
-      const hw = words.map((w) => `<a class="hw" href="#/w/${w[0]}">${esc(w[1])}</a>`).join(SEP);
-      groups.get(cls)!.push(`<li><span class="code">${esc(LEVEL_SHORT[l] ?? "")} ${esc(code)}</span><div>${hw}<span class="what">${rec.html}</span></div></li>`);
-    }
+    const words = [...new Map(heads.filter((w): w is IndexWord => !!w).map((w) => [w[0], w])).values()];
+    const hw = words.map((w) => `<a class="hw" href="#/w/${w[0]}">${esc(w[1])}</a>`).join(SEP);
+    groups.get(cls)!.push(`<li><span class="code">${esc(LEVEL_SHORT[l] ?? "")} ${esc(code)}</span><div>${hw}<div class="rec" data-ci="${ci}"><p class="what">載入中…</p></div></div></li>`);
   });
   // Removed: entries of the compared lists that the latest year does not continue.
   pastYears.forEach((y, k) => {
@@ -1589,6 +1641,19 @@ async function renderChanges(level: number, d: number) {
         .join("、")}</p>
       ${sections || `<p class="status">沒有異動。</p>`}
     </article>`;
+  // The records need the entries' text: loaded when a section is opened.
+  app().querySelectorAll<HTMLDetailsElement>("details.errata-group").forEach((sec) =>
+    sec.addEventListener("toggle", async () => {
+      if (!sec.open || sec.dataset.detailed) return;
+      sec.dataset.detailed = "1";
+      const recs = [...sec.querySelectorAll<HTMLElement>(".rec[data-ci]")];
+      const details = await Promise.all(recs.map((x) => conceptDetail(Number(x.dataset.ci))));
+      recs.forEach((x, i) => {
+        const { rec } = recordOf(Number(x.dataset.ci), details[i]);
+        if (rec) x.innerHTML = recordItemsHtml(rec, ctx);
+      });
+    }),
+  );
   window.scrollTo(0, 0);
 }
 
@@ -1695,12 +1760,29 @@ async function renderErrata(year?: number) {
 
 // ------------------------------------------------------------ about page
 
+/** Earlier years with word lists, oldest first. */
+const pastYears = () => listYears().filter((y) => y < idx.year).reverse();
+
+/** Years of the data on the site: 「115」, 「113–115」 or 「111、113–115」. */
+function yearRange(): string {
+  const ys = [...pastYears(), idx.year];
+  const runs: number[][] = [];
+  for (const y of ys) {
+    const last = runs.at(-1);
+    if (last && y === last.at(-1)! + 1) last.push(y);
+    else runs.push([y]);
+  }
+  return runs.map((r) => (r.length > 1 ? `${r[0]}–${r.at(-1)}` : `${r[0]}`)).join("、");
+}
+
 function renderAbout() {
   document.title = "關於・植碘 ciidien";
   app().innerHTML = `
     <article class="about">
       <h1>關於</h1>
-      <p>本站整理客家委員會公布的「客語能力認證基本詞彙」，提供四縣、海陸、大埔、饒平、詔安各腔的詞彙查詢與對照。目前收錄 ${idx.year} 年度版本。</p>
+      <p>本站整理客家委員會公布的「客語能力認證基本詞彙」，提供四縣、海陸、大埔、饒平、詔安各腔的詞彙查詢與對照。查詢以 ${idx.year} 年度版本為準${
+        pastYears().length ? `，另收 ${pastYears().join("、")} 年度的詞表，用來對照歷年的異動` : ""
+      }。</p>
       <p>同一詞義（同級別、同編號）在各腔用同樣漢字書寫時合併為一個詞，各腔的讀音與編號都保留。</p>
       <h2>標示說明</h2>
       <dl>
@@ -1712,7 +1794,7 @@ function renderAbout() {
         <dt>a/b</dt><dd>同一詞彙各地不同的讀音</dd>
       </dl>
       <h2>資料來源與授權</h2>
-      <p class="attribution">客家委員會　${idx.year} 年度客語能力認證基本詞彙<br>
+      <p class="attribution">客家委員會　${esc(yearRange())} 年度客語能力認證基本詞彙<br>
       此開放資料依政府資料開放授權條款（Open Government Data License）進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。<br>
       政府資料開放授權條款：<a href="https://data.gov.tw/license">https://data.gov.tw/license</a></p>
       <p>資料集：<a href="https://data.gov.tw/dataset/176002">客家委員會各年度認證教材詞彙及音檔</a>；原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a>。</p>
@@ -1732,7 +1814,7 @@ function renderAbout() {
 
 // ------------------------------------------------------------ boot
 
-/** 「v0.1.0（abc1234）」 */
+/** 「v0.1.1（abc1234）」 */
 const versionText = () => `v${__APP_VERSION__}${__APP_COMMIT__ ? `（${__APP_COMMIT__}）` : ""}`;
 
 /** Version and commit beside the logo. */

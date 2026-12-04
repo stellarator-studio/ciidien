@@ -140,6 +140,9 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
       for (const h of allHanzi(e)) byAny.set(h, [...(byAny.get(h) ?? []), e]);
     }
     const atPlace = (a: Entry) => (byPlace.has(place(a)) ? [byPlace.get(place(a))!] : []);
+    const order = new Map(news.map((e, i) => [e, i]));
+    /** Later entries whose main hanzi is one of the earlier entry's wordings, in list order. */
+    const mainIsAnyOf = (a: Entry) => [...allHanzi(a)].flatMap((h) => byMain.get(h) ?? []).sort((x, y) => order.get(x)! - order.get(y)!);
 
     pass("same place", olds, atPlace, (a, b) => mainHanzi(a) === mainHanzi(b));
     pass("same code", olds, atPlace, alike);
@@ -147,7 +150,7 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
     pass(
       "alternate",
       olds,
-      (a) => [...(byAny.get(mainHanzi(a)) ?? []), ...news.filter((b) => allHanzi(a).has(mainHanzi(b)))],
+      (a) => [...(byAny.get(mainHanzi(a)) ?? []), ...mainIsAnyOf(a)],
       (a, b) => alike(a, b) || sharedWordingReadsAlike(a, b),
     );
   }
@@ -169,9 +172,16 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
         [...(target.get(place(a)) ?? [])].map(([p]) => byPlace.get(p)).filter((b): b is Entry => !!b),
       (a, b) => glossSim(a, b) >= 0.3 || sameReading(a, b, false),
     );
-    // 6. Meaning: the leftovers, unlinked on both sides.
+    // 6. Meaning: the leftovers, unlinked on both sides. Looked up by reading (tones aside) first:
+    // comparing every gloss with every other is too slow when a whole level has nothing to link
+    // to (114 against 113, which only has 高級).
     const freeNews = news.filter((b) => !linkedTo.has(b));
-    pass("meaning", olds, () => freeNews, (a, b) => glossSim(a, b) >= 0.8 && sameReading(a, b, false));
+    const order = new Map(freeNews.map((e, i) => [e, i]));
+    const byReading = new Map<string, Entry[]>();
+    for (const b of freeNews) for (const r of readings(b, false)) byReading.set(r, [...(byReading.get(r) ?? []), b]);
+    const readAlike = (a: Entry) =>
+      [...new Set([...readings(a, false)].flatMap((r) => byReading.get(r) ?? []))].sort((x, y) => order.get(x)! - order.get(y)!);
+    pass("meaning", olds, readAlike, (a, b) => sameReading(a, b, false) && glossSim(a, b) >= 0.8);
   }
 
   return {
