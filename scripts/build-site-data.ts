@@ -22,7 +22,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
-import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, sameSound, type HistoryStep } from "../src/history.ts";
+import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, sameSound, unpublishedIn, type HistoryStep } from "../src/history.ts";
 import { linkSnapshots, previousState } from "../src/link.ts";
 import { groupConcepts, parseIds, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
@@ -75,9 +75,11 @@ const snapshots = new Map(years.map((y) => [Number(y), readSnapshot(y)]));
 const entries = snapshots.get(Number(year))!;
 const linked = linkSnapshots(snapshots);
 const sound = sameSound(snapshots);
-const history = buildHistory(snapshots, linked, sound);
 const readSources = (y: string) => JSON.parse(readFileSync(join(SNAP, y, "sources.json"), "utf8")) as SourceFile[];
 const sources = readSources(year);
+/** fields some year's list does not publish (111 高級: translations), not changes in 異動紀錄 */
+const unpublished = unpublishedIn(new Map(years.map((y) => [Number(y), readSources(y)])));
+const history = buildHistory(snapshots, linked, sound, unpublished);
 const ids = new Map(parseIds(readFileSync(join(ROOT, "data/ids.tsv"), "utf8")).map((r) => [r.key, r.id]));
 const readTsv = (path: string) => parseTsv(readFileSync(join(ROOT, path), "utf8"));
 const aliases = readTsv("data/id-aliases.tsv").map((r): [number, number] => [Number(r.id), Number(r.same_as)]);
@@ -372,14 +374,14 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
   const steps = new Map<Entry, HistoryStep[]>();
   for (const l of links) {
     const s = steps.get(l.to) ?? steps.set(l.to, []).get(l.to)!;
-    s.push({ entry: l.from, parent: -1, merged: l.merged, changes: changedFields(l.from, l.to, sound) });
+    s.push({ entry: l.from, parent: -1, merged: l.merged, changes: changedFields(l.from, l.to, sound, unpublished) });
   }
   // New: the dialect's list of that level was published before (112 has no 大埔 基礎級).
   const coveredBefore = (e: Entry) => [...publishedLists].some(([z, ls]) => z < y && ls.has(`${e.level}|${e.dialect}`));
   const changed = (e: Entry) => {
     const ss = steps.get(e) ?? [];
     if (!ss.length) return coveredBefore(e);
-    return ss.length > 1 || ss.some((s) => s.merged || s.entry.level !== e.level || s.entry.code !== e.code || s.changes.length > 0);
+    return ss.length > 1 || ss.some((s) => s.merged || s.entry.level !== e.level || s.entry.code !== e.code || s.changes.some(([, k]) => k !== 5));
   };
   const concepts = groupConcepts(snapshots.get(y)!)
     .filter((c) => c.entries.some(changed))

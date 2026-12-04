@@ -294,6 +294,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
       t.dialects.push(d);
       const later = s[0] < 0 ? version : versions[s[0]]!;
       for (const [f, kind] of s[5]) {
+        if (kind === 5) continue; // a field the earlier or later list does not publish
         const [name, cls] = change(f, kind);
         const ch = t.changes.get(name) ?? t.changes.set(name, { field: f, kind, cls, ds: [], texts: new Map() }).get(name)!;
         ch.ds.push(d);

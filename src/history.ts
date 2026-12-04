@@ -3,7 +3,7 @@
  * the snapshots go, with the fields that changed at each step.
  */
 import { linkSnapshots } from "./link.ts";
-import { headHanzi, type Entry } from "./model.ts";
+import { headHanzi, type Entry, type SourceFile, type UnpublishedField } from "./model.ts";
 import { pinyinAlternatives, PRIVATE_USE } from "./notation.ts";
 
 /** Fields compared between an entry and the earlier one it continues (index = field number on the site). */
@@ -33,9 +33,20 @@ export function fieldValue(e: Entry, f: HistoryField): string {
 
 /**
  * How a field changed: 0 edited, 1 added (empty before), 2 removed (empty after), 3 headword written
- * with other hanzi, 4 更改用字: some hanzi replaced one for one by others (headword and examples).
+ * with other hanzi, 4 更改用字: some hanzi replaced one for one by others (headword and examples),
+ * 5 not a change: one of the two lists does not publish the field (111 高級 has no translations).
  */
-export type ChangeKind = 0 | 1 | 2 | 3 | 4;
+export type ChangeKind = 0 | 1 | 2 | 3 | 4 | 5;
+
+/** The fields an entry's list does not publish at all (SourceFile.unpublished), if any. */
+export type Unpublished = (e: Entry) => readonly UnpublishedField[] | undefined;
+
+/** Unpublished from each year's sources.json. */
+export function unpublishedIn(sources: Map<number, SourceFile[]>): Unpublished {
+  const lists = new Map<string, UnpublishedField[]>();
+  for (const [y, files] of sources) for (const f of files) if (f.unpublished) lists.set(`${y}|${f.dialect}|${f.level}`, f.unpublished);
+  return (e) => lists.get(`${e.year}|${e.dialect}|${e.level}`);
+}
 
 /**
  * Headword and pinyin as compared: the source's spacing is not a change (「ginˋ  zongˊ」 with two
@@ -122,9 +133,9 @@ export function sameSound(snapshots: Map<number, Entry[]>): SameSound {
  * examples with hanzi swapped while the headword stays or is only swapped too (a word written anew
  * changes its examples with it), each swap the headword's or between hanzi read the same
  * (`sound`; without it any swap); translations with the same swaps as the headword or examples
- * (舀一杓水 → 舀一勺水 in both).
+ * (舀一杓水 → 舀一勺水 in both). A field either list does not publish (`unpublished`) is 5.
  */
-export function changedFields(earlier: Entry, later: Entry, sound?: SameSound): [number, ChangeKind][] {
+export function changedFields(earlier: Entry, later: Entry, sound?: SameSound, unpublished?: Unpublished): [number, ChangeKind][] {
   const out: [number, ChangeKind][] = [];
   const same = (f: HistoryField) => {
     const a = fieldValue(earlier, f);
@@ -138,11 +149,13 @@ export function changedFields(earlier: Entry, later: Entry, sound?: SameSound): 
   const exSound = exSwaps?.every(([p, q]) => headSet.has(p + q) || !sound || sound(later.dialect, p, q));
   const swaps = new Set([...headSet, ...(exSound ? exSwaps! : []).map(([p, q]) => p + q)]);
   const trSwaps = linesSwapped(lines(earlier, "translation"), lines(later, "translation"));
+  const hidden = new Set<HistoryField>([...(unpublished?.(earlier) ?? []), ...(unpublished?.(later) ?? [])]);
   HISTORY_FIELDS.forEach((f, i) => {
     if (same(f)) return;
     const a = fieldValue(earlier, f);
     const b = fieldValue(later, f);
-    if (f === "headword") out.push([i, headSwaps ? 4 : headHanzi(earlier) !== headHanzi(later) ? 3 : 0]);
+    if (hidden.has(f)) out.push([i, 5]);
+    else if (f === "headword") out.push([i, headSwaps ? 4 : headHanzi(earlier) !== headHanzi(later) ? 3 : 0]);
     else if (f === "examples" && exSound) out.push([i, 4]);
     else if (f === "translations" && trSwaps?.every(([p, q]) => swaps.has(p + q))) out.push([i, 4]);
     else out.push([i, !a ? 1 : !b ? 2 : 0]);
@@ -168,6 +181,7 @@ export function buildHistory(
   snapshots: Map<number, Entry[]>,
   linked = linkSnapshots(snapshots),
   sound = sameSound(snapshots),
+  unpublished?: Unpublished,
 ): Map<Entry, HistoryStep[]> {
   const years = [...snapshots.keys()].sort((a, b) => a - b);
   const preds = new Map<Entry, { from: Entry; merged: boolean }[]>();
@@ -179,7 +193,7 @@ export function buildHistory(
     const steps: HistoryStep[] = [];
     const walk = (later: Entry, parent: number) => {
       for (const p of preds.get(later) ?? []) {
-        steps.push({ entry: p.from, parent, merged: p.merged, changes: changedFields(p.from, later, sound) });
+        steps.push({ entry: p.from, parent, merged: p.merged, changes: changedFields(p.from, later, sound, unpublished) });
         walk(p.from, steps.length - 1);
       }
     };
