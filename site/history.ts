@@ -406,7 +406,12 @@ export function historyHtml(concepts: HistoryInput[], ctx: HistoryContext): Hist
     sources: past.map((p) => versionsHtml(ctx, `${esc(placeLabel(ctx, p.place))}${esc(p.heads)}`, p.versions)).join(""),
     record: records.length
       ? `<section class="source history"><h2>異動紀錄</h2><ul class="hist-record">${records
-          .map((r) => `<li><details><summary>${esc(placeLabel(ctx, r.place))}</summary>${recordItemsHtml(r, ctx)}</details></li>`)
+          .map((r) =>
+            // Kept as it was: nothing to unfold, the heading says so.
+            r.classes.size
+              ? `<li><details><summary>${esc(placeLabel(ctx, r.place))}</summary>${recordItemsHtml(r, ctx)}</details></li>`
+              : `<li class="hist-same">${esc(placeLabel(ctx, r.place))}<span class="hl">無更動</span></li>`,
+          )
           .join("")}</ul><p class="hist-scope">${esc(scopeNote(ctx))}</p></section>`
       : "",
   };
