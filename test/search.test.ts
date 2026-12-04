@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildIndex, indexBatches, readings, search, Searcher, UNLEVELED } from "../site/search.ts";
+import { indexBatches, readings, search, Searcher, UNLEVELED } from "../site/search.ts";
 import type { SiteIndex } from "../src/site-data.ts";
+
+const buildIndex = (index: SiteIndex) => [...indexBatches(index, Infinity)].flat();
 
 describe("search readings", () => {
   it("expands per-syllable and whole-form alternatives", () => {

@@ -23,9 +23,6 @@ export interface Word {
   mentionedBy: DialectId[];
 }
 
-/** On the certified word list: some dialect uses it as main headword. */
-export const isCertified = (w: Word) => w.dialects.length > 0;
-
 export interface Concept {
   key: string;
   year: number;

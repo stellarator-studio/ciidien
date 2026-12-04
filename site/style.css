@@ -428,12 +428,6 @@ button[aria-pressed="true"] {
   margin: 0.3rem 0 0;
 }
 
-.entry header .py {
-  font-size: 1.2rem;
-  color: var(--muted);
-  margin: 0.1rem 0 0.4rem;
-}
-
 .entry h2 {
   font-size: 0.85rem;
   color: var(--muted);
