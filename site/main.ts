@@ -544,12 +544,22 @@ function wordingsHtml(cis: number[], d: number, forms: SiteForm[], wordHanzi: st
     if (v) x.tags.add(v);
     else x.plain = true;
   }
-  return [...ws.values()]
-    .map(({ f, tags, plain }) => {
-      const own = conceptWord(cis, f[0]);
-      const body = own ? `<a class="fh" href="#/w/${own[0]}">${esc(f[0])}</a>` : `<span class="fh">${esc(f[0])}</span> ${pinyinHtml(f[1])}`;
-      return `<span class="form">${plain ? "" : [...tags].map(varietyTag).join("")}${body}</span>`;
-    })
+  // Wordings of the same varieties together, the tags once (饒平「[新竹][平鎮] 洩藥仔・打藥仔」).
+  const groups = new Map<string, { tags: string[]; forms: SiteForm[] }>();
+  for (const { f, tags, plain } of ws.values()) {
+    const t = plain ? [] : [...tags];
+    const key = t.join("\u0001");
+    (groups.get(key) ?? groups.set(key, { tags: t, forms: [] }).get(key)!).forms.push(f);
+  }
+  return [...groups.values()]
+    .flatMap(({ tags, forms: fs }) =>
+      fs.map((f, i) => {
+        const own = conceptWord(cis, f[0]);
+        const body = own ? `<a class="fh" href="#/w/${own[0]}">${esc(f[0])}</a>` : `<span class="fh">${esc(f[0])}</span> ${pinyinHtml(f[1])}`;
+        // The tags stay on one line with the group's first wording.
+        return `<span class="form">${i ? "" : tags.map(varietyTag).join("")}${body}</span>`;
+      }),
+    )
     .join(SEP);
 }
 
