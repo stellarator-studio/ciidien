@@ -1026,11 +1026,8 @@ function listsHtml(m: ListsMatrix): string {
     <article class="lists">
       <h1>各級各腔詞表</h1>
       ${yearChips(m.year, listsHash)}
-      <p class="status">${m.year} 年度客語能力認證基本詞彙${
-        published.length < idx.levels.length ? `（這一年只公布${published.map((l) => esc(idx.levels[l] ?? "")).join("、")}詞表）` : ""
-      }。數字是各腔詞表的詞條數，點選可列出整份詞表；「—」表示沒有這份詞表。「詞義」是同級別同編號的詞義數。</p>
-      ${latest ? "" : `<p class="status">舊年度詞表的詞連到 ${idx.year} 年度的詞條頁；${idx.year} 年度已不在詞表上的詞沒有連結。</p>`}
       <div class="matrix-wrap"><table class="matrix">
+        <colgroup><col class="lv">${columns.map(([, v]) => `<col class="${v ? "var" : "grp"}">`).join("")}<col class="grp"></colgroup>
         <thead><tr><th rowspan="2"></th>${head1}<th scope="col" rowspan="2" class="grp" title="同級別同編號為一個詞義">詞義</th></tr>
           <tr>${head2}</tr></thead>
         <tbody>${levelRows.join("")}
@@ -1040,6 +1037,10 @@ function listsHtml(m: ListsMatrix): string {
           ${unleveledRow}
         </tbody>
       </table></div>
+      <p class="status">${m.year} 年度客語能力認證基本詞彙${
+        published.length < idx.levels.length ? `（這一年只公布${published.map((l) => esc(idx.levels[l] ?? "")).join("、")}詞表）` : ""
+      }。數字是各腔詞表的詞條數，點選可列出整份詞表；「—」表示沒有這份詞表。「詞義」是同級別同編號的詞義數。</p>
+      ${latest ? "" : `<p class="status">舊年度詞表的詞連到 ${idx.year} 年度的詞條頁；${idx.year} 年度已不在詞表上的詞沒有連結。</p>`}
       <p class="note">${varietyNote}。第一欄是整份詞表的詞條數，其他地方的數字是用字和第一欄不同的詞條數（【】裡的地方說法，美濃沒有標示的沿用六堆），點選仍列出該地方的完整詞表。</p>
       ${
         m.unleveled

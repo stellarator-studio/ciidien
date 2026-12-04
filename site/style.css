@@ -720,12 +720,25 @@ a.fh {
 
 .matrix-wrap {
   overflow-x: auto;
+  margin-top: 1rem;
 }
 
+/* Fixed columns: the table sits at the same place, with the same widths, in every year. */
 .matrix {
   width: 100%;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
+  table-layout: fixed;
+}
+/* Widths in em, so they scale with the table's font size: four digits in a list's column, three in a local variety's. */
+.matrix col.lv {
+  width: 3.4em;
+}
+.matrix col.grp {
+  width: 3em;
+}
+.matrix col.var {
+  width: 2.2em;
 }
 
 .matrix {
@@ -756,6 +769,10 @@ a.fh {
 .matrix .grp {
   border-left: 1px solid var(--line);
   padding-left: 0.4rem;
+}
+/* A local variety's column: a faint divider, so neighbouring numbers do not run together on phones. */
+.matrix .var {
+  border-left: 1px dotted var(--line);
 }
 .matrix thead th[colspan] {
   text-align: center;
