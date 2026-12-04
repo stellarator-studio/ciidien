@@ -9,7 +9,8 @@
  *
  * Reads data/mapping/pua.tsv (private-use characters → Unicode),
  * data/mapping/contractions.tsv (合音 words, exempt from the syllable-count check) and
- * data/mapping/corrections.tsv (fixes of single source cells).
+ * data/mapping/corrections.tsv (fixes of single source cells) and data/mapping/remarks.tsv (entries
+ * kept as the source has them, with a remark for the errata).
  * A category whose number differs from the code's (「分類-流水號」) is replaced by the level's
  * category with that number.
  * In lists whose part-of-speech column is unreliable (POS_FROM_OTHER_DIALECTS), a part of speech the
@@ -35,6 +36,7 @@ const ALIASES = join(DATA, "id-aliases.tsv");
 const PUA_TSV = join(DATA, "mapping/pua.tsv");
 const CONTRACTIONS_TSV = join(DATA, "mapping/contractions.tsv");
 const CORRECTIONS_TSV = join(DATA, "mapping/corrections.tsv");
+const REMARKS_TSV = join(DATA, "mapping/remarks.tsv");
 
 interface ManifestRow {
   year: string;
@@ -87,6 +89,23 @@ function readCorrections(year: string): (Correction & { reason: string })[] {
     }));
 }
 
+interface RemarkRow {
+  year: string;
+  dialect: string;
+  level: string;
+  code: string;
+  headword: string;
+  reason: string;
+}
+
+/**
+ * Remarks of one year: the entry is found by its headword cell as well as its code, since the
+ * source may repeat a code (112 饒平 中級 5-33「蚊仔」and「生命」).
+ */
+function readRemarks(year: string): RemarkRow[] {
+  return readTsv<RemarkRow>(REMARKS_TSV).filter((r) => r.year.split(",").includes(year));
+}
+
 /**
  * Category from the code: 115 codes are「分類-流水號」, so a category cell with another number
  * (or none) is a slip. Uses the name the level's other entries give that number.
@@ -117,11 +136,12 @@ function fixCategories(entries: Entry[], issues: Issue[]): { entry: Entry; from:
 }
 
 /**
- * Lists whose part-of-speech column is unreliable in the source: 114 and 115 詔安 中高級 differ from
- * the other four dialects in 273 of the concepts they agree on (公務員、砂耙「動詞」, 窟「短語」), in
- * runs of rows rather than a plain shift; the same rows both years.
+ * Lists whose part-of-speech column is unreliable in the source: 112, 114 and 115 詔安 中高級 differ
+ * from the other four dialects in 273–275 of the concepts they agree on (公務員、砂耙「動詞」, 窟「短語」),
+ * in runs of rows rather than a plain shift; the same rows every year.
  */
 const POS_FROM_OTHER_DIALECTS: { year: number; dialect: DialectId; level: Level }[] = [
+  { year: 112, dialect: "zhaoan", level: 3 },
   { year: 114, dialect: "zhaoan", level: 3 },
   { year: 115, dialect: "zhaoan", level: 3 },
 ];
@@ -161,6 +181,7 @@ function collectErrata(
     posFixed: { entry: Entry; from: string[] }[];
     privateUse: (PrivateUseHit & { dialect: DialectId; level: Level })[];
     puaRows: PuaRow[];
+    remarks: { entry: Entry; reason: string }[];
   },
 ): Erratum[] {
   const byKey = new Map(entries.map((e) => [`${e.dialect}|${e.level}|${e.code}`, e]));
@@ -181,6 +202,9 @@ function collectErrata(
     const r = evidence.get(h.char);
     const cp = `U+${h.char.codePointAt(0)!.toString(16).toUpperCase()}`;
     errata.push({ kind: "pua", ...at(h.dialect, h.level, h.code), field: h.field, from: cp, to: r?.replacement ?? "", reason: r?.evidence ?? "" });
+  }
+  for (const { entry: e, reason } of fixes.remarks) {
+    errata.push({ kind: "remark", dialect: e.dialect, level: e.level, code: e.code, headword: e.raw.headword, field: "", from: "", to: "", reason });
   }
   const order = new Map(entries.map((e, i) => [`${e.dialect}|${e.level}|${e.code}`, i]));
   return errata.sort(
@@ -235,10 +259,20 @@ function main(): void {
     const categoriesFixed = fixCategories(entries, issues);
     const posFixed = fixPosFromOtherDialects(entries);
 
+    // Remarks: the entry with that code and headword cell; a code repeated in the source is
+    // accounted for by the remark.
+    const remarks: { entry: Entry; reason: string }[] = [];
+    for (const r of readRemarks(year)) {
+      const e = entries.find((x) => x.dialect === r.dialect && x.level === Number(r.level) && x.code === r.code && x.raw.headword === r.headword);
+      if (e) remarks.push({ entry: e, reason: r.reason });
+      else issues.push({ where: `${r.dialect} ${LEVELS[Number(r.level)]} ${r.code}`, kind: "remark not applied", detail: `no entry ${r.headword}` });
+    }
+    const remarked = new Set(remarks.map(({ entry: e }) => `${e.dialect}|${e.level}|${e.code}`));
+
     const seen = new Set<string>();
     for (const e of entries) {
       const k = `${e.dialect}|${e.level}|${e.code}`;
-      if (seen.has(k)) issues.push({ where: `${e.dialect} ${LEVELS[e.level]} ${e.code}`, kind: "duplicate code", detail: e.raw.headword });
+      if (seen.has(k) && !remarked.has(k)) issues.push({ where: `${e.dialect} ${LEVELS[e.level]} ${e.code}`, kind: "duplicate code", detail: e.raw.headword });
       seen.add(k);
     }
 
@@ -250,7 +284,7 @@ function main(): void {
     }
     sources.sort((a, b) => a.level - b.level || dialectIndex.get(a.dialect)! - dialectIndex.get(b.dialect)!);
     writeFileSync(join(outDir, "sources.json"), JSON.stringify(sources, null, 1) + "\n");
-    const errata = collectErrata(entries, { corrections, categoriesFixed, posFixed, privateUse, puaRows });
+    const errata = collectErrata(entries, { corrections, categoriesFixed, posFixed, privateUse, puaRows, remarks });
     writeFileSync(join(outDir, "errata.tsv"), formatErrata(errata));
 
     const concepts = groupConcepts(entries);

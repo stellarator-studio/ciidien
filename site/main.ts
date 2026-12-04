@@ -1,5 +1,6 @@
 import "./style.css";
 import type { DetailChunk, DetailEntry, HistoryChunk, IndexWord, PackedHistoryStep, SiteErratum, SiteForm, SiteIndex, VarietyRow, YearLists } from "../src/site-data.ts";
+import { ERRATUM_KINDS } from "../src/errata.ts";
 import { addReadings, splitAlso } from "./also.ts";
 import { esc } from "./html.ts";
 import { analyze, makeLexicon, tokenAt, type Lexicon, type Token } from "./analyze.ts";
@@ -1674,9 +1675,11 @@ const ERRATUM_INFO: [string, string][] = [
   ["分類", "分類欄的編號和詞目編號（分類-流水號）不一致時，以編號為準，改用同級別該編號的分類。"],
   ["詞性", "詞性欄大量錯誤的詞表（不是整欄錯位），在其他四腔都收錄且詞性一致時，改用四腔的詞性。"],
   ["造字", "原始檔中的造字（私用區字元）改為 Unicode 漢字；「刪除」是詞目或例句多出的造字。"],
+  ["註記", "原始檔照原樣收錄、沒有更正，但有誤植或疑義的詞條（data/mapping/remarks.tsv）。"],
 ];
-/** Display order of the kinds: the long part-of-speech list last. */
-const ERRATUM_ORDER = [0, 1, 3, 2];
+const REMARK = ERRATUM_KINDS.indexOf("remark");
+/** Display order of the kinds: remarks after the fixes of single cells, the long part-of-speech list last. */
+const ERRATUM_ORDER = [0, REMARK, 1, 3, 2];
 const FIELD_NAME: Record<string, string> = {
   code: "編號",
   headword: "詞目",
@@ -1741,6 +1744,8 @@ async function renderErrata(year?: number) {
     const shared = reasons.size === 1;
     const items = list
       .map((e) => {
+        // A remark changes nothing: where, and why.
+        if (k === REMARK) return `<li><div class="where">${where(e)}</div><p class="why">${esc(e[8])}</p></li>`;
         const from = k === 3 ? `<code>${esc(e[6])}</code>` : value(e[6], "（空白）");
         const to = value(e[7], k === 3 ? "（刪除）" : "（空白）");
         return `<li><div class="where">${where(e)}<span class="field">${esc(fieldName(e))}</span></div>
@@ -1748,10 +1753,13 @@ async function renderErrata(year?: number) {
           ${shared || !e[8] ? "" : `<p class="why">${esc(e[8])}</p>`}</li>`;
       })
       .join("");
-    const body = `<p class="what">${esc(what)}${shared && list[0]![8] && k !== 1 && k !== 2 ? `<br>${esc(list[0]![8])}` : ""}</p><ol class="errata">${items}</ol>`;
+    const body = `<p class="what">${esc(what)}${shared && list[0]![8] && k !== 1 && k !== 2 && k !== REMARK ? `<br>${esc(list[0]![8])}` : ""}</p><ol class="errata">${items}</ol>`;
     return `<details class="errata-group"><summary><h2>${esc(title)}（${list.length}）</h2></summary>${body}</details>`;
   }).join("");
-  const counts = ERRATUM_ORDER.map((k) => [k, rows.filter((e) => e[0] === k).length] as const)
+  const fixes = rows.filter((e) => e[0] !== REMARK);
+  const remarks = rows.length - fixes.length;
+  const counts = ERRATUM_ORDER.filter((k) => k !== REMARK)
+    .map((k) => [k, rows.filter((e) => e[0] === k).length] as const)
     .filter(([, n]) => n)
     .map(([k, n]) => `${ERRATUM_INFO[k]![0]} ${n}`)
     .join("、");
@@ -1760,7 +1768,7 @@ async function renderErrata(year?: number) {
       <a class="back" href="${listsHash(y)}">← ${y === idx.year ? "" : `${y} 年度`}各級各腔詞表</a>
       <h1>勘誤表</h1>
       ${yearChips(y, (x) => `#/errata/${x}`, years)}
-      <p class="status">本站整理 ${y} 年度原始檔時所做的更正，共 ${rows.length} 筆：${counts}。詞目是原始檔的寫法${y === idx.year ? "，點選看詞條" : ""}。</p>
+      <p class="status">本站整理 ${y} 年度原始檔時所做的更正，共 ${fixes.length} 筆：${counts}${remarks ? `；另有註記 ${remarks} 筆（照原樣收錄）` : ""}。詞目是原始檔的寫法${y === idx.year ? "，點選看詞條" : ""}。</p>
       <p class="note">以下不逐筆列出的一般整理：全形與半形標點、多餘的空白與換行、相容漢字與零寬字元、歇後語破折號統一為「——」、例句和翻譯其中一句以句號結尾時兩句都補上句號、詞性1 和詞性2 相同時只留一個。原始資料仍以<a href="${DOWNLOAD_PAGE}" rel="noopener">客家委員會公布的檔案</a>為準。</p>
       ${sections}
     </article>`;
