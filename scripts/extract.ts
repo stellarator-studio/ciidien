@@ -1,5 +1,7 @@
 /**
  * raw spreadsheets (.work/raw) → data/
+ * A list published only as PDF (110 初級) is read from its text items, cached beside it as
+ * `<pdf>.items.tsv` by .work/scratch/pdf-items.mjs (src/raw/pdf-list.ts).
  *
  *   data/snapshots/<year>/<dialect>.jsonl   one entry per line, per dialect
  *   data/snapshots/<year>/sources.json      which file/sheet each (dialect, level) list came from
@@ -23,10 +25,11 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { ERRATUM_KINDS, formatErrata, type Erratum } from "../src/errata.ts";
-import { extractSheet, type Correction, type Field, type PrivateUseHit, type PuaMap } from "../src/extract.ts";
+import { extractSheet, sheetDialect, sheetLevel, type Correction, type Field, type PrivateUseHit, type PuaMap } from "../src/extract.ts";
 import { assignWordIds, conceptKey, formatIds, groupConcepts, parseIds } from "../src/merge.ts";
 import { compareCodes, DIALECTS, LEVELS, type DialectId, type Entry, type Issue, type Level, type SourceFile } from "../src/model.ts";
 import { isPrivateUse } from "../src/notation.ts";
+import { MISSING, parsePdfItems, pdfListSheet } from "../src/raw/pdf-list.ts";
 import { readWorkbook } from "../src/raw/spreadsheet.ts";
 import { formatTsv, parseTsv } from "../src/tsv.ts";
 
@@ -118,9 +121,18 @@ function fixCategories(entries: Entry[], issues: Issue[]): { entry: Entry; from:
     const m = names.get(k) ?? names.set(k, new Map()).get(k)!;
     m.set(e.category, (m.get(e.category) ?? 0) + 1);
   }
+  // Names with no number (110 四縣 中級「人體與醫療」): the name the year gives the code's number
+  // in any level, when it is that name; not a slip of the source.
+  const named = new Map<string, string>();
+  for (const [k, m] of names) for (const name of m.keys()) named.set(`${k.split("|")[1]}|${name.replace(/^\d+/, "")}`, name);
   const fixed: { entry: Entry; from: string }[] = [];
   for (const e of entries) {
     if (e.category && num(e.category) === num(e.code)) continue;
+    const plain = e.category && !num(e.category) ? named.get(`${num(e.code)}|${e.category}`) : undefined;
+    if (plain) {
+      e.category = plain;
+      continue;
+    }
     const m = names.get(`${e.level}|${num(e.code)}`);
     const name = m && [...m].sort((a, b) => b[1] - a[1])[0]![0];
     if (!name) {
@@ -134,11 +146,12 @@ function fixCategories(entries: Entry[], issues: Issue[]): { entry: Entry; from:
 }
 
 /**
- * Lists whose part-of-speech column is unreliable in the source: 112, 114 and 115 詔安 中高級 differ
- * from the other four dialects in 273–275 of the concepts they agree on (公務員、砂耙「動詞」, 窟「短語」),
+ * Lists whose part-of-speech column is unreliable in the source: 110, 112, 114 and 115 詔安 中高級 differ
+ * from the other four dialects in 273–319 of the concepts they agree on (公務員、砂耙「動詞」, 窟「短語」),
  * in runs of rows rather than a plain shift; the same rows every year.
  */
 const POS_FROM_OTHER_DIALECTS: { year: number; dialect: DialectId; level: Level }[] = [
+  { year: 110, dialect: "zhaoan", level: 3 },
   { year: 112, dialect: "zhaoan", level: 3 },
   { year: 114, dialect: "zhaoan", level: 3 },
   { year: 115, dialect: "zhaoan", level: 3 },
@@ -240,6 +253,7 @@ function main(): void {
     const entries: Entry[] = [];
     const sources: SourceFile[] = [];
     const privateUse: (PrivateUseHit & { dialect: DialectId; level: Level })[] = [];
+    let pdfFilled = 0;
     for (const f of files) {
       for (const sheet of readWorkbook(readFileSync(join(RAW, f.saved_path)))) {
         const res = extractSheet(Number(year), f.saved_path, sheet, { pua, contractions, corrections });
@@ -258,6 +272,30 @@ function main(): void {
         issues.push(...res.issues);
         if (res.level !== undefined && res.dialect) privateUse.push(...res.privateUse.map((h) => ({ ...h, dialect: res.dialect!, level: res.level! })));
       }
+    }
+    // Lists published only as PDF (110 初級): from the PDF's text items, cached beside it.
+    for (const f of manifest.filter((m) => m.year === year && /\.pdf$/i.test(m.saved_path))) {
+      const name = basename(f.saved_path);
+      const level = sheetLevel(name);
+      const dialect = sheetDialect(name);
+      if (level === undefined || !dialect || sources.some((s) => s.level === level && s.dialect === dialect)) continue;
+      const cache = join(RAW, `${f.saved_path}.items.tsv`);
+      if (!existsSync(cache)) {
+        issues.push({ where: f.saved_path, kind: "pdf not read", detail: `no ${basename(cache)}: run .work/scratch/pdf-items.mjs` });
+        continue;
+      }
+      const pdf = pdfListSheet(parsePdfItems(readFileSync(cache, "utf8")), `${LEVELS[level]}詞彙`);
+      for (const p of pdf.problems) issues.push({ where: f.saved_path, kind: "pdf layout", detail: p });
+      pdfFilled += pdf.filled.length;
+      const res = extractSheet(Number(year), f.saved_path, pdf.sheet, { pua, contractions, corrections });
+      for (const e of res.entries.filter((x) => JSON.stringify(x).includes(MISSING))) {
+        issues.push({ where: `${dialect} ${LEVELS[level]} ${e.code}`, kind: "pdf missing character", detail: `${MISSING}: a character with no text in the PDF` });
+      }
+      sources.push({ dialect, level, file: name, sheet: "", zipUrl: f.zip_url, ...(res.unpublished ? { unpublished: res.unpublished } : {}) });
+      files.push(f);
+      entries.push(...res.entries);
+      issues.push(...res.issues);
+      privateUse.push(...res.privateUse.map((h) => ({ ...h, dialect, level })));
     }
     sortEntries(entries);
     const categoriesFixed = fixCategories(entries, issues);
@@ -335,6 +373,7 @@ function main(): void {
     console.log(`  categories fixed from codes: ${categoriesFixed.length}`);
     console.log(`  parts of speech taken from the other dialects: ${posFixed.length}`);
     console.log(`  private-use characters replaced: ${privateUse.length}`);
+    if (pdfFilled) console.log(`  PDF entries with characters filled from the headword: ${pdfFilled}`);
     console.log(`  errata: ${errata.length}`);
     console.log(`  issues: ${issues.length}`);
     for (const [k, n] of [...kinds].sort((a, b) => b[1] - a[1])) console.log(`    ${n}\t${k}`);

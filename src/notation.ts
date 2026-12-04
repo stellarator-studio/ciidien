@@ -45,7 +45,15 @@ export const isPrivateUse = (ch: string) => PRIVATE_USE_CHAR.test(ch);
 const HAN_CHAR = new RegExp(`[\\p{Script=Han}${PRIVATE_USE}ㄤ○〇]`, "gu");
 
 export function normalizeHanzi(s: string): string {
-  return s.replace(/[\s 　]+/g, "").trim();
+  return (
+    s
+      .replace(/[\s 　]+/g, "")
+      // Half-width and small brackets for synonyms, 「/」 between local wordings (109, 110).
+      .replace(/[(﹙]/g, "（")
+      .replace(/[)﹚]/g, "）")
+      .replace(/\//g, "／")
+      .trim()
+  );
 }
 
 export function normalizePinyin(s: string): string {
@@ -54,9 +62,11 @@ export function normalizePinyin(s: string): string {
     .replace(/([^\s/(【])[ \t]*\r?\n[ \t]*(?=[a-z])/gi, "$1\u0000")
     .replace(/[ 　\n\r\t]/g, " ")
     .replace(/ˆ/g, "^")
-    .replace(/（/g, "(")
-    .replace(/）/g, ")")
-    .replace(/ *\/ */g, "/")
+    .replace(/[（﹙]/g, "(")
+    .replace(/[）﹚]/g, ")")
+    .replace(/ *[/／] */g, "/")
+    // A reading after an alternative's 「)」 with no space: 「kauˋ(koˋ)liˊ」 (110 饒平).
+    .replace(/\)(?=[a-z])/gi, ") ")
     // Keep whether "(" is attached to the previous syllable: 饒平 uses that for alternative readings.
     .replace(/\( +/g, "(")
     .replace(/ +\)/g, ")")

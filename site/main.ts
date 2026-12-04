@@ -1138,6 +1138,9 @@ interface ListsMatrix {
   unleveled?: { perDialect: number[]; words: number };
 }
 
+/** A source file and its sheet; a list published only as PDF (110 初級) has none. */
+const sourceName = (file: string, sheet: string) => (sheet ? `${file}（${sheet}）` : file);
+
 /**
  * Overview of a year: entries of every (level, dialect) list, and the words without a level.
  * Dialects with local varieties (四縣, 饒平) get a column each: the base one counts the whole list,
@@ -1150,7 +1153,7 @@ function listsHtml(m: ListsMatrix): string {
   const source = (l: number, d: number) =>
     m.sources
       .filter(([sd, sl]) => sd === d && sl === l)
-      .map(([, , f, sh]) => `${f}（${sh}）`)
+      .map(([, , f, sh]) => sourceName(f, sh))
       .join("\n");
   const cell = (n: number, href: string, title = "", cls = "") =>
     n
@@ -1222,7 +1225,7 @@ function listsHtml(m: ListsMatrix): string {
         <table>
           <thead><tr><th>級別</th><th>腔</th><th>檔案（工作表）</th></tr></thead>
           <tbody>${m.sources
-            .map(([d, l, f, sh]) => `<tr><td>${esc(idx.levels[l] ?? "?")}</td><td>${esc(dialectName(d))}</td><td>${esc(f)}（${esc(sh)}）</td></tr>`)
+            .map(([d, l, f, sh]) => `<tr><td>${esc(idx.levels[l] ?? "?")}</td><td>${esc(dialectName(d))}</td><td>${esc(sourceName(f, sh))}</td></tr>`)
             .join("")}</tbody>
         </table>
         <p>原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a></p>
