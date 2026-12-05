@@ -1883,6 +1883,14 @@ body:is([data-page="lists"], [data-page="errata"], [data-page="changes"], [data-
   text-decoration: none;
 }
 
+.entry .ext-links {
+  margin: 0.3rem 0 0;
+  font-size: 0.85rem;
+}
+.entry .ext-links a {
+  text-decoration: none;
+}
+
 .charcard .cplace + .cplace {
   margin-left: 0.4rem;
 }
