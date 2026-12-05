@@ -1981,6 +1981,15 @@ button.cnt.outside {
 .matrix.tonetab thead th {
   text-align: center;
 }
+/* A line between the 調類, so a tone over two of them (a merger, colspan) shows where it spans. */
+.matrix.tonetab td {
+  border-left: 1px solid var(--line);
+}
+.snd-wrap .matrix.tonetab thead th + th {
+  box-shadow:
+    inset 1px 0 var(--line),
+    inset 0 -1px var(--line);
+}
 .matrix.tonetab th[scope="row"] {
   vertical-align: top;
   padding-top: 0.45rem;
