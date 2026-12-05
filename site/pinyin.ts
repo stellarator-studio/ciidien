@@ -60,7 +60,7 @@ export function refreshPinyin(root: ParentNode = document) {
   });
 }
 
-/** The header's 聲調 menu: 調型｜調值, 本調｜變調, and a link to 音韻. */
+/** The 聲調 menu: 調型｜調值, 本調｜變調, and a link to 音韻. */
 const PANEL = `<p class="filter-label">標示</p>
   <nav class="levels" aria-label="聲調標示"><button type="button" data-tone="marks" title="以調型符號標示（ˊ ˇ ˋ ^ +），同原資料">調型 ˊ</button><button type="button" data-tone="values" title="以調值數字標示，寫在音節右上">調值 ²⁴</button></nav>
   <p class="filter-label">連讀變調</p>
@@ -70,27 +70,31 @@ const PANEL = `<p class="filter-label">標示</p>
 function syncControls() {
   const pressed: Record<string, boolean> = { marks: !display.values, values: display.values, plain: !display.sandhi, sandhi: display.sandhi };
   document.querySelectorAll<HTMLButtonElement>("[data-tone]").forEach((b) => b.setAttribute("aria-pressed", String(pressed[b.dataset.tone!])));
-  const toggle = document.querySelector<HTMLButtonElement>(".tone-toggle");
-  if (!toggle) return;
-  // Phones show only a glyph of the choice (ˊ or ²⁴, → for 變調): the header has little room.
-  toggle.innerHTML = `<span class="tt-long">${display.values ? "調值" : "調型"}${display.sandhi ? "・變調" : ""}</span><span class="tt-short" aria-hidden="true">${
+  // Where room is short (phones) only a glyph of the choice shows: ˊ or ²⁴, → for 變調.
+  const html = `<span class="tt-long">${display.values ? "調值" : "調型"}${display.sandhi ? "・變調" : ""}</span><span class="tt-short" aria-hidden="true">${
     display.values ? "²⁴" : "ˊ"
   }${display.sandhi ? "→" : ""}</span>`;
-  toggle.title = `讀音標示：${display.values ? "調值" : "調型"}${display.sandhi ? "，標出連讀變調" : ""}`;
-  toggle.classList.toggle("active", display.values || display.sandhi);
+  document.querySelectorAll<HTMLButtonElement>(".tone-toggle").forEach((toggle) => {
+    toggle.innerHTML = html;
+    toggle.title = `讀音標示：${display.values ? "調值" : "調型"}${display.sandhi ? "，標出連讀變調" : ""}`;
+    toggle.classList.toggle("active", display.values || display.sandhi);
+  });
 }
 
 /**
- * The 聲調 menu in the header (beside the links, so it stays in view on every page): opens from
- * its button, closes on Escape, a click elsewhere or another page; a choice redraws every reading.
+ * The 聲調 menus: beside the search box, and in the header for the pages without one (style.css
+ * shows one or the other). Each opens from its button, closes on Escape, a click elsewhere or
+ * another page; a choice redraws every reading.
  */
 export function setupToneControls() {
-  const box = document.querySelector<HTMLElement>(".tonebox");
-  if (!box) return;
+  document.querySelectorAll<HTMLElement>(".tonebox").forEach(setupBox);
+  syncControls();
+}
+
+function setupBox(box: HTMLElement) {
   const toggle = box.querySelector<HTMLButtonElement>(".tone-toggle")!;
   const panel = box.querySelector<HTMLElement>(".tonepanel")!;
   panel.innerHTML = PANEL;
-  syncControls();
   const setOpen = (open: boolean) => {
     panel.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));

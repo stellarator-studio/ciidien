@@ -170,7 +170,8 @@ header.site .searchbar input {
 
 /* Filters of the search page ride with the search box, so they never scroll away. */
 .filters,
-.filter-toggle {
+.filter-toggle,
+.pickers {
   display: none;
 }
 .filters .dialects,
@@ -181,79 +182,110 @@ header.site .searchbar input {
   font-size: 0.9rem;
   padding: 0.2rem 0.5rem;
 }
-.filters .levels {
-  margin-top: 0.4rem;
+.filters .levels button {
+  font-size: 0.8rem;
+  padding: 0.1rem 0.4rem;
+}
+.filters .filter-label {
+  margin: 0 0 0.3rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.filters .filter-label + * {
+  margin-top: 0;
+}
+.filters .f-sec + .f-sec {
+  margin-top: 0.6rem;
+}
+/* The dropdown: on the search page, while open (data-open: "all", or the "d" or "lv" part). */
+body[data-page="search"] .searchbar[data-open] .filters {
+  display: block;
+  position: absolute;
+  z-index: 20;
+  padding: 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+}
+.searchbar[data-open="d"] .f-sec[data-sec="lv"],
+.searchbar[data-open="lv"] .f-sec[data-sec="d"] {
+  display: none;
+}
+/* The buttons opening a dropdown (篩選, 腔調, 級別, 聲調): pills naming what is in force. */
+.filter-toggle,
+.pick,
+.tone-toggle {
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--fg);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.filter-toggle::after,
+.pick::after,
+.tone-toggle::after {
+  content: "▾";
+  color: var(--muted);
+}
+/* What is in force, cut short (…) when it does not fit. */
+.filter-toggle .fl,
+.pick .fl {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:is(.filter-toggle, .pick, .tone-toggle).active {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
-/* Wide screens: a 「篩選」 button beside the box opens the filters as a dropdown. */
+/* Wide screens: 篩選 and 聲調 beside the box, each opening a dropdown under it. */
 @media (min-width: 40.01rem) {
   header.site .searchbar {
     position: relative;
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    min-width: 0;
+    max-width: 34rem;
+  }
+  /* The box takes the room the buttons leave; they shrink (cut short) only below its minimum. */
+  header.site .searchbar input {
+    flex: 1 1 0;
+    min-width: 6rem;
   }
   body[data-page="search"] .filter-toggle {
     display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    flex: none;
+    flex: 0 1 auto;
     max-width: 12rem;
-    font: inherit;
-    font-size: 0.85rem;
-    padding: 0.45rem 0.9rem;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: var(--card);
-    color: var(--fg);
-    cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
-  .filter-toggle::after {
-    content: "▾";
-    color: var(--muted);
-  }
-  body[data-page="search"] .filter-toggle.active {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-  body[data-page="search"] .searchbar.open .filters {
-    display: block;
+  body[data-page="search"] .searchbar[data-open] .filters {
     width: max-content;
-    position: absolute;
     top: calc(100% + 0.4rem);
     right: 0;
-    z-index: 20;
-    padding: 0.75rem;
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
   }
   /* Room for the nine place buttons in one row. */
   .filters .dialects.places {
     flex-wrap: nowrap;
   }
-  .filters .filter-label {
-    margin: 0 0 0.3rem;
-    font-size: 0.75rem;
-    color: var(--muted);
+  /* 詞表 and 分析 have readings but no search box: the 聲調 button stays in its place. */
+  body:is([data-page="list"], [data-page="analyze"]) .searchbar .tonebox {
+    visibility: visible;
   }
-  .filters .filter-label + .levels {
-    margin-top: 0;
-  }
-  .filters .dialects + .filter-label {
-    margin-top: 0.6rem;
-  }
-}
-.filters .levels button {
-  font-size: 0.8rem;
-  padding: 0.1rem 0.4rem;
 }
 
-/* Phones: a bar fixed at the bottom of the screen, within thumb reach, on every page. */
+/* Phones: a bar fixed at the bottom of the screen, within thumb reach, on every page: the box
+   with 聲調 at its right, and on the search page 腔調 and 級別 above it; their dropdowns open
+   over the bar. */
 @media (max-width: 40rem) {
   header.site .searchbar {
     position: fixed;
@@ -261,28 +293,34 @@ header.site .searchbar input {
     right: 0;
     bottom: 0;
     max-width: none;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.5rem;
     padding: 0.5rem 0.75rem;
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
     background: var(--bg);
     border-top: 1px solid var(--line);
     box-shadow: 0 -2px 8px rgb(0 0 0 / 0.06);
   }
-  header.site .searchbar {
-    display: flex;
-    flex-direction: column;
-  }
   header.site .searchbar input {
     font-size: 1.05rem; /* ≥ 16px: iOS does not zoom in on focus */
     padding: 0.55rem 1.2rem;
   }
-  /* Filters above the box: the box stays at the very bottom, nearest the thumb. */
-  body[data-page="search"] .filters {
-    display: block;
+  body[data-page="search"] .pickers {
+    display: flex;
     order: -1;
-    margin-bottom: 0.5rem;
+    grid-column: 1 / -1;
+    gap: 0.5rem;
   }
-  .filters .filter-label {
-    display: none;
+  .pick {
+    display: inline-flex;
+    flex: 1 1 0;
+    padding: 0.35rem 0.8rem;
+  }
+  body[data-page="search"] .searchbar[data-open] .filters {
+    left: 0.5rem;
+    right: 0.5rem;
+    bottom: calc(100% + 0.4rem);
   }
   main {
     /* --bottom-bar: the bar's height, kept up to date by main.ts */
@@ -496,9 +534,15 @@ button[aria-pressed="true"] {
   flex: 0 0 38%;
   min-width: 0;
 }
-/* A wording with its variety tags stays on one line; the list breaks between wordings. */
+/* A wording with its variety tags stays together, the list breaking between wordings; one too
+   long for the column wraps inside rather than run out of the page. */
 .readings .wdcol .form {
-  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
+}
+.readings .wdcol .fh {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .readings.two > li.cols {
   padding: 0.1rem 0;
@@ -549,6 +593,7 @@ a.fh {
   padding: 0 0.3rem;
   margin-right: 0.4rem;
   cursor: help;
+  white-space: nowrap;
 }
 
 .fh {
@@ -647,8 +692,28 @@ a.fh {
   padding: 0.3rem 0;
 }
 
+/* The place, and what changed there at its right; too many to fit beside it, they go under it
+   (right-aligned, wrapping as needed) instead of squeezing it. */
 .source summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
   cursor: pointer;
+  list-style: none;
+}
+.source summary::-webkit-details-marker {
+  display: none;
+}
+.source summary::before {
+  content: "▶";
+  flex: none;
+  margin-right: -0.2rem;
+  font-size: 0.7em;
+  transition: transform 0.15s;
+}
+.source details[open] > summary::before {
+  transform: rotate(90deg);
 }
 /* Levels: the heading, its 異動 and 原文 indented under it, and what each says indented under its label. */
 .source details > .hist-in,
@@ -1459,14 +1524,17 @@ a.fh {
 /* 資料來源: what changed at each list entry, at the right of its heading; unfolded, the changes
    (per dialect group a bullet list, dialects as chips) above the source text. */
 .hist-status {
-  float: right;
-  margin-left: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  margin-left: auto;
 }
 .hist-status.same {
   color: var(--muted);
 }
 .hist-status .badge.chg {
-  margin: 0 0 0 0.25rem;
+  margin: 0;
   background: transparent;
   border: 1px solid var(--line);
   color: var(--fg);
@@ -1692,42 +1760,17 @@ sup.sd.num {
   font-size: 0.68em;
 }
 
-/* The 聲調 menu in the header: a pill like 篩選, its choices in a dropdown. */
+/* The 聲調 menu: a pill beside the search box (like 篩選), its choices in a dropdown. Phones
+   show only a glyph of the choice on the pill. */
 .tonebox {
   position: relative;
   flex: none;
 }
 .tone-toggle {
   display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  font: inherit;
-  font-size: 0.85rem;
-  padding: 0.3rem 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--fg);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.tone-toggle::after {
-  content: "▾";
-  color: var(--muted);
 }
 .tone-toggle .tt-short {
   display: none;
-}
-@media (max-width: 40rem) {
-  .tone-toggle .tt-short {
-    display: inline;
-    min-width: 1em;
-    text-align: center;
-  }
-}
-.tone-toggle.active {
-  border-color: var(--accent);
-  color: var(--accent);
 }
 .tonepanel {
   position: absolute;
@@ -1758,27 +1801,48 @@ sup.sd.num {
   margin: 0;
   font-size: 0.8rem;
 }
-/* Pages without readings keep its room, so the header does not shift. */
-body:is([data-page="lists"], [data-page="errata"], [data-page="changes"], [data-page="about"]) .tonebox {
-  visibility: hidden;
+/* The header's copy: for phones on 詞表 and 分析, which have readings but no search box. */
+.tonebox-head {
+  display: none;
+}
+/* Phones and narrow wide screens: only a glyph of the choice on the button. */
+@media (max-width: 52rem) {
+  .tone-toggle .tt-short {
+    display: inline;
+    min-width: 1.2em;
+    text-align: center;
+  }
+  .tone-toggle .tt-long {
+    display: none;
+  }
 }
 @media (max-width: 40rem) {
   header.site {
     gap: 0.6rem;
   }
-  /* Room for the 聲調 button beside the four links. */
   .links {
     gap: 0.7rem;
   }
-  .tone-toggle {
+  /* Beside the box, as tall as it; its dropdown opens over the bar, at the right. */
+  .searchbar .tonebox {
+    position: static;
+    display: flex;
+  }
+  .searchbar .tone-toggle {
+    padding: 0 0.8rem;
+    font-size: 0.95rem;
+  }
+  .searchbar .tonepanel {
+    top: auto;
+    bottom: calc(100% + 0.4rem);
+    right: 0.5rem;
+  }
+  body:is([data-page="list"], [data-page="analyze"]) .tonebox-head {
+    display: block;
+  }
+  .tonebox-head .tone-toggle {
     font-size: 0.8rem;
     padding: 0.25rem 0.55rem;
-  }
-  .tone-toggle .tt-long {
-    display: none;
-  }
-  body:is([data-page="lists"], [data-page="errata"], [data-page="changes"], [data-page="about"]) .tonebox {
-    display: none;
   }
 }
 

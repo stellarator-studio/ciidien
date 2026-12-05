@@ -358,6 +358,76 @@ function searchHash(q: string, lv: Set<number>) {
   return `#/${s ? `?${s}` : ""}`;
 }
 
+// ------------------------------------------------------------ coming back
+
+/**
+ * Where a page was left: its scroll position, its unfolded sections (by order among the page's
+ * <details>) and, on the search page, how many results were drawn. Kept in the page's history
+ * entry, so going back (or forward, or reloading) shows it as it was; a new visit starts at the top.
+ */
+interface View {
+  y: number;
+  open: number[];
+  shown?: number;
+}
+
+/** The address whose page is drawn and whose view may be saved; undefined while the next is drawn. */
+let viewOf: string | undefined;
+let viewTimer: number | undefined;
+
+function saveView() {
+  clearTimeout(viewTimer);
+  if (viewOf === undefined || viewOf !== location.hash) return;
+  const open = [...app().querySelectorAll("details")].flatMap((d, i) => (d.open ? [i] : []));
+  const shown = app().querySelectorAll("#results > li").length;
+  const view: View = { y: Math.round(window.scrollY), open, ...(shown ? { shown } : {}) };
+  try {
+    history.replaceState({ ...(history.state as object | null), view }, "");
+  } catch {
+    // Too many calls (Safari): the next save keeps it.
+  }
+}
+
+const scheduleSaveView = () => {
+  clearTimeout(viewTimer);
+  viewTimer = window.setTimeout(saveView, 150);
+};
+
+/** The view saved in this history entry, if any. */
+const savedView = (): View | undefined => (history.state as { view?: View } | null)?.view ?? undefined;
+
+/**
+ * Show the page just drawn as it was left (savedView), or from the top: its sections unfolded
+ * again, `ready` filling in what unfolding them loads, then its scroll position.
+ */
+async function showView(ready?: (opened: HTMLDetailsElement[]) => unknown) {
+  const hash = location.hash;
+  const v = savedView();
+  if (v) {
+    const ds = [...app().querySelectorAll("details")];
+    ds.forEach((d, i) => (d.open = v.open.includes(i)));
+    const opened = ds.filter((d) => d.open);
+    if (opened.length && ready) await ready(opened);
+    if (location.hash !== hash) return;
+  }
+  window.scrollTo(0, v?.y ?? 0);
+  viewOf = hash;
+}
+
+function setupViews() {
+  history.scrollRestoration = "manual";
+  window.addEventListener("scroll", scheduleSaveView, { passive: true });
+  // toggle does not bubble.
+  document.addEventListener("toggle", scheduleSaveView, true);
+  // Before a link leaves the page, so its last scroll is not lost.
+  document.addEventListener("click", (ev) => (ev.target as Element).closest?.("a[href]") && saveView(), true);
+  window.addEventListener("pagehide", saveView);
+  window.addEventListener("hashchange", () => {
+    clearTimeout(viewTimer);
+    viewOf = undefined;
+  });
+}
+
 async function render() {
   const r = parseRoute();
   document.body.dataset.page = r.page;
@@ -393,6 +463,7 @@ function setupSearchBox() {
       history.replaceState(null, "", searchHash(input.value, r.lv ?? new Set()));
       void render();
     } else if (input.value.trim()) {
+      saveView();
       location.hash = searchHash(input.value, new Set());
     }
   };
@@ -425,16 +496,17 @@ function syncSearchBox(r: Route) {
 
 /**
  * Dialect and level filters of the search page, inside the search box's form so they stay in
- * view: under the box in the header on wide screens, above it in the bottom bar on phones.
+ * view: a dropdown under 篩選 beside the box on wide screens; on phones, in the bottom bar, a 腔調
+ * and a 級別 button above the box, each opening its part over the bar.
  */
 function setupFilters() {
   const box = $("#filters");
   const form = $<HTMLFormElement>("form.searchbar");
-  const toggle = $<HTMLButtonElement>(".filter-toggle");
-  box.innerHTML = `<p class="filter-label">腔調（不選＝各腔）</p>${placeButtons()}
-    <p class="filter-label">級別（不選＝全部）</p><nav class="levels" aria-label="級別篩選">${idx.levels
+  const toggles = [...form.querySelectorAll<HTMLButtonElement>("[data-pick]")];
+  box.innerHTML = `<div class="f-sec" data-sec="d"><p class="filter-label">腔調（不選＝各腔）</p>${placeButtons()}</div>
+    <div class="f-sec" data-sec="lv"><p class="filter-label">級別（不選＝全部）</p><nav class="levels" aria-label="級別篩選">${idx.levels
       .map((name, i) => `<button type="button" data-lv="${i}" title="${esc(name)}">${LEVEL_SHORT[i]}</button>`)
-      .join("")}<button type="button" data-lv="${UNLEVELED}" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</button></nav>`;
+      .join("")}<button type="button" data-lv="${UNLEVELED}" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</button></nav></div>`;
   box.querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) =>
     b.addEventListener("click", () => {
       const s = selectedDialects();
@@ -469,46 +541,58 @@ function setupFilters() {
       void render();
     }),
   );
-  // Wide screens: the dropdown opens from the button, closes on Escape or a click elsewhere.
-  const setOpen = (open: boolean) => {
-    form.classList.toggle("open", open);
-    toggle.setAttribute("aria-expanded", String(open));
+  // The dropdown (form's data-open: "all", or the "d" or "lv" part) opens from its button,
+  // closes from it again, on Escape or on a click outside the dropdown and its buttons.
+  const setOpen = (pick: string | undefined) => {
+    if (pick) form.dataset.open = pick;
+    else delete form.dataset.open;
+    for (const t of toggles) t.setAttribute("aria-expanded", String(t.dataset.pick === pick));
   };
-  toggle.addEventListener("click", () => setOpen(!form.classList.contains("open")));
+  for (const t of toggles) t.addEventListener("click", () => setOpen(form.dataset.open === t.dataset.pick ? undefined : t.dataset.pick));
   document.addEventListener("click", (ev) => {
-    if (!form.contains(ev.target as Node)) setOpen(false);
+    const target = ev.target as Node;
+    if (!box.contains(target) && !toggles.some((t) => t.contains(target))) setOpen(undefined);
   });
   document.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape" && form.classList.contains("open")) {
-      setOpen(false);
-      toggle.focus();
+    const open = toggles.find((t) => t.dataset.pick === form.dataset.open);
+    if (ev.key === "Escape" && open) {
+      setOpen(undefined);
+      open.focus();
     }
   });
-  window.addEventListener("hashchange", () => setOpen(false));
+  window.addEventListener("hashchange", () => setOpen(undefined));
 }
 
-/** The dropdown button's label: the filters in force (「篩選」 when none). */
+/**
+ * The dropdown buttons' labels: the filters in force; 篩選 (wide screens) both, 腔調 and 級別
+ * (phones) each its own, or 「各腔」「全部級別」 when none.
+ */
 function filterLabel(ds: Set<number>, lv: Set<number>, vm: Map<number, Set<number>>) {
-  const toggle = $<HTMLButtonElement>(".filter-toggle");
   const levelLabel = (l: number) => (l === UNLEVELED ? UNLEVELED_NAME : LEVEL_SHORT[l]!);
-  const parts = [
-    // Short: a dialect's chosen varieties by name (六堆、美濃), the dialect when all or none apply.
-    [...ds]
-      .sort((a, b) => a - b)
-      .flatMap((d) => {
-        const vs = vm.get(d);
-        return vs && vs.size < (idx.varieties[d]?.length ?? 0) ? [...vs].sort((a, b) => a - b).map((v) => varietyName(d, v)) : [dialectName(d)];
-      })
-      .join("、"),
-    [...lv].sort((a, b) => a - b).map(levelLabel).join("、"),
-  ].filter(Boolean);
-  toggle.textContent = parts.length ? parts.join("・") : "篩選";
-  toggle.title = parts.length ? `篩選：${parts.join("・")}` : "依腔調、級別篩選";
-  toggle.classList.toggle("active", parts.length > 0);
+  // Short: a dialect's chosen varieties by name (六堆、美濃), the dialect when all or none apply.
+  const places = [...ds]
+    .sort((a, b) => a - b)
+    .flatMap((d) => {
+      const vs = vm.get(d);
+      return vs && vs.size < (idx.varieties[d]?.length ?? 0) ? [...vs].sort((a, b) => a - b).map((v) => varietyName(d, v)) : [dialectName(d)];
+    })
+    .join("、");
+  const levels = [...lv].sort((a, b) => a - b).map(levelLabel).join("、");
+  const label = (b: HTMLButtonElement, text: string, none: string, title: string) => {
+    b.innerHTML = `<span class="fl">${esc(text || none)}</span>`;
+    b.title = text ? `${title}：${text}` : `依${title}篩選`;
+    b.classList.toggle("active", text !== "");
+  };
+  const all = [places, levels].filter(Boolean).join("・");
+  label($<HTMLButtonElement>('.filter-toggle'), all, "篩選", "腔調、級別");
+  label($<HTMLButtonElement>('.pick[data-pick="d"]'), places, "各腔", "腔調");
+  label($<HTMLButtonElement>('.pick[data-pick="lv"]'), levels, "全部級別", "級別");
 }
 
 function renderSearch(q: string, lv: Set<number>) {
-  if (!document.querySelector("#results")) {
+  // Coming to the search page, not typing or filtering on it: shown as it was left (showView).
+  const arriving = !document.querySelector("#results");
+  if (arriving) {
     app().innerHTML = `
       <p id="status" class="status" aria-live="polite"></p>
       <div id="charcard"></div>
@@ -532,6 +616,8 @@ function renderSearch(q: string, lv: Set<number>) {
     list.innerHTML = "";
     $("#charcard").innerHTML = "";
     watchListEnd(list, undefined);
+    if (arriving) void showView();
+    viewOf = location.hash;
     return;
   }
   void showCharCard(q.trim(), ds);
@@ -562,7 +648,13 @@ function renderSearch(q: string, lv: Set<number>) {
     return shown < hits.length;
   };
   list.innerHTML = "";
-  watchListEnd(list, drawMore() ? drawMore : undefined);
+  let more = drawMore();
+  // As many as were drawn when the page was left, to come back to the same place.
+  const view = arriving ? savedView() : undefined;
+  while (more && shown < (view?.shown ?? 0)) more = drawMore();
+  watchListEnd(list, more ? drawMore : undefined);
+  if (arriving) void showView();
+  viewOf = location.hash;
 }
 
 let listEnd: IntersectionObserver | undefined;
@@ -678,16 +770,16 @@ function wordingsHtml(cis: number[], d: number, forms: SiteForm[], wordHanzi: st
     const key = t.join("\u0001");
     (groups.get(key) ?? groups.set(key, { tags: t, forms: [] }).get(key)!).forms.push(f);
   }
-  return [...groups.values()]
-    .flatMap(({ tags, forms: fs }) =>
-      fs.map((f, i) => {
-        const own = conceptWord(cis, f[0]);
-        const body = own ? `<a class="fh" href="#/w/${own[0]}">${esc(f[0])}</a>` : `<span class="fh">${esc(f[0])}</span> ${pinyinHtml(f[1], d, f[2])}`;
-        // The tags stay on one line with the group's first wording.
-        return `<span class="form">${i ? "" : tags.map(varietyTag).join("")}${body}</span>`;
-      }),
-    )
-    .join(SEP);
+  const items = [...groups.values()].flatMap(({ tags, forms: fs }) =>
+    fs.map((f, i) => {
+      const own = conceptWord(cis, f[0]);
+      const body = own ? `<a class="fh" href="#/w/${own[0]}">${esc(f[0])}</a>` : `<span class="fh">${esc(f[0])}</span> ${pinyinHtml(f[1], d, f[2])}`;
+      // The tags stay on one line with the group's first wording.
+      return `${i ? "" : tags.map(varietyTag).join("")}${body}`;
+    }),
+  );
+  // The separator inside the wording before it, so a line never starts with it.
+  return items.map((x, i) => `<span class="form">${x}${i < items.length - 1 ? SEP : ""}</span>`).join("");
 }
 
 /** One row of 各腔對照: the dialect, the word's readings (發音), the other wordings (其他說法). */
@@ -1085,7 +1177,7 @@ async function renderEntry(id: number) {
       app().querySelectorAll<HTMLElement>("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== b.dataset.tab));
     }),
   );
-  window.scrollTo(0, 0);
+  await showView();
 }
 
 // ------------------------------------------------------------ word lists
@@ -1406,7 +1498,7 @@ async function renderLists(y: number) {
     });
   });
   app().innerHTML = listsHtml({ year: y, count, concepts, sources: p.sources, unleveled: latest ? unleveledCounts() : undefined });
-  window.scrollTo(0, 0);
+  await showView();
 }
 
 /** Chips and heading of a list page; `sections` are its category groups. */
@@ -1492,7 +1584,7 @@ function renderUnleveledList(d: number) {
     n++;
   }
   app().innerHTML = listPageHtml(idx.year, UNLEVELED, d, 0, n, out.done());
-  window.scrollTo(0, 0);
+  void showView();
 }
 
 /**
@@ -1553,11 +1645,12 @@ async function renderList(year: number, level: number, d: number, v: number) {
     n++;
   });
   app().innerHTML = listPageHtml(year, level, d, v, n, out.done());
-  if (latest)
-    app()
-      .querySelectorAll<HTMLDetailsElement>("details.fold-card")
-      .forEach((det) => det.addEventListener("toggle", () => det.open && void fillExamples(det, d)));
-  window.scrollTo(0, 0);
+  if (!latest) return showView();
+  app()
+    .querySelectorAll<HTMLDetailsElement>("details.fold-card")
+    .forEach((det) => det.addEventListener("toggle", () => det.open && void fillExamples(det, d)));
+  // Coming back: the examples of the categories unfolded again first, so the scroll lands right.
+  await showView((opened) => Promise.all(opened.map((det) => fillExamples(det, d))));
 }
 
 /**
@@ -1683,6 +1776,7 @@ async function renderPhonology() {
   const { html, ready } = phonologyHtml(ctx);
   app().innerHTML = html;
   ready(app());
+  await showView();
 }
 
 async function renderChar(c: string) {
@@ -1701,7 +1795,7 @@ async function renderChar(c: string) {
       history.back();
     }
   });
-  window.scrollTo(0, 0);
+  await showView();
 }
 
 // ------------------------------------------------------------ text analysis
@@ -1970,7 +2064,7 @@ function renderAnalyze() {
   });
   pressDialects();
   update();
-  window.scrollTo(0, 0);
+  void showView();
 }
 
 // ------------------------------------------------------------ changes
@@ -2136,16 +2230,16 @@ async function renderChanges(year: number | undefined, level: number, d: number)
       <p class="status">共 ${total} 筆。</p>
       ${sections || `<p class="status">沒有異動。</p>`}
     </article>`;
-  for (const det of app().querySelectorAll<HTMLDetailsElement>("details"))
-    det.addEventListener("toggle", () => {
-      if (!det.open) return;
-      for (const ol of det.querySelectorAll<HTMLElement>("ol[data-lazy]")) {
-        if (ol.closest("details") !== det) continue;
-        ol.innerHTML = lazy[Number(ol.dataset.lazy)]!;
-        delete ol.dataset.lazy;
-      }
-    });
-  window.scrollTo(0, 0);
+  const fill = (det: HTMLDetailsElement) => {
+    if (!det.open) return;
+    for (const ol of det.querySelectorAll<HTMLElement>("ol[data-lazy]")) {
+      if (ol.closest("details") !== det) continue;
+      ol.innerHTML = lazy[Number(ol.dataset.lazy)]!;
+      delete ol.dataset.lazy;
+    }
+  };
+  for (const det of app().querySelectorAll<HTMLDetailsElement>("details")) det.addEventListener("toggle", () => fill(det));
+  await showView((opened) => opened.forEach(fill));
 }
 
 // ------------------------------------------------------------ errata
@@ -2286,7 +2380,7 @@ async function renderErrata(year?: number) {
       <p class="note">以下不逐筆列出的一般整理：全形與半形標點、多餘的空白與換行、相容漢字與零寬字元、歇後語破折號統一為「——」、例句和翻譯其中一句以句號結尾時兩句都補上句號、詞性1 和詞性2 相同時只留一個。原始資料仍以<a href="${DOWNLOAD_PAGE}" rel="noopener">客家委員會公布的檔案</a>為準。</p>
       ${sections}
     </article>`;
-  window.scrollTo(0, 0);
+  await showView();
 }
 
 // ------------------------------------------------------------ about page
@@ -2341,6 +2435,7 @@ function renderAbout() {
       <p>${esc(versionText())}・資料建置日期 ${esc(idx.built)}<br>
       原始碼：<a href="https://github.com/stellarator-studio/ciidien">GitHub</a></p>
     </article>`;
+  void showView();
 }
 
 // ------------------------------------------------------------ boot
@@ -2431,6 +2526,7 @@ async function boot() {
   // Build the search index once the page is drawn, unless a search needs it first.
   buildIndexWhenIdle();
   renderVersion();
+  setupViews();
   setupSearchBox();
   setupFilters();
   setupToneControls();

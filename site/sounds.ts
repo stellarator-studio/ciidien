@@ -436,7 +436,7 @@ export function phonologyHtml(ctx: SoundsContext): { html: string; ready: (root:
         ${toneNotes(places)}
       </section>
       <section><h2>連讀變調</h2>
-        <p class="note">頁首「聲調」選單開啟「變調」後，全站的讀音依這些規則標出前字變調（→ 變調後）。規則只用在各腔的基準地方（六堆、美濃、卓蘭、平鎮書中沒有規則，不計算），看的是同一個說法裡相連的音節；斜線、標點隔開的不算相連。</p>
+        <p class="note">「聲調」選單（搜尋框旁）開啟「變調」後，全站的讀音依這些規則標出前字變調（→ 變調後）。規則只用在各腔的基準地方（六堆、美濃、卓蘭、平鎮書中沒有規則，不計算），看的是同一個說法裡相連的音節；斜線、標點隔開的不算相連。</p>
         ${sandhiHtml(ctx)}
       </section>
     </article>`;
