@@ -445,7 +445,7 @@ export function versionsHtml(ctx: HistoryContext, heading: string, versions: Ver
     })
     .join("");
   const changes = record?.classes.size ? `<div class="hist-in"><p class="hist-label">異動</p>${recordItemsHtml(record, ctx)}</div>` : "";
-  return `<details><summary>${heading}${statusHtml(record)}</summary>${changes}<div class="orig">${changes ? `<p class="hist-label">原文</p>` : ""}
+  return `<details><summary><span class="src-place">${heading}</span>${statusHtml(record)}</summary>${changes}<div class="orig">${changes ? `<p class="hist-label">原文</p>` : ""}
     ${meaning ? `<dl>${meaning}</dl>` : ""}${dialects}
   </div></details>`;
 }

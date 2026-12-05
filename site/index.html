@@ -20,10 +20,19 @@
       <form class="searchbar" role="search" action="#/">
         <input id="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
           placeholder="漢字、拼音（免聲調）或華語" aria-label="搜尋" />
-        <!-- Dialect and level filters, on the search page only; filled by main.ts. Wide screens fold
-             them into a dropdown behind this button; phones show them above the box. -->
-        <button type="button" class="filter-toggle" aria-expanded="false" aria-controls="filters"></button>
+        <!-- Dialect and level filters, on the search page only; filled by main.ts. Wide screens open
+             them together from 篩選; phones from a 腔調 and a 級別 button above the box. -->
+        <button type="button" class="filter-toggle" data-pick="all" aria-expanded="false" aria-controls="filters"></button>
+        <div class="pickers">
+          <button type="button" class="pick" data-pick="d" aria-expanded="false" aria-controls="filters"></button>
+          <button type="button" class="pick" data-pick="lv" aria-expanded="false" aria-controls="filters"></button>
+        </div>
         <div id="filters" class="filters"></div>
+        <!-- How readings show on every page (site/pinyin.ts): 調型 or 調值, 連讀變調 or not. -->
+        <div class="tonebox">
+          <button type="button" class="tone-toggle" aria-label="聲調標示" aria-expanded="false" aria-controls="tonepanel"></button>
+          <div id="tonepanel" class="tonepanel" hidden></div>
+        </div>
       </form>
       <nav class="links">
         <a class="nav" href="#/analyze">分析</a>
@@ -31,10 +40,10 @@
         <a class="nav" href="#/phonology">音韻</a>
         <a class="nav" href="#/about">關於</a>
       </nav>
-      <!-- How readings show on every page (site/pinyin.ts): 調型 or 調值, 連讀變調 or not. -->
-      <div class="tonebox">
-        <button type="button" class="tone-toggle" aria-label="聲調標示" aria-expanded="false" aria-controls="tonepanel"></button>
-        <div id="tonepanel" class="tonepanel" hidden></div>
+      <!-- The same menu in the header, for phones on the pages with readings but no search box (詞表, 分析). -->
+      <div class="tonebox tonebox-head">
+        <button type="button" class="tone-toggle" aria-label="聲調標示" aria-expanded="false" aria-controls="tonepanel-head"></button>
+        <div id="tonepanel-head" class="tonepanel" hidden></div>
       </div>
     </header>
     <main id="app"><p class="status">載入中…</p></main>
