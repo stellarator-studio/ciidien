@@ -986,15 +986,14 @@ async function renderEntry(id: number) {
         .join("")}</ul>`
     : "";
 
-  // Examples: one tab per dialect of the word's concepts, every source merged. A dialect whose entry
-  // has another wording (必線縫 in 詔安, 暴線縫 elsewhere) keeps only the examples that use the word;
-  // with none left its tab is disabled.
+  // Examples: one tab per dialect of the word's concepts, every source merged, only those that use
+  // the word: an entry's examples are often in one of its wordings only (屋簷 and not 屋簷頭, or
+  // 必線縫 in 詔安 and 暴線縫 elsewhere). A dialect with none left has its tab disabled.
   const examples = new Map<number, [string, string, string][]>();
   details.forEach((detail) =>
     detail.forEach((e) => {
       const list = examples.get(e[0]) ?? examples.set(e[0], []).get(e[0])!;
-      const hasWord = e[1].some((f) => f[0] === w[1]);
-      for (const x of e[3]) if ((hasWord || x[0].includes(w[1])) && !list.some((y) => y[0] === x[0])) list.push(x);
+      for (const x of e[3]) if (usesWord(x[0], w[1]) && !list.some((y) => y[0] === x[0])) list.push(x);
     }),
   );
   const tabDialects = [...examples.keys()].sort((a, b) => a - b);
@@ -1064,6 +1063,7 @@ async function renderEntry(id: number) {
       <header>
         <h1>${esc(w[1])}</h1>
         ${meta}${oldHanziHtml(id)}${charLinks(w[1])}
+        <p class="ext-links"><a href="${hakkaDictionaryUrl(w[1])}" target="_blank" rel="noopener">在哈客網辭典查「${esc(w[1])}」↗</a></p>
       </header>
       <section><h2>華語詞義</h2>${glossHtml(w, cis, details)}${alsoHtml}</section>
       ${examplesHtml}
@@ -1648,6 +1648,24 @@ async function showCharCard(q: string, ds: Set<number>) {
 }
 
 /** Links to the 單字 pages of a word's hanzi (each once), under its headword. */
+/**
+ * Whether an example sentence uses word `hz`; a pattern's 「…」 stands for any text (「緊…緊…」 is in
+ * 「若妹緊大緊靚」).
+ */
+function usesWord(text: string, hz: string): boolean {
+  let at = 0;
+  for (const part of hz.split("…")) {
+    if (!part) continue;
+    const i = text.indexOf(part, at);
+    if (i < 0) return false;
+    at = i + part.length;
+  }
+  return true;
+}
+
+/** The word looked up in 哈客網路學院's 客語辭典. */
+const hakkaDictionaryUrl = (hz: string) => `https://elearning.hakka.gov.tw/hakka/dictionary?keyword=${encodeURIComponent(hz)}`;
+
 function charLinks(hanzi: string): string {
   const cs = [...new Set([...hanzi].filter((c) => ONE_HANZI.test(c)))];
   return cs.length ? `<p class="chars">單字${cs.map((c) => `<a href="${charHash(c)}">${esc(c)}</a>`).join("")}</p>` : "";

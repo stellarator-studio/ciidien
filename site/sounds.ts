@@ -443,7 +443,9 @@ export function phonologyHtml(ctx: SoundsContext): { html: string; ready: (root:
   return {
     html,
     ready: (root) => {
-      setupCounts(root, ix);
+      // On the page's own article, not `root` (#app stays across pages: a listener there would be
+      // added again at every visit, and two would open a list and close it at once).
+      setupCounts(root.querySelector<HTMLElement>("article.phonology")!, ix);
       root.querySelectorAll<HTMLButtonElement>(".tabs button").forEach((b) =>
         b.addEventListener("click", () => {
           root.querySelectorAll<HTMLButtonElement>(".tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));

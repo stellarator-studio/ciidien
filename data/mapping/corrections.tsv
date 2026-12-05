@@ -56,3 +56,5 @@ year	dialect	level	code	field	from	to	reason
 110	dabu	1	18-139	pinyin	zheu+ shunˇ(zheu+ shunˇ teuˇ)	zheu+ shunˇ (zheu+ shunˇ、zheu+ shunˇ teuˇ、zheu+ shunˇ teuˇ)	同上；「晨」「脣」同音
 110	raoping	1	1-44	pinyin	/(du^ sii^)	/du^ sii^	平鎮「肚屎」的讀音多一組括號，像是同義詞；109 沒有
 110	raoping	1	18-154	headword	哪央時（哪量時）哪央時哪央時（哪量時）	哪央時（哪量時）【哪央時／哪央時（哪量時）】	PDF 文字層沒有詞目的「【」「／」「】」；109 作「哪央時(哪量時)【哪央時／哪央時(哪量時)】」
+110,112,114,115	raoping	3	8-210	pinyin	vugˋ rhaimˋ	vugˋ rhiamˋ	卓蘭「屋簷」的 rhaimˋ 為 rhiamˋ 之誤（i、a 顛倒）；同條卓蘭「屋簷下」作 vugˋ rhiamˋ haˇ
+111,112,113,115	dabu	4	10-237	pinyin	hnai+ hnai+	hai+ hai+	聲母 hn 為 h 之誤（「咍」讀 hai；111、112 詞目作「唉唉滾」）

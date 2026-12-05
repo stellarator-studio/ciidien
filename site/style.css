@@ -1883,6 +1883,14 @@ body:is([data-page="lists"], [data-page="errata"], [data-page="changes"], [data-
   text-decoration: none;
 }
 
+.entry .ext-links {
+  margin: 0.3rem 0 0;
+  font-size: 0.85rem;
+}
+.entry .ext-links a {
+  text-decoration: none;
+}
+
 .charcard .cplace + .cplace {
   margin-left: 0.4rem;
 }
@@ -1980,6 +1988,15 @@ button.cnt.outside {
 }
 .matrix.tonetab thead th {
   text-align: center;
+}
+/* A line between the 調類, so a tone over two of them (a merger, colspan) shows where it spans. */
+.matrix.tonetab td {
+  border-left: 1px solid var(--line);
+}
+.snd-wrap .matrix.tonetab thead th + th {
+  box-shadow:
+    inset 1px 0 var(--line),
+    inset 0 -1px var(--line);
 }
 .matrix.tonetab th[scope="row"] {
   vertical-align: top;
