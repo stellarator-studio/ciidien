@@ -1,6 +1,7 @@
 kind	dialect	level	code	headword	field	from	to	reason
 cell	raoping	4	8-243	郎郎律律【郎郎律律／郎郎㪐㪐】	pinyin	【longˋ longˋ ludˋ ludˋ】	【longˋ longˋ ludˋ ludˋ/longˋ longˋ ludˋ ludˋ】	詞目【】有兩種寫法，拼音【】只有一個讀音；兩種寫法同音，112 詞目改作【郎郎㪐㪐】，拼音同
 cell	sixian	4	10-81	觸著人	pinyin	doˋ gaˊ nginˇ	doˋ nginˇ	拼音多一個「gaˊ」，詞目「觸著人」只有三字；112 作 cugˋ doˋ nginˇ
+cell	dabu	4	10-237	唉唉滾	pinyin	hnai+ hnai+	hai+ hai+	聲母 hn 為 h 之誤（「咍」讀 hai；111、112 詞目作「唉唉滾」）
 cell	raoping	4	10-560	覡頭（覡投）	pinyin	(dau)	(shangˊ dau)	括號裡的又讀只寫了第二字；112 作 (shangˊ dau)
 cell	raoping	4	10-671	走無空囥	pinyin	kongˋ miangˊ zeuˋ	zeuˋ	拼音前面多了上一詞的「kongˋ miangˊ」；112 作 zeuˋ mo kungˇ kongˋ
 category	raoping	4	1-17	湢屎	category	10社會關係與行為	1人體與醫療	分類欄和編號（分類-流水號）不一致，依編號改用同級別該編號的分類

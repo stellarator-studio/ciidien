@@ -5,6 +5,7 @@ cell	hailu	1	8-13	吠	pos1	名詞	動詞	詞性誤植；詞義「（狗的）叫
 cell	raoping	2	18-57	學寮	examples	學尞	學寮	例句「學尞」為詞目「學寮」之誤
 cell	raoping	3	1-83	蜒著	examples	灼傷皮膚，例如：「分蟲仔蜒著」。	灼傷皮膚，如「分蟲仔蜒著」。	「例如：」後的引號句是詞義中的短語；改為他腔的「，如「…」」寫法
 cell	dabu	3	4-154	攝	examples	包起或捲起，\n例如	包起或捲起。\n例如	詞義結尾為逗號；饒平 4-154 為句號
+cell	raoping	3	8-210	屋簷（屋簷頭）【屋簷（屋簷下）】	pinyin	vugˋ rhaimˋ	vugˋ rhiamˋ	卓蘭「屋簷」的 rhaimˋ 為 rhiamˋ 之誤（i、a 顛倒）；同條卓蘭「屋簷下」作 vugˋ rhiamˋ haˇ
 cell	zhaoan	3	9-161	酪酪	pinyin	1oo	loo	數字 1 誤植為 l
 cell	zhaoan	3	9-247	塞塞	examples	塞塞」。	塞塞。	例句多一個「」」
 cell	sixian	4	3-109	汩汩滾	pos1	動詞	形容詞	詞性與 3-110 對調；他腔 3-109 汩汩滾 皆為形容詞
@@ -12,6 +13,7 @@ cell	sixian	4	3-110	汩落去	pos1	形容詞	動詞	詞性與 3-109 對調；他
 cell	zhaoan	4	7-89	㕸㕸激激	translations	這麼大鍋	早上吃了兩碗粥，水分太多，還沒出門就餓了，哪有力氣能夠工作！\n這麼大鍋	第一句例句缺翻譯；取四縣、海陸、大埔、饒平 7-89 第一句的翻譯
 cell	zhaoan	4	8-322	牙䀴䀴	pos1		形容詞	詞性缺漏；他腔 8-322 皆為形容詞
 cell	hailu	4	8-519	泥奴	translations		他笨歸笨，不過很願意做事。	翻譯缺漏；例句與饒平 8-519 相同，取其翻譯
+cell	dabu	4	10-237	咍咍滾	pinyin	hnai+ hnai+	hai+ hai+	聲母 hn 為 h 之誤（「咍」讀 hai；111、112 詞目作「唉唉滾」）
 cell	dabu	4	16-142	款調	pos1	動詞	名詞	詞性誤植；詞義「神情儀態，樣子」，他腔 16-142 皆為名詞
 category	hailu	2	8-109	西餐	category	6自然與景觀	8居家生活	分類欄和編號（分類-流水號）不一致，依編號改用同級別該編號的分類
 category	dabu	2	8-109	西餐	category	6自然與景觀	8居家生活	分類欄和編號（分類-流水號）不一致，依編號改用同級別該編號的分類
