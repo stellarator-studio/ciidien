@@ -112,13 +112,13 @@ const SANDHI_RULES: Record<string, { intro?: string; rules: SandhiRule[]; unrule
   },
   dabu: {
     rules: [
-      { text: "規則 1　陰平（33）後接陽平（113）、上聲（31）、陰入（21）時，變成上升的陰平（35）", examples: [["肩頭", "gien+ teuˇ"], ["阿嫂", "a+ so^"], ["親戚", "cin+ cid^"]] },
-      { text: "規則 2　兩個陽平（113）在一起時，前字變成陰平（33）", examples: [["葡萄", "puˇ toˇ"], ["眠床", "minˇ congˇ"]] },
-      { text: "規則 3　去聲（53）後有上聲、去聲、陰入、陽入時，變為高平調（55）", examples: [["電火", "tienˋ fo^"], ["細倈", "seˋ laiˋ"], ["教室", "gauˋ shid^"], ["四月", "siˋ ngiedˋ"]] },
+      { text: "陰平（33）後接陽平（113）、上聲（31）、陰入（21）時，變成上升的陰平（35）", examples: [["肩頭", "gien+ teuˇ"], ["阿嫂", "a+ so^"], ["親戚", "cin+ cid^"]] },
+      { text: "兩個陽平（113）在一起時，前字變成陰平（33）", examples: [["葡萄", "puˇ toˇ"], ["眠床", "minˇ congˇ"]] },
+      { text: "去聲（53）後有上聲、去聲、陰入、陽入時，變為高平調（55）", examples: [["電火", "tienˋ fo^"], ["細倈", "seˋ laiˋ"], ["教室", "gauˋ shid^"], ["四月", "siˋ ngiedˋ"]] },
     ],
     unruled: [
       {
-        text: "規則 4　重疊變調：三疊詞中間的字由陰平、上聲變陽平；或首字由陰平、陽平、上聲、陽入變上升的陰平（ˊ）",
+        text: "重疊變調：三疊詞中間的字由陰平、上聲變陽平；或首字由陰平、陽平、上聲、陽入變上升的陰平（ˊ）",
         examples: [
           ["靚靚靚", "ziang+ ziang+ ziang+", "ziangˊ ziangˇ ziang+"],
           ["醜醜醜", "chiu^ chiu^ chiu^", "chiuˊ chiuˇ chiu^"],
@@ -127,7 +127,7 @@ const SANDHI_RULES: Record<string, { intro?: string; rules: SandhiRule[]; unrule
         ],
       },
       {
-        text: "規則 5　同化現象：有些詞彙受到聲母或韻尾的影響而產生變化",
+        text: "同化現象：有些詞彙受到聲母或韻尾的影響而產生變化",
         examples: [
           ["檳榔", "bin+ longˇ", "binˊ nongˇ"],
           ["燈籠", "den+ lungˇ", "denˊ nungˇ"],
@@ -141,12 +141,12 @@ const SANDHI_RULES: Record<string, { intro?: string; rules: SandhiRule[]; unrule
   raoping: {
     intro: "雙音詞的變調都是前字變調，後字維持本調。陰平、陽入＋任何聲調都不變調。（陰去併入陰上。）",
     rules: [
-      { text: "(1) 陰上＋陰平、陰上 → 由高降 53（ˋ）變中平 33（+）", examples: [["老弟", "loˋ teˇ"], ["老酒", "loˋ ziuˋ"], ["正身", "zhinˋ shinˇ"]] },
-      { text: "(2) 陰上＋陰入、陽平、陽去、陽入 → 由高降 53（ˋ）變低平 11（ˇ）", examples: [["老屋", "loˋ vugˋ"], ["老牛", "loˋ ngiu"], ["老命", "loˋ miangˊ"], ["老實", "loˋ shid"]] },
-      { text: "(3) 陽平＋陰平、陰上、陰入 → 由高平 55 變高降 53（ˋ）", examples: [["頭家", "teu gaˇ"], ["頭擺", "teu baiˋ"], ["頭七", "teu cidˋ"]] },
-      { text: "(4) 陽平＋陽平、陽去、陽入 → 由高平 55 變中平 33（+）", examples: [["頭前", "teu cien"], ["頭份", "teu funˊ"], ["頭頁", "teu rhiab"]] },
-      { text: "(5) 陽去＋任何聲調 → 由中升 24（ˊ）變中平 33（+）", examples: [["電車", "tienˊ chaˇ"], ["電筆", "tienˊ bidˋ"], ["電鑊", "tienˊ vog"]] },
-      { text: "(6) 陰入＋任何聲調 → 由低促 2（ˋ）變高促 5", examples: [["竹東", "zhugˋ dungˇ"], ["竹南", "zhugˋ nam"], ["竹葉", "zhugˋ rhiab"]] },
+      { text: "陰上＋陰平、陰上 → 由高降 53（ˋ）變中平 33（+）", examples: [["老弟", "loˋ teˇ"], ["老酒", "loˋ ziuˋ"], ["正身", "zhinˋ shinˇ"]] },
+      { text: "陰上＋陰入、陽平、陽去、陽入 → 由高降 53（ˋ）變低平 11（ˇ）", examples: [["老屋", "loˋ vugˋ"], ["老牛", "loˋ ngiu"], ["老命", "loˋ miangˊ"], ["老實", "loˋ shid"]] },
+      { text: "陽平＋陰平、陰上、陰入 → 由高平 55 變高降 53（ˋ）", examples: [["頭家", "teu gaˇ"], ["頭擺", "teu baiˋ"], ["頭七", "teu cidˋ"]] },
+      { text: "陽平＋陽平、陽去、陽入 → 由高平 55 變中平 33（+）", examples: [["頭前", "teu cien"], ["頭份", "teu funˊ"], ["頭頁", "teu rhiab"]] },
+      { text: "陽去＋任何聲調 → 由中升 24（ˊ）變中平 33（+）", examples: [["電車", "tienˊ chaˇ"], ["電筆", "tienˊ bidˋ"], ["電鑊", "tienˊ vog"]] },
+      { text: "陰入＋任何聲調 → 由低促 2（ˋ）變高促 5", examples: [["竹東", "zhugˋ dungˇ"], ["竹南", "zhugˋ nam"], ["竹葉", "zhugˋ rhiab"]] },
     ],
   },
   zhaoan: {
