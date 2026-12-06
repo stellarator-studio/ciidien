@@ -6,7 +6,7 @@
 import { analyze, type LexWord } from "./analyze.ts";
 import { glossOf, lexiconFor, wordsById } from "./data.ts";
 import { matchRanges } from "./example-search.ts";
-import { esc, exampleItem } from "./html.ts";
+import { esc, exampleItem, wordHash } from "./html.ts";
 import { UNLEVELED } from "./search.ts";
 
 /** `text[start, end)` escaped, the parts inside `marks` (sorted ranges) in <mark>. */
@@ -31,22 +31,25 @@ const rank = (w: LexWord) => (w.level === UNLEVELED ? 9 : w.level) + (w.old ? 10
 
 /**
  * An example's text split into the words of the dialects `ds` (empty = every dialect): each word
- * linked to its page, but the words `self` (the page's own word) only marked as such; hanzi no
- * word covers greyed; `marks` (a query, the page's word as written) highlighted.
+ * linked to its page at dialect `at` (the example's; with one dialect in `ds`, that one), of
+ * homographs one `at` reads first; the words `self` (the page's own word) only marked as such; hanzi
+ * no word covers greyed; `marks` (a query, the page's word as written) highlighted.
  */
-export function segmentedHtml(text: string, ds: Set<number>, marks: [number, number][] = [], self: number[] = []): string {
+export function segmentedHtml(text: string, ds: Set<number>, marks: [number, number][] = [], self: number[] = [], at?: number): string {
+  const d = at ?? (ds.size === 1 ? [...ds][0] : undefined);
+  const readsIn = (id: number) => (d !== undefined && wordsById.get(id)?.[3].some(([x]) => x === d) ? 0 : 1);
   return analyze(text, lexiconFor(ds))
     .map((t) => {
       const inner = marked(text, t.start, t.end, marks);
       if (t.kind === "text") return inner;
       if (t.kind === "unknown") return `<span class="unk" title="不在認證詞彙裡">${inner}</span>`;
       if (t.words.some((w) => self.includes(w.id))) return `<span class="w self">${inner}</span>`;
-      const words = [...t.words].sort((a, b) => rank(a) - rank(b))
+      const words = [...t.words].sort((a, b) => readsIn(a.id) - readsIn(b.id) || rank(a) - rank(b))
         .map((x) => wordsById.get(x.id))
         .filter((w) => w !== undefined);
       if (!words.length) return inner;
       const tip = [...new Set(words.map((w) => `${w[1]}：${glossOf(w)}`))].join("\n");
-      return `<a class="w" href="#/w/${words[0]![0]}" title="${esc(tip)}">${inner}</a>`;
+      return `<a class="w" href="${wordHash(words[0]![0], d)}" title="${esc(tip)}">${inner}</a>`;
     })
     .join("");
 }

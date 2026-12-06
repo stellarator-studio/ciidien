@@ -2,6 +2,7 @@
 import type { SiteChars } from "../../src/site-data.ts";
 import { cached, fetchData, idx, wordsById } from "../data.ts";
 import { esc } from "../html.ts";
+import { selectedDialects } from "../prefs.ts";
 import { parseRoute } from "../route.ts";
 import { charCardHtml, charHash, charPageHtml, phonologyHtml, type SoundsContext } from "../sounds.ts";
 import { app, loadForPage } from "../ui.ts";
@@ -56,6 +57,10 @@ export async function renderChar(c: string) {
   document.title = `${c}・單字・植碘 ciidien`;
   const ctx = await loadForPage(soundsContext);
   if (!ctx) return;
-  app().innerHTML = charPageHtml(ctx, c);
+  // With one dialect chosen in the search filter, its tab opens first.
+  const ds = selectedDialects();
+  const { html, ready } = charPageHtml(ctx, c, ds.size === 1 ? [...ds][0] : undefined);
+  app().innerHTML = html;
+  ready(app());
   await showView();
 }
