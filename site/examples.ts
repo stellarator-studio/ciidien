@@ -8,7 +8,7 @@ import { analyze, type LexWord } from "./analyze.ts";
 import { extraWords, lexiconFor, wordsById } from "./data.ts";
 import { dialectsOfBits, matchRanges, type ExampleHit } from "./example-search.ts";
 import type { SiteExample } from "../src/site-data.ts";
-import { esc, exampleItem, wordHash } from "./html.ts";
+import { esc, exampleItem, wordHref } from "./html.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 
 /** `text[start, end)` escaped, the parts inside `marks` (sorted ranges) in <mark>. */
@@ -50,7 +50,7 @@ export function segmentedHtml(text: string, ds: Set<number>, marks: [number, num
       const id = sorted.find((x) => wordsById.has(x.id) || extraWords.has(x.id))?.id;
       if (id === undefined) return inner;
       // Its card (site/wordtip.ts): the word it links to, read in the example's dialects.
-      return `<a class="w" href="${wordHash(id, d)}" data-w="${id}"${ds.size ? ` data-ds="${[...ds].sort((a, b) => a - b).join(",")}"` : ""}>${inner}</a>`;
+      return `<a class="w" href="${wordHref(id, d)}" data-w="${id}"${ds.size ? ` data-ds="${[...ds].sort((a, b) => a - b).join(",")}"` : ""}>${inner}</a>`;
     })
     .join("");
 }

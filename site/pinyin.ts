@@ -6,7 +6,7 @@
  */
 import type { DialectId } from "../src/model.ts";
 import { pieces, sandhiOfPieces, toneOf, toneSystem, type ToneDisplay, type ToneSystem } from "../src/phonology.ts";
-import { esc } from "./html.ts";
+import { BASE, esc, ROUTE_CHANGE } from "./html.ts";
 
 const STORE = "ciidien.tones";
 
@@ -65,7 +65,7 @@ const PANEL = `<p class="filter-label">標示</p>
   <nav class="levels" aria-label="聲調標示"><button type="button" data-tone="marks" title="以調型符號標示（ˊ ˇ ˋ ^ +），同原資料">調型 ˊ</button><button type="button" data-tone="values" title="以調值數字標示，寫在音節右上">調值 ²⁴</button></nav>
   <p class="filter-label">連讀變調</p>
   <nav class="levels" aria-label="連讀變調"><button type="button" data-tone="plain" title="只標本調">本調</button><button type="button" data-tone="sandhi" title="依客語變調規則標出前字變調">變調 →</button></nav>
-  <p class="tone-more"><a href="#/phonology/tones">各腔聲調與變調規則</a></p>`;
+  <p class="tone-more"><a href="${BASE}phonology/tones">各腔聲調與變調規則</a></p>`;
 
 function syncControls() {
   const pressed: Record<string, boolean> = { marks: !display.values, values: display.values, plain: !display.sandhi, sandhi: display.sandhi };
@@ -109,7 +109,7 @@ function setupBox(box: HTMLElement) {
       toggle.focus();
     }
   });
-  window.addEventListener("hashchange", () => setOpen(false));
+  window.addEventListener(ROUTE_CHANGE, () => setOpen(false));
   panel.addEventListener("click", (ev) => {
     const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("[data-tone]");
     if (!b) return;

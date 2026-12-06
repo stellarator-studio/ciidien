@@ -2,9 +2,10 @@
 import { getOr } from "../src/collections.ts";
 import type { IndexWord, SiteForm } from "../src/site-data.ts";
 import { dialectId, dialectName, headwordOf, idx, latestLists, levelName, levelShort, listWordings, mainReadings, SUPPLEMENT_TITLE, UNLEVELED_TITLE, varietyName } from "./data.ts";
-import { esc } from "./html.ts";
+import { BASE, esc } from "./html.ts";
 import { pinyinSpan } from "./pinyin.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
+import { here } from "./route.ts";
 
 export const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 export const app = () => $("#app");
@@ -13,17 +14,18 @@ export const app = () => $("#app");
 export const showStatus = (html: string) => void (app().innerHTML = `<p class="status">${html}</p>`);
 
 /**
- * What a page needs, loaded with 「載入中…」 in the page's place meanwhile; undefined when it
+ * What a page needs, loaded with 「載入中…」 in the page's place meanwhile (not over a page file's
+ * summary, `#app[data-ssg]`, scripts/build-pages.ts); undefined when it
  * failed (said in the page's place) or another page is shown by then.
  */
 export async function loadForPage<T>(load: () => Promise<T>, what = "資料"): Promise<T | undefined> {
-  const hash = location.hash;
-  showStatus("載入中…");
+  const at = here();
+  if (!app().hasAttribute("data-ssg")) showStatus("載入中…");
   try {
     const v = await load();
-    return location.hash === hash ? v : undefined;
+    return here() === at ? v : undefined;
   } catch {
-    if (location.hash === hash) showStatus(`${what}載入失敗，請重新整理。`);
+    if (here() === at) showStatus(`${what}載入失敗，請重新整理。`);
     return undefined;
   }
 }
@@ -57,7 +59,7 @@ export const subCard = (labelHtml: string, n: number, body: string) =>
 
 /** 「詞」 linked to its page, or plain when there is no word to link to. */
 export const wordLink = (id: number | undefined, hanzi: string, cls = "hw", attrs = "") =>
-  id ? `<a class="${cls}" href="#/w/${id}"${attrs}>${esc(hanzi)}</a>` : `<span class="${cls}"${attrs}>${esc(hanzi)}</span>`;
+  id ? `<a class="${cls}" href="${BASE}w/${id}"${attrs}>${esc(hanzi)}</a>` : `<span class="${cls}"${attrs}>${esc(hanzi)}</span>`;
 
 /** Text with its line breaks kept. */
 export const glossText = (g: string) => esc(g).replace(/\n/g, "<br>");

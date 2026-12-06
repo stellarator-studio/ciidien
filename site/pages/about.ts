@@ -1,6 +1,6 @@
-/** 關於 (#/about): sources, licences and the version. */
+/** 關於 (/about): sources, licences and the version. */
 import { DOWNLOAD_PAGE, idx, pastYears } from "../data.ts";
-import { esc } from "../html.ts";
+import { BASE, esc } from "../html.ts";
 import { app } from "../ui.ts";
 import { showView } from "../views.ts";
 
@@ -20,7 +20,7 @@ function yearRange(): string {
 }
 
 export function renderAbout() {
-  document.title = "關於・植碘 ciidien";
+  document.title = "關於｜植碘 ciidien";
   app().innerHTML = `
     <article class="about">
       <h1>關於</h1>
@@ -43,7 +43,7 @@ export function renderAbout() {
       政府資料開放授權條款：<a href="https://data.gov.tw/license">https://data.gov.tw/license</a></p>
       <p>資料集：<a href="https://data.gov.tw/dataset/176002">客家委員會各年度認證教材詞彙及音檔</a>；原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a>。</p>
       <p>本站資料經程式整理（拆分欄位、解析標示符號、配對例句與翻譯、跨腔合併），內容可能與原始檔案有出入，亦不代表客家委員會立場。請以原始檔案為準。${
-        idx.errataYears.length ? `本站對原始檔所做的更正列在<a href="#/errata">勘誤表</a>。` : ""
+        idx.errataYears.length ? `本站對原始檔所做的更正列在<a href="${BASE}errata">勘誤表</a>。` : ""
       }</p>
       <h2>字型</h2>
       <p>罕用漢字（如「𠊎」）在裝置缺字時，以全字庫正宋體顯示。</p>

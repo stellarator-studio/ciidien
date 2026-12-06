@@ -1,9 +1,9 @@
 /**
- * 音韻 (#/phonology): initials, finals (syllabic consonants with them) and tones as the 115 lists
+ * 音韻 (/phonology): initials, finals (syllabic consonants with them) and tones as the 115 lists
  * explain them (src/phonology.ts), in tables like the 詞表 overview: a column for each dialect and
  * place, the number of hanzi of the lists read so in each (opened under the row), and the sounds
  * the lists read where the book does not give them marked; how the tones of two places correspond;
- * then the 連讀變調 rules with the book's examples. 單字 (#/c/<hanzi>): every reading of a hanzi in the lists, grouped across dialects
+ * then the 連讀變調 rules with the book's examples. 單字 (/c/<hanzi>): every reading of a hanzi in the lists, grouped across dialects
  * (site/char-groups.ts), with the words read so. 字卡: those groups in short, above the search
  * results for one hanzi.
  */
@@ -31,7 +31,7 @@ import {
 } from "../src/phonology.ts";
 import type { SiteChars } from "../src/site-data.ts";
 import { groupReadings, readingSimilarity, type CharGroup, type CharReading, type ReadingSimilarity } from "./char-groups.ts";
-import { esc, wordHash } from "./html.ts";
+import { BASE, esc, wordHref } from "./html.ts";
 import { pinyinSpan } from "./pinyin.ts";
 
 export interface SoundsContext {
@@ -77,8 +77,8 @@ function placesOf(ctx: SoundsContext): Place[] {
   });
 }
 
-export const charHash = (c: string) => `#/c/${encodeURIComponent(c)}`;
-export const phonologyHash = (part?: PhonologyPart) => `#/phonology${part ? `/${part}` : ""}`;
+export const charHref = (c: string) => `${BASE}c/${encodeURIComponent(c)}`;
+export const phonologyHref = (part?: PhonologyPart) => `${BASE}phonology${part ? `/${part}` : ""}`;
 
 const BOOK = "客委會《115年基礎級暨初級詞彙》書前之〈臺灣客語拼音方案〉與〈客語變調規則〉";
 
@@ -243,7 +243,7 @@ function setupCounts(root: HTMLElement, lookup: (key: string) => Map<string, Set
     if (!m) return;
     const list = [...m]
       .sort((x, y) => x[0].localeCompare(y[0], "zh-Hant"))
-      .map(([c, rs]) => `<a href="${charHash(c)}" title="${esc([...rs].join("、"))}">${esc(c)}</a>`)
+      .map(([c, rs]) => `<a href="${charHref(c)}" title="${esc([...rs].join("、"))}">${esc(c)}</a>`)
       .join("");
     const html = `<td colspan="${[...tr.cells].reduce((n, c) => n + c.colSpan, 0)}"><p class="hzhead">${esc(b.dataset.label!)}：${m.size} 字${
       b.classList.contains("outside") ? "（書中這一腔沒有這個音）" : ""
@@ -412,7 +412,7 @@ function sandhiHtml(ctx: SoundsContext): string {
     .join("")}</div>${ids.map(panel).join("")}`;
 }
 
-/** The 音韻 page's parts, a tab each: #/phonology/<part>. */
+/** The 音韻 page's parts, a tab each: /phonology/<part>. */
 export const PHONOLOGY_PARTS = [
   { id: "initials", name: "聲母" },
   { id: "finals", name: "韻母" },
@@ -426,7 +426,7 @@ export function phonologyHtml(ctx: SoundsContext, part: PhonologyPart): { html: 
   const placePicker = (side: string, label: string) =>
     `<div class="tc-pick" data-side="${side}"><span class="filter-label">${label}</span>${placeButtons(ctx, places, label)}</div>`;
   const tabs = `<nav class="page-tabs" aria-label="音韻">${PHONOLOGY_PARTS.map(
-    (p) => `<a href="${phonologyHash(p.id)}"${p.id === part ? ` aria-current="page"` : ""}>${p.name}</a>`,
+    (p) => `<a href="${phonologyHref(p.id)}"${p.id === part ? ` aria-current="page"` : ""}>${p.name}</a>`,
   ).join("")}</nav>`;
   const body =
     part === "initials"
@@ -633,7 +633,7 @@ function dialectReadingsHtml(ctx: SoundsContext, d: number, rs: CharReading[], p
   const tag = (name: string) => (name ? `<span class="variety">${esc(name)}</span>` : "");
   const reading = (r: string, variety: string) =>
     `${pinyinSpan(r, dl.id, variety)}${
-      parts ? `<a class="parts" href="${phonologyHash()}" title="聲母・韻母・聲調（看音韻）">${esc(partsOf(dl.id, variety, r))}</a>` : ""
+      parts ? `<a class="parts" href="${phonologyHref()}" title="聲母・韻母・聲調（看音韻）">${esc(partsOf(dl.id, variety, r))}</a>` : ""
     }`;
   const readings = (ps: string[], variety: string) => ps.map((r) => reading(r, variety)).join(`<span class="alt">/</span>`);
   // 饒平's base is 新竹, named once its places show (as on the word pages); 四縣's base is not.
@@ -664,7 +664,7 @@ const WORDS_SHOWN = 12;
 function wordsHtml(ctx: SoundsContext, c: string, ids: number[], at?: number): string {
   const words = ids.map((id) => [id, ctx.wordHanzi(id)] as const).filter((x): x is readonly [number, string] => !!x[1]);
   const highlight = (h: string) => esc(h).replaceAll(esc(c), `<b>${esc(c)}</b>`);
-  const link = ([id, h]: readonly [number, string]) => `<a href="${wordHash(id, at)}">${highlight(h)}</a>`;
+  const link = ([id, h]: readonly [number, string]) => `<a href="${wordHref(id, at)}">${highlight(h)}</a>`;
   const list = (ws: (readonly [number, string])[]) => `<p class="wl">${ws.map(link).join(`<span class="sep">・</span>`)}</p>`;
   const more = words.length > WORDS_SHOWN ? `<details class="more"><summary>還有 ${words.length - WORDS_SHOWN} 個詞</summary>${list(words.slice(WORDS_SHOWN))}</details>` : "";
   return `<div class="cwords">${list(words.slice(0, WORDS_SHOWN))}${more}</div>`;
@@ -716,7 +716,7 @@ export function charPageHtml(ctx: SoundsContext, c: string, prefer?: number): { 
   const rows = readingsOf(ctx, c);
   if (!rows.length)
     return {
-      html: `<article class="entry charpage"><h1 class="bigchar">${esc(c)}</h1><p class="status">115 年度詞表的詞裡沒有這個字的讀音。<a href="#/?q=${encodeURIComponent(c)}">搜尋含「${esc(c)}」的詞</a></p></article>`,
+      html: `<article class="entry charpage"><h1 class="bigchar">${esc(c)}</h1><p class="status">115 年度詞表的詞裡沒有這個字的讀音。<a href="${BASE}?q=${encodeURIComponent(c)}">搜尋含「${esc(c)}」的詞</a></p></article>`,
       ready: () => {},
     };
   const groups = groupReadings(rows, similarityOf(ctx));
@@ -726,13 +726,13 @@ export function charPageHtml(ctx: SoundsContext, c: string, prefer?: number): { 
   const panel = (id: string, html: string) => `<div data-panel="${id}"${id === first ? "" : " hidden"}>${html}</div>`;
   const html = `
     <article class="entry charpage">
-      <a class="back" href="#/" data-back>← 返回</a>
+      <a class="back" href="${BASE}" data-back>← 返回</a>
       <header><h1 class="bigchar">${esc(c)}</h1></header>
       <p class="status">115 年度詞表裡這個字的讀音：逐詞對齊漢字與音節而得。讀同一批詞的各腔讀音排成一組，就是這個字各腔對應的讀法；組依詞數排列。地方（六堆、美濃、卓蘭、平鎮）只在讀法和基準不同時列出。</p>
       <div class="tabs" role="tablist">${tab("all", "全部")}${dialects.map((d) => tab(String(d), ctx.dialects[d]!.name)).join("")}</div>
       ${panel("all", allPanel(ctx, c, groups))}
       ${dialects.map((d) => panel(String(d), dialectPanel(ctx, c, groups, d))).join("")}
-      <p class="status"><a href="#/?q=${encodeURIComponent(c)}">搜尋含「${esc(c)}」的詞</a></p>
+      <p class="status"><a href="${BASE}?q=${encodeURIComponent(c)}">搜尋含「${esc(c)}」的詞</a></p>
     </article>`;
   return { html, ready: (root) => setupTabs(root.querySelector<HTMLElement>("article.charpage")!) };
 }
@@ -759,5 +759,5 @@ export function charCardHtml(ctx: SoundsContext, c: string, ds: Set<number>): st
     })
     .join("");
   const more = groups.length > CARD_GROUPS ? `<span class="cex">還有 ${groups.length - CARD_GROUPS} 種讀法</span>` : "";
-  return `<a class="charcard" href="${charHash(c)}"><span class="bigchar">${esc(c)}</span><span class="cgs">${lines}${more}</span><span class="go">各腔讀音與詞例 →</span></a>`;
+  return `<a class="charcard" href="${charHref(c)}"><span class="bigchar">${esc(c)}</span><span class="cgs">${lines}${more}</span><span class="go">各腔讀音與詞例 →</span></a>`;
 }

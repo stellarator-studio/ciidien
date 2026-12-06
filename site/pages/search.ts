@@ -1,4 +1,4 @@
-/** The search page (#/?q=…), and the search box and filters in the header that drive it. */
+/** The search page (/?q=…), and the search box and filters in the header that drive it. */
 import { pushTo } from "../../src/collections.ts";
 import type { ExtraWord, SiteExample } from "../../src/site-data.ts";
 import {
@@ -20,9 +20,9 @@ import {
 } from "../data.ts";
 import { dialectsOfBits, searchExamples, type ExampleHit } from "../example-search.ts";
 import { markedText, segmentedHtml } from "../examples.ts";
-import { esc, exampleItem } from "../html.ts";
+import { BASE, esc, exampleItem, ROUTE_CHANGE } from "../html.ts";
 import { chosenPlaces, dialectScope, saveDialects, saveVarieties, selectedDialects, selectedVarieties } from "../prefs.ts";
-import { parseRoute, render, searchHash, type Route } from "../route.ts";
+import { here, navigate, parseRoute, render, searchHref, type Route } from "../route.ts";
 import { indexBatches, Searcher, SUPPLEMENT, UNLEVELED, type Hit, type Indexed } from "../search.ts";
 import { $, app, chip, dialectChip, levelBadge, levelChip, placeGroups, posBadge, readingsHtml, wordLink } from "../ui.ts";
 import { savedShown, saveView, showView, viewShown } from "../views.ts";
@@ -83,11 +83,11 @@ export function setupSearchBox() {
     clearTimeout(searchTimer);
     const r = parseRoute();
     if (r.page === "search") {
-      history.replaceState(null, "", searchHash(input.value, r.lv ?? new Set(), r.examples));
+      history.replaceState(null, "", searchHref(input.value, r.lv ?? new Set(), r.examples));
       void render();
     } else if (input.value.trim()) {
       saveView();
-      location.hash = searchHash(input.value, new Set());
+      navigate(searchHref(input.value, new Set()));
     }
   };
   const schedule = () => {
@@ -166,7 +166,7 @@ export function setupFilters() {
       const set = new Set(r.lv);
       const n = Number(b.dataset.lv);
       set.has(n) ? set.delete(n) : set.add(n);
-      history.replaceState(null, "", searchHash(r.q ?? "", set, r.examples));
+      history.replaceState(null, "", searchHref(r.q ?? "", set, r.examples));
       void render();
     }),
   );
@@ -189,7 +189,7 @@ export function setupFilters() {
       open.focus();
     }
   });
-  window.addEventListener("hashchange", () => setOpen(undefined));
+  window.addEventListener(ROUTE_CHANGE, () => setOpen(undefined));
 }
 
 /**
@@ -225,7 +225,7 @@ function resultHtml({ word: w, via, old }: Hit, ds: Set<number>, vm: Map<number,
         : certified(w)
           ? ""
           : `<span class="via">${w[3].length ? "其他說法" : "見於詞義說明"}</span>`;
-  return `<li><a href="#/w/${w[0]}">
+  return `<li><a href="${BASE}w/${w[0]}">
         <span class="hw">${esc(w[1])}</span>${certified(w) ? levels.map(levelBadge).join("") + posOfWord(w).map(posBadge).join("") : ""}${tag}
         <span class="rds">${readingsHtml(w, ds, vm)}</span>
         <span class="gl">${esc(glossOf(w))}</span></a></li>`;
@@ -244,7 +244,7 @@ function extraHits(q: string, lv: Set<number>, ds: Set<number>): ExtraWord[] {
     .sort((a, b) => rank(a[1]) - rank(b[1]));
 }
 
-const extraHtml = ([id, hz]: ExtraWord) => `<li><a href="#/w/${id}">
+const extraHtml = ([id, hz]: ExtraWord) => `<li><a href="${BASE}w/${id}">
         <span class="hw">${esc(hz)}</span>${levelChip(SUPPLEMENT)}
         <span class="gl">${esc(SUPPLEMENT_NAME)}：例句用到、詞表沒有收的詞</span></a></li>`;
 
@@ -269,7 +269,7 @@ export function exampleHitHtml({ example: [ci, bits, text, translation, tag], in
 }
 
 /**
- * The search page: words (#/?q=…), or example sentences (#/?q=…&in=ex), as tabs above the results.
+ * The search page: words (/?q=…), or example sentences (/?q=…&in=ex), as tabs above the results.
  * The dialect and level filters apply to both.
  */
 export function renderSearch(q: string, lv: Set<number>, examples: boolean) {
@@ -302,7 +302,7 @@ export function renderSearch(q: string, lv: Set<number>, examples: boolean) {
     viewShown();
   };
   tabs.hidden = !q.trim();
-  tabs.innerHTML = q.trim() ? `${chip(searchHash(q, lv), "詞條", !examples)}${chip(searchHash(q, lv, true), "例句", examples, "在例句和翻譯中搜尋")}` : "";
+  tabs.innerHTML = q.trim() ? `${chip(searchHref(q, lv), "詞條", !examples)}${chip(searchHref(q, lv, true), "例句", examples, "在例句和翻譯中搜尋")}` : "";
   list.classList.toggle("ex-results", examples && !!q.trim());
   if (!q.trim()) {
     status.textContent = `${idx.year} 年度客語能力認證詞彙・${idx.concepts.length} 個詞義、${idx.words.length} 個詞・目前範圍：${scope}`;
@@ -343,18 +343,18 @@ async function renderExampleResults(q: string, lv: Set<number>, ds: Set<number>,
     drawInBatches(list, [], arriving);
     return shown();
   }
-  const hash = location.hash;
+  const addr = here();
   let examples: SiteExample[];
   try {
     const loading = loadExamples();
     status.textContent = "例句載入中…";
     examples = await loading;
   } catch {
-    if (location.hash === hash) status.textContent = "例句載入失敗，請重新整理。";
+    if (here() === addr) status.textContent = "例句載入失敗，請重新整理。";
     return;
   }
   // Typed on, or filtered, meanwhile: that search draws the results.
-  if (location.hash !== hash) return;
+  if (here() !== addr) return;
   const hits = searchExamples(examples, q, { levelOf: (ci) => idx.concepts[ci]![0], levels: lv, dialects: ds });
   const inTranslation = hits.filter((h) => !h.inText.length).length;
   status.textContent = hits.length

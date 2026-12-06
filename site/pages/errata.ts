@@ -1,4 +1,4 @@
-/** 勘誤表 (#/errata/<year>): the fixes npm run extract made to a year's source files. */
+/** 勘誤表 (/errata/<year>): the fixes npm run extract made to a year's source files. */
 import { pushTo } from "../../src/collections.ts";
 import { ERRATUM_KINDS, type ErratumKind } from "../../src/errata.ts";
 import type { SiteErratum } from "../../src/site-data.ts";
@@ -117,7 +117,7 @@ function kindHtml(kind: ErratumKind, es: SiteErratum[]): string {
  */
 export async function renderErrata(year?: number) {
   const y = year ?? idx.year;
-  document.title = `${y === idx.year ? "" : `${editionLabel(y)} 年度`}勘誤表・植碘 ciidien`;
+  document.title = `${y === idx.year ? "" : `${editionLabel(y)} 年度`}勘誤表｜植碘 ciidien`;
   if (!idx.errataYears.includes(y)) {
     app().innerHTML = `<article class="lists errata-page">${listsHead("errata", y)}<p class="status">${editionLabel(y)} 年度沒有勘誤表。</p></article>`;
     return;

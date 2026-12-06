@@ -1,3 +1,12 @@
+/**
+ * Where the site is served from, with a final slash (vite `base`: "/ciidien/" on GitHub Pages);
+ * every address of a page starts with it. "/" outside vite (scripts, tests).
+ */
+export const BASE: string = import.meta.env?.BASE_URL ?? "/";
+
+/** Event on window when another page's address is shown (a link followed, back or forward), before it is drawn (site/route.ts). */
+export const ROUTE_CHANGE = "routechange";
+
 /** Escapes text for use in html content and attribute values. */
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -6,4 +15,4 @@ export const exampleItem = (textHtml: string, tag: string, translationHtml = "",
   `<li><p class="ex">${textHtml}${tag ? `<span class="tag">${esc(tag)}</span>` : ""}</p>${translationHtml ? `<p class="tr">${translationHtml}</p>` : ""}${extra}</li>`;
 
 /** A word's page, opened at dialect `d` (its example tab, its row marked) when given. */
-export const wordHash = (id: number, d?: number) => `#/w/${id}${d === undefined ? "" : `?d=${d}`}`;
+export const wordHref = (id: number, d?: number) => `${BASE}w/${id}${d === undefined ? "" : `?d=${d}`}`;

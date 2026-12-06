@@ -59,7 +59,7 @@
 
 ```sh
 npm install
-npm run dev        # 由 data/ 產生網站資料並啟動開發伺服器
+npm run dev        # 由 data/ 產生網站資料並啟動開發伺服器（http://localhost:5173/ciidien/）
 npm test
 npm run typecheck
 ```
@@ -71,13 +71,13 @@ npm run typecheck
   └─ npm run fetch-raw   下載詞表文件（用 HTTP Range 只取 ods/xlsx/pdf，不下載音檔）
   └─ npm run extract     試算表 → data/snapshots/<年度>/<腔>.jsonl，並為合併後的詞配發 data/ids.tsv
   └─ npm run font        data/ 用到的罕用字 → site/public/fonts（全字庫正宋體子集，見下）
-  └─ npm run build       data/ → site/public/data → site/dist
+  └─ npm run build       data/ → site/public/data → site/dist，再產生各詞、單字的頁面檔
 ```
 
 - `data/snapshots/<年度>/<腔>.jsonl`：各腔詞條，一行一筆，保留原始的詞條和標音欄位文字；同一年度內以「腔＋級別＋編號」唯一識別
 - `data/snapshots/<年度>/sources.json`：各腔、各級別資料取自哪個原始檔案與工作表
 - `data/snapshots/<年度>/errata.tsv`：該年度整理原始檔時的每一筆內容更正（corrections.tsv 的個別更正、依編號改的分類、取自他腔的詞性、造字對照），由 extract 產生，網站的勘誤表頁照此列出；全形半形、空白等一般整理不列
-- `data/ids.tsv`：合併後的詞的 ID（`年度:級別:編號:漢字` → 編號），一經配發不再更動，網址 `#/w/<id>` 可以長期引用
+- `data/ids.tsv`：合併後的詞的 ID（`年度:級別:編號:漢字` → 編號），一經配發不再更動，網址 `/w/<id>` 可以長期引用（早期的 `#/w/<id>` 會自動轉到新網址）
 - `data/id-aliases.tsv`：因資料修正（例如造字改為正規漢字）而併入其他詞的舊 ID，網站會自動轉到新的 ID
 - `data/mapping/pua.tsv`：原始檔中的造字（私用區字元）與對應的 Unicode 字，附判斷依據；對應為空表示刪除
 - `data/mapping/contractions.tsv`：合音詞（如「幾下」讀 gia），音節數少於字數，不視為標音錯誤
@@ -99,5 +99,11 @@ npm run typecheck
 2. `npm run font`（`scripts/build-font.ts`，自帶的 TrueType 子集化，不需另裝工具）
 
 GitHub Pages 由 `.github/workflows/pages.yml` 在推送到 `main` 時自動建置，只使用已提交的 `data/`。
+
+### 網址與頁面檔
+
+各頁的網址是路徑（`/w/<id>`、`/c/<字>`、`/lists/114`、搜尋頁 `/?q=…`），站內連結不重新載入頁面（`site/route.ts`）。網站所在的路徑取自 `package.json` 的 `homepage`（GitHub Pages 上是 `/ciidien/`），換網域時改這裡。
+
+GitHub Pages 沒有轉址設定，找不到的路徑一律回 `404.html`。為了讓搜尋引擎收錄、分享連結有預覽，`scripts/build-pages.ts` 在 `vite build` 之後為每個詞和單字產生頁面檔（`w/<id>.html`、`c/<字>.html`），裡面有該頁的標題、描述、canonical、og: 標籤，以及摘要（詞、級別、華語詞義、各腔讀音；單字的各腔讀音），網站載入後再畫出完整頁面；另產生 `sitemap.xml`。其他頁（詞表、音韻、分析…）沒有頁面檔，由 `404.html`（即 `index.html`）照網址畫出，使用者看得到，但 HTTP 狀態是 404，搜尋引擎不收。
 
 每次建置有自己的 build ID（版本、commit、建置時間），寫在 `site/dist/version.json`，資料檔的網址也帶著它（`data/…json?v=<build>`），新版不會讀到快取裡舊版的資料。網站在啟動和切回前景時（最多一分鐘一次）不經快取讀取 `version.json`，發現已部署別的 build 就以 `?v=<build>` 的網址重新載入，避開瀏覽器快取的舊 `index.html`；同一個 build 只重新載入一次。

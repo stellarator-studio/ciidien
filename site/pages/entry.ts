@@ -1,4 +1,4 @@
-/** The entry page of a word (#/w/<id>). */
+/** The entry page of a word (/w/<id>). */
 import { getOr, pushTo } from "../../src/collections.ts";
 import { categoryName } from "../../src/model.ts";
 import type { DetailEntry, ExtraWord, IndexWord, SiteExample, PackedHistoryStep, SiteForm } from "../../src/site-data.ts";
@@ -31,13 +31,14 @@ import {
 import { contains, dialectsOfBits, type ExampleHit } from "../example-search.ts";
 import { examplesHtml, examplesUsing } from "../examples.ts";
 import { expandSteps, historyHtml, placeLabel, versionOf, versionsHtml, type HistoryInput, type Version } from "../history.ts";
-import { esc, wordHash } from "../html.ts";
+import { BASE, esc, wordHref } from "../html.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
 import { app, baseVariety, dialectChip, glossText, levelBadge, levelChip, loadForPage, pinyinHtml, posBadge, SEP, shownTags, showStatus, varietyTag } from "../ui.ts";
 import { SUPPLEMENT } from "../search.ts";
 import { showView } from "../views.ts";
 import { drawInBatches, exampleHitHtml } from "./search.ts";
 import { charLinks } from "./sounds.ts";
+import { here, navigate } from "../route.ts";
 
 /**
  * A concept's entries and their earlier versions for 異動紀錄 (site/history.ts), the same on the
@@ -62,12 +63,12 @@ function historyInput(ci: number, packed: PackedHistoryStep[][], entries: Detail
 }
 
 /** 「詞」 linked to the word's page, in 「」. */
-const quotedLink = (x: IndexWord) => `「<a href="#/w/${x[0]}">${esc(x[1])}</a>」`;
+const quotedLink = (x: IndexWord) => `「<a href="${BASE}w/${x[0]}">${esc(x[1])}</a>」`;
 
 /** Hanzi of a form, linked to its own word page when it differs from the word being shown. */
 function formHanzi(cis: number[], hanzi: string, shownHanzi: string): string {
   const w = hanzi !== shownHanzi ? conceptWord(cis, hanzi) : undefined;
-  return w ? `<a class="fh" href="#/w/${w[0]}">${esc(hanzi)}</a>` : `<span class="fh">${esc(hanzi)}</span>`;
+  return w ? `<a class="fh" href="${BASE}w/${w[0]}">${esc(hanzi)}</a>` : `<span class="fh">${esc(hanzi)}</span>`;
 }
 
 /** Forms of several entries, each once, in first-seen order. */
@@ -105,7 +106,7 @@ function wordingsHtml(cis: number[], d: number, forms: SiteForm[], wordHanzi: st
   const items = [...groups.values()].flatMap(({ tags, forms: fs }) =>
     fs.map((f, i) => {
       const own = conceptWord(cis, f[0]);
-      const body = own ? `<a class="fh" href="#/w/${own[0]}">${esc(f[0])}</a>` : `<span class="fh">${esc(f[0])}</span> ${pinyinHtml(f[1], d, f[2])}`;
+      const body = own ? `<a class="fh" href="${BASE}w/${own[0]}">${esc(f[0])}</a>` : `<span class="fh">${esc(f[0])}</span> ${pinyinHtml(f[1], d, f[2])}`;
       // The tags stay on one line with the group's first wording.
       return `${i ? "" : tags.map(varietyTag).join("")}${body}`;
     }),
@@ -421,15 +422,15 @@ async function renderExtraEntry([id, hanzi, ds]: ExtraWord) {
   const examples = await loadForPage(loadExamples, "例句");
   if (!examples) return;
   const levelOf = (ci: number) => idx.concepts[ci]![0];
-  const hash = location.hash;
-  const found = await examplesUsing(examples, id, [hanzi], levelOf, undefined, () => location.hash === hash);
+  const addr = here();
+  const found = await examplesUsing(examples, id, [hanzi], levelOf, undefined, () => here() === addr);
   if (!found) return;
   const hits = found.filter((h) => ds.some((d) => h.example[1] & (1 << d)));
 
-  document.title = `${hanzi}・植碘 ciidien`;
+  document.title = `${hanzi}｜植碘 ciidien`;
   app().innerHTML = `
     <article class="entry">
-      <a class="back" href="#/" data-back>← 返回</a>
+      <a class="back" href="${BASE}" data-back>← 返回</a>
       <header>
         <h1>${esc(hanzi)}</h1>
         <p class="meta">${levelChip(SUPPLEMENT)}${ds.map((d) => dialectChip(dialectName(d))).join("")}</p>
@@ -451,7 +452,7 @@ async function renderExtraEntry([id, hanzi, ds]: ExtraWord) {
 export async function renderEntry(id: number, at?: number) {
   const replacedBy = idx.aliases?.find(([old]) => old === id)?.[1];
   if (replacedBy !== undefined) {
-    location.replace(wordHash(replacedBy, at));
+    navigate(wordHref(replacedBy, at), true);
     return;
   }
   const extra = extraWords.get(id);
@@ -461,7 +462,7 @@ export async function renderEntry(id: number, at?: number) {
   }
   const w = wordsById.get(id);
   if (!w) {
-    showStatus(`找不到詞條 ${esc(String(id))}。<a href="#/">回到搜尋</a>`);
+    showStatus(`找不到詞條 ${esc(String(id))}。<a href="${BASE}">回到搜尋</a>`);
     return;
   }
   addRecent(id);
@@ -520,7 +521,7 @@ export async function renderEntry(id: number, at?: number) {
   const groups = words
     .map((x, i) => {
       const xs = conceptsOf(x);
-      const head = words.length > 1 ? `<h3>${i > 0 ? `<a href="#/w/${x[0]}">${esc(x[1])}</a>` : esc(x[1])}</h3>` : "";
+      const head = words.length > 1 ? `<h3>${i > 0 ? `<a href="${BASE}w/${x[0]}">${esc(x[1])}</a>` : esc(x[1])}</h3>` : "";
       const rows = wordRows(xs, x, xs.map((c) => detailOf.get(c)!), i === 0 ? merged : undefined, i === 0);
       // The 其他說法 column only where some dialect has other wordings.
       const two = /class="wdcol">(?!<\/div>)/.test(rows);
@@ -552,10 +553,10 @@ export async function renderEntry(id: number, at?: number) {
     ...also.map((ci, i) => sourceItem(ci, alsoDetails[i]!, "（其他說法）", false)),
   ].join("");
 
-  document.title = `${w[1]}・植碘 ciidien`;
+  document.title = `${w[1]}｜植碘 ciidien`;
   app().innerHTML = `
     <article class="entry">
-      <a class="back" href="#/" data-back>← 返回</a>
+      <a class="back" href="${BASE}" data-back>← 返回</a>
       <header>
         <h1>${esc(w[1])}</h1>
         ${metaHtml(w, cis)}${oldHanziHtml(id)}${charLinks(w[1])}

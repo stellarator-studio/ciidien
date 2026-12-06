@@ -1,10 +1,10 @@
-/** 異動紀錄 (#/changes/<year>): what each edition changed against the lists before it. */
+/** 異動紀錄 (/changes/<year>): what each edition changed against the lists before it. */
 import { getOr, pushTo } from "../../src/collections.ts";
 import type { YearChanges } from "../../src/site-data.ts";
 import { cached, changeYears, dialectName, editionLabel, fetchData, historyContext, idx, levelShort, listYear, publishedLevels } from "../data.ts";
 import { CHANGE_KINDS, CHANGE_SUBS, conceptHistory, expandSteps, recordItemsHtml, scopeNote, type ChangeClass, type HistoryContext, type HistoryInput, type RecordItem } from "../history.ts";
-import { esc } from "../html.ts";
-import { changesHash } from "../route.ts";
+import { BASE, esc } from "../html.ts";
+import { changesHref } from "../route.ts";
 import { app, chip, foldCard, loadForPage, SEP, subCard } from "../ui.ts";
 import { showView } from "../views.ts";
 import { listsHead } from "./lists.ts";
@@ -34,7 +34,7 @@ export const codeHtml = (l: number, code: string) => `<span class="code">${esc(l
 export async function renderChanges(year: number | undefined, level: number, d: number) {
   const y = year ?? idx.year;
   const label = editionLabel(y);
-  document.title = `${label} 年度異動紀錄・植碘 ciidien`;
+  document.title = `${label} 年度異動紀錄｜植碘 ciidien`;
   if (!changeYears().includes(y)) {
     app().innerHTML = `<article class="lists errata-page">${listsHead("changes", y)}<p class="status">${label} 年度沒有更早的詞表可以比較。</p></article>`;
     return;
@@ -71,7 +71,7 @@ export async function renderChanges(year: number | undefined, level: number, d: 
     const rec = recordOf(k);
     if (!rec || !rec.classes.size) return;
     const heads = [...new Map(entries.map(([, h, id]) => [`${h}|${id}`, [h, id] as const])).values()];
-    const hw = heads.map(([h, id]) => (id ? `<a class="hw" href="#/w/${id}">${esc(h)}</a>` : `<span class="hw">${esc(h)}</span>`)).join(SEP);
+    const hw = heads.map(([h, id]) => (id ? `<a class="hw" href="${BASE}w/${id}">${esc(h)}</a>` : `<span class="hw">${esc(h)}</span>`)).join(SEP);
     let any = false;
     // In each class only what is of that class, in each of its subgroups.
     for (const c of CHANGE_KINDS) {
@@ -125,19 +125,19 @@ export async function renderChanges(year: number | undefined, level: number, d: 
   }).join("");
   app().innerHTML = `
     <article class="lists errata-page">
-      ${listsHead("changes", y, (x) => changesHash(x, level, d))}
+      ${listsHead("changes", y, (x) => changesHref(x, level, d))}
       <p class="status">${esc(scopeNote(ctx))}一個詞義有幾類異動就列在幾類，每類只列那一類的更動。${
         y === idx.year ? "" : `詞目連到 ${idx.year} 年度的詞條頁，${idx.year} 年度已不在詞表上的沒有連結。`
       }</p>
       ${
         levels.length > 1
-          ? `<nav class="chips small" aria-label="級別">${chip(changesHash(y, -1, d), "全部級別", level < 0)}${levels
-              .map((l) => chip(changesHash(y, l, d), levelShort(l), l === level))
+          ? `<nav class="chips small" aria-label="級別">${chip(changesHref(y, -1, d), "全部級別", level < 0)}${levels
+              .map((l) => chip(changesHref(y, l, d), levelShort(l), l === level))
               .join("")}</nav>`
           : ""
       }
-      <nav class="chips small" aria-label="腔">${chip(changesHash(y, level, -1), "全部腔", d < 0)}${idx.dialects
-        .map((x, i) => chip(changesHash(y, level, i), x.name, i === d))
+      <nav class="chips small" aria-label="腔">${chip(changesHref(y, level, -1), "全部腔", d < 0)}${idx.dialects
+        .map((x, i) => chip(changesHref(y, level, i), x.name, i === d))
         .join("")}</nav>
       <p class="status">共 ${total} 筆。</p>
       ${sections || `<p class="status">沒有異動。</p>`}
