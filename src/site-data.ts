@@ -63,7 +63,7 @@ export type OldHanzi = [number, string, number[], number[]];
 
 /**
  * One year's lists: [year, levels published, lists missing [level, dialect index][] (a level some
- * dialects did not publish that year: 112 大埔 基礎級, 初級; left out when none)]
+ * dialects did not publish that year; left out when none)]
  */
 export type Snapshot = [number, number[], [number, number][]?];
 

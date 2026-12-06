@@ -99,7 +99,7 @@ describe("hanziSwaps", () => {
 });
 
 describe("coveredBefore", () => {
-  // 112 has no 大埔 (dialect 2) 基礎級 or 初級.
+  // A year without 大埔 (dialect 2) 基礎級 or 初級.
   const snaps: Snapshot[] = [
     [112, [0, 1, 4], [[0, 2], [1, 2]]],
     [114, [0, 1]],

@@ -54,6 +54,8 @@ year	dialect	level	code	field	from	to	reason
 110	zhaoan	1	17-14	pinyin	ia^ he ia^	ia^ he (ia^)	同義詞「抑」的讀音和詞目讀音排在同一行，沒有括號；109 作 (ia^)
 110	dabu	1	18-139	headword	朝晨（朝脣）（朝晨頭）（朝脣頭）	朝晨（朝脣、朝晨頭、朝脣頭）	三組括號連寫；112 作「朝晨（朝脣）」，114 基礎級作「朝脣（朝脣頭）」
 110	dabu	1	18-139	pinyin	zheu+ shunˇ(zheu+ shunˇ teuˇ)	zheu+ shunˇ (zheu+ shunˇ、zheu+ shunˇ teuˇ、zheu+ shunˇ teuˇ)	同上；「晨」「脣」同音
+112	dabu	0	18-49	headword	朝晨（朝脣）（朝晨頭）（朝脣頭）	朝晨（朝脣、朝晨頭、朝脣頭）	三組括號連寫，同 110 初級 18-139；114 起作「朝脣（朝脣頭）」
+112	dabu	0	18-49	pinyin	zheu+ shunˇ (zheu+ shunˇ teuˇ)	zheu+ shunˇ (zheu+ shunˇ、zheu+ shunˇ teuˇ、zheu+ shunˇ teuˇ)	同上；「晨」「脣」同音
 110	raoping	1	1-44	pinyin	/(du^ sii^)	/du^ sii^	平鎮「肚屎」的讀音多一組括號，像是同義詞；109 沒有
 110	raoping	1	18-154	headword	哪央時（哪量時）哪央時哪央時（哪量時）	哪央時（哪量時）【哪央時／哪央時（哪量時）】	PDF 文字層沒有詞目的「【」「／」「】」；109 作「哪央時(哪量時)【哪央時／哪央時(哪量時)】」
 110,112,114,115	raoping	3	8-210	pinyin	vugˋ rhaimˋ	vugˋ rhiamˋ	卓蘭「屋簷」的 rhaimˋ 為 rhiamˋ 之誤（i、a 顛倒）；同條卓蘭「屋簷下」作 vugˋ rhiamˋ haˇ

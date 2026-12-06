@@ -14,6 +14,13 @@
   "zipUrl": "https://elearning.hakka.gov.tw/hakka/api/download/54/112%E5%B9%B4%E5%AE%A2%E8%AA%9E%E8%83%BD%E5%8A%9B%E8%AA%8D%E8%AD%89%E5%9F%BA%E7%A4%8E%E7%B4%9A%E6%9A%A8%E5%88%9D%E7%B4%9A%E8%A9%9E%E5%BD%99%E5%8F%8A%E9%9F%B3%E6%AA%94%20%28%E6%B5%B7%E9%99%B8%E8%85%94%29%E4%B8%8B%E8%BC%89.zip"
  },
  {
+  "dialect": "dabu",
+  "level": 0,
+  "file": "112 年度客語能力認證基礎級暨初級詞彙 ( 大埔腔 ).ods",
+  "sheet": "基礎級-大埔",
+  "zipUrl": "https://elearning.hakka.gov.tw/hakka/api/download/54/112%E5%B9%B4%E5%AE%A2%E8%AA%9E%E8%83%BD%E5%8A%9B%E8%AA%8D%E8%AD%89%E5%9F%BA%E7%A4%8E%E7%B4%9A%E6%9A%A8%E5%88%9D%E7%B4%9A%E8%BE%AD%E5%BD%99%E5%8F%8A%E9%9F%B3%E6%AA%94%20%28%E5%A4%A7%E5%9F%94%E8%85%94%29%E4%B8%8B%E8%BC%89.zip"
+ },
+ {
   "dialect": "raoping",
   "level": 0,
   "file": "112 年度客語能力認證基礎級暨初級詞彙 ( 饒平腔 ).ods",
@@ -40,6 +47,13 @@
   "file": "112 年度客語能力認證基礎級暨初級詞彙 ( 海陸腔 ).ods",
   "sheet": "初級-海陸",
   "zipUrl": "https://elearning.hakka.gov.tw/hakka/api/download/54/112%E5%B9%B4%E5%AE%A2%E8%AA%9E%E8%83%BD%E5%8A%9B%E8%AA%8D%E8%AD%89%E5%9F%BA%E7%A4%8E%E7%B4%9A%E6%9A%A8%E5%88%9D%E7%B4%9A%E8%A9%9E%E5%BD%99%E5%8F%8A%E9%9F%B3%E6%AA%94%20%28%E6%B5%B7%E9%99%B8%E8%85%94%29%E4%B8%8B%E8%BC%89.zip"
+ },
+ {
+  "dialect": "dabu",
+  "level": 1,
+  "file": "112 年度客語能力認證基礎級暨初級詞彙 ( 大埔腔 ).ods",
+  "sheet": "初級-大埔",
+  "zipUrl": "https://elearning.hakka.gov.tw/hakka/api/download/54/112%E5%B9%B4%E5%AE%A2%E8%AA%9E%E8%83%BD%E5%8A%9B%E8%AA%8D%E8%AD%89%E5%9F%BA%E7%A4%8E%E7%B4%9A%E6%9A%A8%E5%88%9D%E7%B4%9A%E8%BE%AD%E5%BD%99%E5%8F%8A%E9%9F%B3%E6%AA%94%20%28%E5%A4%A7%E5%9F%94%E8%85%94%29%E4%B8%8B%E8%BC%89.zip"
  },
  {
   "dialect": "raoping",

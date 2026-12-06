@@ -229,8 +229,7 @@ export const editionYears = (editionEntries: Map<number, Entry[]>): Map<number, 
 
 /**
  * The word lists in force just before `year`: for each level and dialect, the latest earlier year
- * (or edition, `editions`) that published it. 112 has no 大埔 基礎級 or 初級, so 114's are against
- * 110's 初級.
+ * (or edition, `editions`) that published it. 114 has no 高級, so 115's is against 113's.
  */
 export function previousState(snapshots: Map<number, Entry[]>, year: number): Entry[] {
   const out: Entry[] = [];
@@ -249,9 +248,8 @@ const list = (e: Entry) => `${e.level}|${e.dialect}`;
 /**
  * The links of every year (the site: every edition, `editions`) to the state just before it
  * (previousState), oldest year first.
- * - A year that publishes only some lists (113: 高級; 114: 基礎級–中高級; 112: no 大埔 基礎級,
- *   初級) does not take an earlier entry of a list it leaves out while the next list of that level continues it at that
- *   level: the word is listed at both levels (準則, 中級 9-244 and 高級 8-372, every year), it did
+ * - A year that publishes only some lists (113: 高級; 114: 基礎級–中高級) does not take an earlier
+ *   entry of a list it leaves out while the next list of that level continues it at that level: the word is listed at both levels (準則, 中級 9-244 and 高級 8-372, every year), it did
  *   not move. One the next list no longer has there may have moved into the year (發脹, 113 高級 →
  *   114 中高級). Whether the next list continues it: that year linked on its own.
  * - An earlier entry a year has continued is not offered to the later years again (發脹 113 高級

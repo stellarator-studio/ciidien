@@ -489,7 +489,7 @@ const byPlace = (a: { place: Place }, b: { place: Place }) =>
 /** 比對 110–115 年度的詞表（110：初級、中級、中高級；…），110 和 111、113 和 114 年度合為一次比較… */
 export function scopeNote(ctx: HistoryContext): string {
   const years = ctx.snapshots.map(([y]) => y);
-  // 112：基礎級（沒有大埔）、初級（沒有大埔）、中級…
+  // 基礎級（沒有大埔）、初級…: a level some dialect did not publish that year
   const levels = ([, ls, missing]: Snapshot) =>
     ls
       .map((l) => {

@@ -383,7 +383,7 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
     const s = steps.get(l.to) ?? steps.set(l.to, []).get(l.to)!;
     s.push({ entry: l.from, parent: -1, merged: l.merged, changes: changedFields(l.from, l.to, sound, unpublished) });
   }
-  // New: the dialect's list of that level was published before (112 has no 大埔 基礎級).
+  // New: the dialect's list of that level was published before (a list some year left out is not new).
   const coveredBefore = (e: Entry) => [...publishedLists].some(([z, ls]) => z < y && ls.has(`${e.level}|${e.dialect}`));
   const changed = (e: Entry) => {
     const ss = steps.get(e) ?? [];
