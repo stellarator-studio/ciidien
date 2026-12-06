@@ -17,11 +17,18 @@ async function soundsContext(): Promise<SoundsContext> {
 /** One hanzi (a Han character, or one the lists write for a syllable): the 字卡 shows for it. */
 const ONE_HANZI = /^[\p{Script=Han}\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]$/u;
 
-/** The 字卡 above the results when the query is one hanzi the lists read. */
+/** Most 字卡 shown for one query: its first hanzi the lists read, each once. */
+const MAX_CARDS = 8;
+
+/**
+ * The 字卡 above the results: one for each hanzi of the query the lists read (「天光」: 天 and 光),
+ * in order, each once. Several side by side, scrolled sideways on phones.
+ */
 export async function showCharCard(q: string, ds: Set<number>) {
   const box = document.querySelector<HTMLElement>("#charcard");
   if (!box) return;
-  if (!ONE_HANZI.test(q)) {
+  const cs = [...new Set([...q].filter((c) => ONE_HANZI.test(c)))];
+  if (!cs.length) {
     box.innerHTML = "";
     return;
   }
@@ -34,7 +41,8 @@ export async function showCharCard(q: string, ds: Set<number>) {
   // Still the query shown?
   const r = parseRoute();
   if (r.page !== "search" || (r.q ?? "").trim() !== q) return;
-  box.innerHTML = charCardHtml(ctx, q, ds);
+  const cards = cs.map((c) => charCardHtml(ctx, c, ds)).filter(Boolean).slice(0, MAX_CARDS);
+  box.innerHTML = cards.length > 1 ? `<div class="charcards">${cards.join("")}</div>` : (cards[0] ?? "");
 }
 
 /** Links to the 單字 pages of a word's hanzi (each once), under its headword. */
