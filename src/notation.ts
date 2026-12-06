@@ -289,7 +289,8 @@ export function parseForms(dialect: DialectId, headwordRaw: string, pinyinRaw: s
       issues.push(`synonym count differs: headword ${h.synonyms.length}, pinyin ${p.synonyms.length}`);
     }
     h.synonyms.forEach((syn, i) => {
-      const form: Form = { hanzi: syn, pinyin: sameReading ? p.head : (p?.synonyms[i] ?? "") };
+      const synPinyin = sameReading ? p.head : (p?.synonyms[i] ?? "");
+      const form: Form = patternPart(h.head, p?.head ?? "", syn, synPinyin) ?? { hanzi: syn, pinyin: synPinyin };
       if (synonymVariety) forms.push({ ...form, variety: synonymVariety });
       else forms.push(withVariety({ ...form, synonym: true }, variety));
     });
@@ -357,6 +358,17 @@ export function parseForms(dialect: DialectId, headwordRaw: string, pinyinRaw: s
     if (!lengthMatches(f.pinyin, n) && !/[a-z]/i.test(f.hanzi)) issues.push(`syllable count: ${f.hanzi}(${n}) ≠ ${f.pinyin}(${m})`);
   }
   return { forms: dedupe(forms), issues };
+}
+
+/**
+ * A synonym of a pattern (「…」 in the headword) that has no 「…」 of its own stands for the pattern's
+ * last part: 「毋單淨…又過（還）」 is 毋單淨…還, 「…項（町）」 is …町. The reading likewise.
+ */
+function patternPart(head: string, headPinyin: string, syn: string, synPinyin: string): Form | undefined {
+  const at = head.lastIndexOf("…");
+  if (at < 0 || syn.includes("…")) return undefined;
+  const m = /^(.*(?:\.{2,}|…)\s*)/.exec(headPinyin);
+  return { hanzi: head.slice(0, at + 1) + syn, pinyin: m && synPinyin ? m[1] + synPinyin : synPinyin };
 }
 
 /** 【(x)】 with the same wording: the local variety also reads it x. */

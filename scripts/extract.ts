@@ -341,11 +341,18 @@ function main(): void {
     const fixKey = (key: string) => [...key].map((ch) => pua.get(ch) ?? ch).join("");
     // 「A、B」 or 「A／B」 parsed as one wording before it was split (四縣【A、B】, 「毋好䀴相（毋好看相／毋好䀴相）」): now the word A.
     const splitKey = (key: string) => key.replace(/^((?:[^:]*:){3}[^、／]*)[、／].*$/, "$1");
+    // A pattern's synonym standing for its last part, once a word of its own (「毋單淨…又過（還）」 還): now 毋單淨…還.
+    const patternKey = (key: string) => {
+      const cut = key.lastIndexOf(":") + 1;
+      const hits = [...current].filter((k) => k.startsWith(key.slice(0, cut)) && k.slice(cut).endsWith(`…${key.slice(cut)}`));
+      return hits.length === 1 ? hits[0]! : key;
+    };
     for (const r of ids) {
       if (year !== latest || !r.key.startsWith(`${year}:`) || current.has(r.key) || aliased.has(r.id)) continue;
       const fix = [
         { key: fixKey(r.key), reason: "private-use character fixed" },
         { key: splitKey(r.key), reason: "several wordings split" },
+        { key: patternKey(r.key), reason: "pattern part read as the pattern" },
       ].find((x) => x.key !== r.key && current.has(x.key) && byKey.has(x.key));
       if (fix) {
         aliases.push({ id: String(r.id), same_as: String(byKey.get(fix.key)), reason: `${fix.reason}: ${r.key}` });
