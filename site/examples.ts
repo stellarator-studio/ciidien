@@ -1,13 +1,15 @@
 /**
  * Example sentences as the pages show them: split into the words of the dialect's word list (the
- * 分析 page's segmentation, site/analyze.ts), each word linked to its page with its gloss as the
- * tooltip, hanzi no word covers greyed; where a word or a query is in the text, marked.
+ * 分析 page's segmentation, site/analyze.ts), each word linked to its page with a card of its
+ * readings and gloss on hover (site/wordtip.ts), hanzi no word covers greyed; where a word or a
+ * query is in the text, marked.
  */
 import { analyze, type LexWord } from "./analyze.ts";
-import { glossOf, lexiconFor, wordsById } from "./data.ts";
-import { matchRanges } from "./example-search.ts";
+import { extraWords, lexiconFor, wordsById } from "./data.ts";
+import { dialectsOfBits, matchRanges, type ExampleHit } from "./example-search.ts";
+import type { SiteExample } from "../src/site-data.ts";
 import { esc, exampleItem, wordHash } from "./html.ts";
-import { UNLEVELED } from "./search.ts";
+import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 
 /** `text[start, end)` escaped, the parts inside `marks` (sorted ranges) in <mark>. */
 function marked(text: string, start: number, end: number, marks: [number, number][]): string {
@@ -26,8 +28,8 @@ function marked(text: string, start: number, end: number, marks: [number, number
 /** Text with the parts inside `marks` marked. */
 export const markedText = (text: string, marks: [number, number][]) => marked(text, 0, text.length, marks);
 
-/** The word a token links to: of homographs, a certified one before others, the lowest level first. */
-const rank = (w: LexWord) => (w.level === UNLEVELED ? 9 : w.level) + (w.old ? 10 : 0);
+/** The word a token links to: of homographs, a certified one before others, the lowest level first, the site's own last. */
+const rank = (w: LexWord) => (w.level === UNLEVELED ? 9 : w.level === SUPPLEMENT ? 19 : w.level) + (w.old ? 10 : 0);
 
 /**
  * An example's text split into the words of the dialects `ds` (empty = every dialect): each word
@@ -44,12 +46,11 @@ export function segmentedHtml(text: string, ds: Set<number>, marks: [number, num
       if (t.kind === "text") return inner;
       if (t.kind === "unknown") return `<span class="unk" title="不在認證詞彙裡">${inner}</span>`;
       if (t.words.some((w) => self.includes(w.id))) return `<span class="w self">${inner}</span>`;
-      const words = [...t.words].sort((a, b) => readsIn(a.id) - readsIn(b.id) || rank(a) - rank(b))
-        .map((x) => wordsById.get(x.id))
-        .filter((w) => w !== undefined);
-      if (!words.length) return inner;
-      const tip = [...new Set(words.map((w) => `${w[1]}：${glossOf(w)}`))].join("\n");
-      return `<a class="w" href="${wordHash(words[0]![0], d)}" title="${esc(tip)}">${inner}</a>`;
+      const sorted = [...t.words].sort((a, b) => readsIn(a.id) - readsIn(b.id) || rank(a) - rank(b));
+      const id = sorted.find((x) => wordsById.has(x.id) || extraWords.has(x.id))?.id;
+      if (id === undefined) return inner;
+      // Its card (site/wordtip.ts): the word it links to, read in the example's dialects.
+      return `<a class="w" href="${wordHash(id, d)}" data-w="${id}"${ds.size ? ` data-ds="${[...ds].sort((a, b) => a - b).join(",")}"` : ""}>${inner}</a>`;
     })
     .join("");
 }
@@ -66,4 +67,38 @@ export function examplesHtml(examples: [string, string, string][], d: number, ha
     return exampleItem(segmentedHtml(t, ds, marks, self), tag, tr && tr !== t ? esc(tr) : "");
   });
   return `<ul class="${cls}"${attrs}>${items.join("")}</ul>`;
+}
+
+/** Time spent segmenting examples before giving the page a turn (ms). */
+const SLICE = 8;
+
+/**
+ * The examples (examples.json) where the segmentation in their dialects finds word `id`, written
+ * `forms` (its hanzi, earlier hanzi; a pattern's parts around "…"), those of the concepts `skip`
+ * left out: by level (`levelOf` a concept), the word marked. Segmenting thousands of examples (个,
+ * 在) takes a second or more on a phone, so it gives the page a turn every few ms; undefined when
+ * `alive` says the page has gone meanwhile.
+ */
+export async function examplesUsing(
+  examples: SiteExample[],
+  id: number,
+  forms: string[],
+  levelOf: (ci: number) => number,
+  skip = new Set<number>(),
+  alive = () => true,
+): Promise<ExampleHit[] | undefined> {
+  const parts = forms.map((f) => f.split("…").filter(Boolean));
+  const hits: ExampleHit[] = [];
+  let slice = performance.now();
+  for (const x of examples) {
+    if (skip.has(x[0]) || !parts.some((ps) => ps.every((p) => x[2].includes(p)))) continue;
+    if (performance.now() - slice > SLICE) {
+      await new Promise((r) => setTimeout(r));
+      if (!alive()) return undefined;
+      slice = performance.now();
+    }
+    const at = analyze(x[2], lexiconFor(new Set(dialectsOfBits(x[1])))).filter((t) => t.kind === "word" && t.words.some((w) => w.id === id));
+    if (at.length) hits.push({ example: x, inText: at.map((t) => [t.start, t.end]), inTranslation: [] });
+  }
+  return hits.sort((a, b) => levelOf(a.example[0]) - levelOf(b.example[0]));
 }

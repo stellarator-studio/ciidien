@@ -511,6 +511,54 @@ button[aria-pressed="true"],
   margin: 1.4rem 0 0.4rem;
 }
 
+/* 其他例句 (site/pages/entry.ts): folded under the dialect's examples, the heading the summary. */
+.other-ex {
+  margin-top: 0.6rem;
+}
+.other-ex summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  cursor: pointer;
+  list-style: none;
+}
+.other-ex summary::-webkit-details-marker {
+  display: none;
+}
+.other-ex summary h3 {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+.other-ex summary h3::before {
+  content: "▶";
+  display: inline-block;
+  margin-right: 0.3rem;
+  font-size: 0.7em;
+  transition: transform 0.15s;
+}
+.other-ex[open] summary h3::before {
+  transform: rotate(90deg);
+}
+.other-ex summary .count {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.other-list {
+  margin-top: 0.5rem;
+}
+.other-list .ex-src {
+  margin-top: 0.1rem;
+}
+.other-ex .note,
+.ex-sec > p.note {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
 .back {
   text-decoration: none;
   font-size: 0.95rem;
@@ -594,7 +642,9 @@ button[aria-pressed="true"],
   font-size: 0.95rem;
 }
 
-/* 舊用字: the headword's earlier hanzi, under the tags */
+/* Under the tags: how a list writes the word in （） beside its headword (詞表寫作「屁（屁卵）」),
+   and 舊用字, the headword's earlier hanzi. */
+.meta-note,
 .old-hanzi {
   margin: 0.35rem 0 0;
   color: var(--muted);
@@ -1153,6 +1203,18 @@ a.fh {
   color: var(--muted);
 }
 
+/* Wordings in （） beside the headword (屁（屁卵）): listed with it, a little smaller. */
+.wordlist .syns {
+  margin-left: 0.2rem;
+  color: var(--muted);
+}
+.wordlist .hw.syn {
+  font-size: 1rem;
+  margin: 0 0.35rem 0 0;
+}
+.wordlist .syns .fp {
+  margin-right: 0;
+}
 .wordlist .hw.gone {
   color: var(--muted);
   font-weight: 400;
@@ -1204,9 +1266,12 @@ a.fh {
 .swatch.lv3 { background: var(--hl3); }
 .swatch.lv4 { background: var(--hl4); }
 .swatch.lvn { box-shadow: inset 0 -2px 0 var(--muted); }
+.swatch.lvx { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--muted) 50%, transparent); }
 .swatch.unk { box-shadow: inset 0 -2px 0 var(--hl-unk); }
 
 .badge.lvn { background: transparent; border: 1px dashed var(--muted); color: var(--muted); }
+/* The site's own words (本站補充): fainter still, dotted. */
+.badge.lvx { background: transparent; border: 1px dotted var(--muted); color: var(--muted); }
 .badge.unk { background: transparent; border: 1px solid var(--hl-unk); color: var(--hl-unk); margin-left: 0.3rem; }
 
 .analyze h1 {
@@ -1300,6 +1365,7 @@ a.fh {
 .backdrop mark.lv3 { background: var(--hl3); }
 .backdrop mark.lv4 { background: var(--hl4); }
 .backdrop mark.lvn { background: transparent; box-shadow: inset -2px 0 0 var(--card), inset 0 -2px 0 var(--muted); border-radius: 0; }
+.backdrop mark.lvx { background: transparent; box-shadow: inset -2px 0 0 var(--card), inset 0 -2px 0 color-mix(in srgb, var(--muted) 50%, transparent); border-radius: 0; }
 .backdrop mark.unk { background: transparent; box-shadow: inset 0 -2px 0 var(--hl-unk); border-radius: 0; }
 .backdrop mark.cur { outline: 2px solid var(--accent); outline-offset: 0; }
 
@@ -1311,6 +1377,7 @@ a.fh {
 .editor[data-focus="3"] mark.lv3,
 .editor[data-focus="4"] mark.lv4,
 .editor[data-focus="-1"] mark.lvn,
+.editor[data-focus="-2"] mark.lvx,
 .editor[data-focus="unk"] mark.unk { opacity: 1; }
 
 .analyze .tools {
@@ -1731,6 +1798,28 @@ a.fh {
   color: var(--accent);
   border-bottom-color: var(--accent);
 }
+/* The card over an example's word (site/wordtip.ts): the 分析 page's word card, floating. */
+.wordtip {
+  position: fixed;
+  z-index: 30;
+  min-height: 0;
+  max-width: min(24rem, calc(100vw - 12px));
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--fg) 14%, transparent);
+  pointer-events: none;
+}
+.wordtip .hw {
+  font-size: 1.15rem;
+}
+/* Shown by a tap: it stays, with a link to the word's page. */
+.wordtip.touch {
+  pointer-events: auto;
+}
+.wordtip .go {
+  display: inline-block;
+  margin-top: 0.3rem;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
 .ex .w.self {
   color: var(--accent);
   font-weight: 600;
@@ -1789,7 +1878,8 @@ mark.hit {
   font-size: 0.7rem;
   margin-right: 0.2rem;
 }
-.ex-results .ex-src .hw {
+.ex-results .ex-src .hw,
+.other-list .ex-src .hw {
   font-size: 1rem;
   font-weight: 600;
   margin-right: 0;
@@ -2217,6 +2307,71 @@ button.cnt.outside {
 .matrix.tonetab button.cnt[aria-expanded="true"] {
   background: var(--accent);
 }
+/* 聲調對應: the two places picked as the search filter's buttons; cells shaded by their share of the row (--s). */
+.tc-pick {
+  margin-top: 0.6rem;
+}
+.tc-pick .filter-label {
+  display: block;
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.tc-pick .dialects {
+  margin-top: 0;
+}
+.matrix.tcorr-tab th,
+.matrix.tcorr-tab td {
+  text-align: center;
+}
+.matrix.tcorr-tab th[scope="row"] {
+  text-align: left;
+}
+.matrix.tcorr-tab thead th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+.matrix.tcorr-tab td {
+  background: color-mix(in srgb, var(--accent) calc(var(--s, 0) * 55%), transparent);
+}
+.matrix.tcorr-tab td.none {
+  background: none;
+}
+.matrix.tcorr-tab td:not(.none) button.cnt {
+  color: var(--fg);
+  min-width: 2.4em;
+}
+.matrix.tcorr-tab td:not(.none) button.cnt[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--bg);
+}
+.matrix.tcorr-tab tr.empty th {
+  color: var(--muted);
+}
+.tcm {
+  display: block;
+  font-size: 0.8em;
+  font-weight: 400;
+  color: var(--muted);
+}
+/* The corner: 從 (rows) below, 對到 (columns) above. */
+.tcorr-tab .corner {
+  vertical-align: bottom;
+  white-space: normal;
+}
+.tcorr-tab .corner .tc-to {
+  display: block;
+  text-align: right;
+}
+.tcorr-tab .corner .tc-to::after {
+  content: " →";
+}
+.tcorr-tab .corner .tc-from {
+  display: block;
+}
+.tcorr-tab .corner .tc-from::after {
+  content: " ↓";
+}
 /* Table heads stay in view under the page header while the rows scroll. */
 .snd-wrap {
   margin-top: 0.6rem;
@@ -2298,4 +2453,99 @@ button.cnt.outside {
   .tonetab .tvl {
     margin-left: 0.1rem;
   }
+}
+
+/* ---------------------------------------------------------------- home (site/pages/home.ts) */
+
+.home h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+  font-size: 1.15rem;
+  color: var(--fg);
+  font-weight: 700;
+  margin: 1.6rem 0 0.4rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 2px solid var(--accent);
+}
+.home-intro p {
+  margin: 0.4rem 0;
+  color: var(--muted);
+}
+.home .tries {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.home .tries a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--fg);
+  text-decoration: none;
+}
+.home .tries a span {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.home .daily-scope {
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.home .daily-n {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+.home .daily-n button,
+.home .clear-recent {
+  font: inherit;
+  font-size: 0.8rem;
+  min-width: 2.2rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--fg);
+  cursor: pointer;
+}
+.home .clear-recent {
+  margin-left: auto;
+  color: var(--muted);
+}
+.home .recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  margin: 0;
+}
+.home .recent a {
+  font-size: 1.15rem;
+  text-decoration: none;
+}
+.home-tips .tries {
+  margin: 0 0 0.4rem;
+}
+.home-tips ul {
+  margin: 0;
+  padding-left: 1.2rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.home-tips li {
+  margin: 0.2rem 0;
+}
+.home .daily-n button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
 }

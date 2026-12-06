@@ -55,6 +55,28 @@ export type IndexWord = [
 export type VarietyRow = [number, number, number, number, string, number];
 
 /**
+ * A wording in （） beside a headword on a list (四縣「屁（屁卵）」: 屁卵; 饒平卓蘭「【跌撇（毋見撇）】」:
+ * 毋見撇): [concept index, dialect index, lists (bits as in VarietyRow: 1 = the dialect's base
+ * list, 1 << v = local variety v's wordings in 【】), word ID, pinyin]. On the word list with the
+ * headword, so a certified word of the dialect at the concept's level.
+ */
+export type SynonymRow = [number, number, number, number, string];
+
+/**
+ * A word added by this site, not on the word lists, for words the examples use (data/mapping/
+ * extra-words.tsv): [id, hanzi, dialect indices]. No reading or gloss; its IDs are apart from the
+ * lists' words (90001 on).
+ */
+export type ExtraWord = [number, string, number[]];
+
+/**
+ * Bit of a list row (YearLists, the site's list rows) for a wording in （） beside the headword of
+ * the lists of its other bits (SynonymRow): listed with it, not counted as an entry. Above the
+ * local varieties' bits.
+ */
+export const SYNONYM_BIT = 1 << 7;
+
+/**
  * A headword's earlier hanzi (詞目更改用字: some hanzi swapped one for one, read the same, 濞 → 鼻):
  * [word ID of the latest headword, earlier hanzi, dialect indices, years written so]. Found by
  * search; listed on the word's page, not a word of its own.
@@ -86,6 +108,10 @@ export interface SiteIndex {
   /** local varieties by dialect index (see model.ts VARIETIES); dialects without any are absent */
   varieties: Record<number, Variety[]>;
   varietyRows: VarietyRow[];
+  /** wordings in （） beside the headwords of the dialects and local varieties, in concept order */
+  synonymRows: SynonymRow[];
+  /** words added by this site (ExtraWord) */
+  extraWords: ExtraWord[];
   /** years with errata (errata/<year>.json) */
   errataYears: number[];
   /** every snapshot, oldest first: how far back history/ can look */
@@ -182,7 +208,8 @@ export interface YearChanges {
  *   which is the word of the row before
  * - [dialect index, word ID]: the same, another word
  * - [dialect index, word ID, lists, hanzi, pinyin]: lists as bits (1 << variety index; bit 0 = the
- *   dialect's base list, other bits a local variety's wordings in 【】, as in VarietyRow); hanzi null =
+ *   dialect's base list, other bits a local variety's wordings in 【】, as in VarietyRow; with
+ *   SYNONYM_BIT, a wording in （） beside the headword of those lists); hanzi null =
  *   the word's, pinyin null = the word's first reading in the dialect (trailing nulls left out)
  * Word ID: the word of the latest year the entry continues as; 0 = no longer listed.
  */

@@ -34,6 +34,8 @@ describe("level filter", () => {
     aliases: [],
     varieties: {},
     varietyRows: [],
+    synonymRows: [],
+    extraWords: [],
     errataYears: [],
     snapshots: [],
     editions: [],
@@ -53,6 +55,13 @@ describe("level filter", () => {
     const withVariety = { ...index, varietyRows: [[0, 0, 2, 2, "fad ngiad", 1]] } as SiteIndex;
     const hits = search(buildIndex(withVariety), "發", new Set([1]), new Set()).hits.map((h) => h.word[1]);
     expect(hits).toEqual(["發燒", "發熱"]);
+  });
+
+  it("a wording in （） beside the headword has the concept's level", () => {
+    const withSynonym = { ...index, synonymRows: [[0, 0, 1, 2, "fad ngiadˋ"]] } as SiteIndex;
+    const items = buildIndex(withSynonym);
+    expect(search(items, "發", new Set([1]), new Set()).hits.map((h) => h.word[1])).toEqual(["發燒", "發熱"]);
+    expect(search(items, "發", new Set([UNLEVELED]), new Set()).hits).toEqual([]);
   });
 });
 
@@ -78,6 +87,8 @@ describe("typing", () => {
     aliases: [],
     varieties: {},
     varietyRows: [],
+    synonymRows: [],
+    extraWords: [],
     errataYears: [],
     snapshots: [],
     editions: [],
@@ -116,6 +127,8 @@ describe("earlier hanzi", () => {
     aliases: [],
     varieties: {},
     varietyRows: [],
+    synonymRows: [],
+    extraWords: [],
     errataYears: [],
     snapshots: [],
     editions: [],

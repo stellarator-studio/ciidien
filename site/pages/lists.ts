@@ -16,6 +16,7 @@ import {
   LEVEL_SHORT,
   levelName,
   listBase,
+  listSynonyms,
   listWordings,
   listYear,
   listYears,
@@ -354,18 +355,28 @@ export async function renderList(year: number, level: number, d: number, v: numb
     const local = v ? listWordings(p, ci, d, v) : undefined;
     const heads = local ?? (base ? [base] : []);
     if (!heads.length) return;
-    const hw = heads
-      .map(([, , bits, h, pinyin, id]) => {
-        const now = wordsById.get(id);
-        const tip = now && now[1] !== h ? ` title="${idx.year} 年度寫作「${esc(now[1])}」"` : "";
-        const word = now ? `<a class="hw" href="#/w/${id}"${tip}>${esc(h)}</a>` : `<span class="hw gone" title="${idx.year} 年度已不在詞表上">${esc(h)}</span>`;
-        // A wording of the local varieties, not the base list's headword: whose it is.
-        return `${word}${local && h !== base?.[3] ? localChip(d, v, bits) : ""}${pinyinHtml(pinyin, d, local ? varietyName(d, v) : "")}`;
-      })
-      .join(SEP);
-    const others = otherPlacesHtml(p, ci, d, v, new Set(heads.map((r) => r[3])));
+    const word = (h: string, id: number, cls = "hw") => {
+      const now = wordsById.get(id);
+      const tip = now && now[1] !== h ? ` title="${idx.year} 年度寫作「${esc(now[1])}」"` : "";
+      return now ? `<a class="${cls}" href="#/w/${id}"${tip}>${esc(h)}</a>` : `<span class="${cls} gone" title="${idx.year} 年度已不在詞表上">${esc(h)}</span>`;
+    };
+    // Wordings in （） beside the headword (屁（屁卵）) or the local variety's wordings (【跌撇（毋見撇）】),
+    // as the list writes them.
+    const syns = listSynonyms(p, ci, d, v);
+    const synHtml = syns.length
+      ? `<span class="syns">（${syns.map(([, , , h, pinyin, id]) => `${word(h, id, "hw syn")}${pinyinHtml(pinyin, d, local ? varietyName(d, v) : "")}`).join("、")}）</span>`
+      : "";
+    const hw =
+      heads
+        .map(([, , bits, h, pinyin, id]) => {
+          // A wording of the local varieties, not the base list's headword: whose it is.
+          return `${word(h, id)}${local && h !== base?.[3] ? localChip(d, v, bits) : ""}${pinyinHtml(pinyin, d, local ? varietyName(d, v) : "")}`;
+        })
+        .join(SEP) + synHtml;
+    const listed = [...heads, ...syns];
+    const others = otherPlacesHtml(p, ci, d, v, new Set(listed.map((r) => r[3])));
     // The latest year's examples, filled in when the category is unfolded (fillExamples).
-    const ex = latest ? `<div class="lex" data-ci="${ci}" data-hw="${esc(heads.map((r) => r[3]).join("|"))}" data-ids="${heads.map((r) => r[5]).join(",")}"></div>` : "";
+    const ex = latest ? `<div class="lex" data-ci="${ci}" data-hw="${esc(listed.map((r) => r[3]).join("|"))}" data-ids="${listed.map((r) => r[5]).join(",")}"></div>` : "";
     out.add(
       categoryName(p.categories[cat] ?? "") || "未分類",
       `<li><span class="code">${esc(code)}</span><div class="hwline">${hw}${others}</div><span class="gl">${esc(gloss)}</span>${ex}</li>`,

@@ -1,10 +1,10 @@
 /** HTML pieces and DOM helpers the pages share. */
 import { getOr } from "../src/collections.ts";
 import type { IndexWord, SiteForm } from "../src/site-data.ts";
-import { dialectId, dialectName, headwordOf, idx, latestLists, levelName, levelShort, listWordings, mainReadings, UNLEVELED_TITLE, varietyName } from "./data.ts";
+import { dialectId, dialectName, headwordOf, idx, latestLists, levelName, levelShort, listWordings, mainReadings, SUPPLEMENT_TITLE, UNLEVELED_TITLE, varietyName } from "./data.ts";
 import { esc } from "./html.ts";
 import { pinyinSpan } from "./pinyin.ts";
-import { UNLEVELED } from "./search.ts";
+import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 
 export const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 export const app = () => $("#app");
@@ -33,11 +33,15 @@ export const SEP = `<span class="sep">・</span>`;
 export const levelBadge = (l: number) => `<span class="badge lv${l}" title="${esc(idx.levels[l] ?? "")}">${levelShort(l)}</span>`;
 export const posBadge = (p: string) => `<span class="badge pos">${esc(p)}</span>`;
 export const dialectChip = (label: string) => `<span class="badge dc">${esc(label)}</span>`;
-/** CSS class of a level: lv0…lv4, or lvn for words without a level. */
-export const levelClass = (l: number) => (l === UNLEVELED ? "lvn" : `lv${l}`);
-/** A level's badge, 未分級 included. */
+/** CSS class of a level: lv0…lv4, lvn for words without a level, lvx for the site's own words. */
+export const levelClass = (l: number) => (l === UNLEVELED ? "lvn" : l === SUPPLEMENT ? "lvx" : `lv${l}`);
+/** A level's badge, 未分級 and 本站補充 included. */
 export const levelChip = (l: number) =>
-  l === UNLEVELED ? `<span class="badge lvn" title="${esc(UNLEVELED_TITLE)}">${levelName(l)}</span>` : levelBadge(l);
+  l === UNLEVELED
+    ? `<span class="badge lvn" title="${esc(UNLEVELED_TITLE)}">${levelName(l)}</span>`
+    : l === SUPPLEMENT
+      ? `<span class="badge lvx" title="${esc(SUPPLEMENT_TITLE)}">${levelName(l)}</span>`
+      : levelBadge(l);
 
 /** A link among chips (year, level, dialect …), marked when it is the page shown. */
 export const chip = (href: string, label: string, current: boolean, tip = "") =>

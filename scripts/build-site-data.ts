@@ -15,7 +15,8 @@
  * Retired word IDs (data/id-aliases.tsv) go into the index so old links still work.
  * Words listed in data/mapping/same-word.tsv (other wordings, or certified headwords of another
  * concept) are the same word as a certified headword: they are folded into it and their IDs
- * become aliases.
+ * become aliases. Words of data/mapping/extra-words.tsv (not on the lists, used by the examples)
+ * are added with the IDs given there.
  *
  * Checks that the fallback font (site/public/fonts, npm run font) has every rare hanzi of data/.
  *
@@ -46,12 +47,15 @@ import type {
   SiteChars,
   SiteErratum,
   SiteExample,
+  ExtraWord,
   SiteIndex,
   Snapshot,
+  SynonymRow,
   VarietyRow,
   YearChanges,
   YearLists,
 } from "../src/site-data.ts";
+import { SYNONYM_BIT } from "../src/site-data.ts";
 
 const CHUNK = 100;
 const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
@@ -105,6 +109,7 @@ const posIdx = new Map(posNames.map((p, i) => [p, i]));
 const indexConcepts: IndexConcept[] = [];
 const words: IndexWord[] = [];
 const varietyRows: VarietyRow[] = [];
+const synonymRows: SynonymRow[] = [];
 const chunks: DetailChunk[] = [];
 const historyChunks: HistoryChunk[] = [];
 /** "concept|text|translation|tag" → the example, the dialects using it added up */
@@ -146,6 +151,25 @@ function varietyForms(e: Entry, v: Variety): Form[] {
   const mine = e.forms.filter((f) => f.variety && v.forms.includes(f.variety));
   const words = mine.filter((f) => !f.synonym);
   return words.length ? words : mine;
+}
+
+/** The wordings in （） beside the entry's headword, not in 【】 (四縣「屁（屁卵）」: 屁卵), each hanzi once. */
+function baseSynonyms(e: Entry): Form[] {
+  if (varietyOnly(e)) return [];
+  const seen = new Set([headHanzi(e)]);
+  return e.forms.filter((f) => f.synonym && !f.variety && !seen.has(f.hanzi) && seen.add(f.hanzi));
+}
+
+/**
+ * The wordings in （） beside local variety `v`'s wordings in 【】 (饒平「【跌撇（毋見撇）】」: 卓蘭
+ * 毋見撇), each hanzi once; none when 【】 reads only synonyms, which are then its wordings
+ * (varietyForms).
+ */
+function varietySynonyms(e: Entry, v: Variety): Form[] {
+  const mine = e.forms.filter((f) => f.variety && v.forms.includes(f.variety));
+  const seen = new Set(mine.filter((f) => !f.synonym).map((f) => f.hanzi));
+  if (!seen.size) return [];
+  return mine.filter((f) => f.synonym && !seen.has(f.hanzi) && seen.add(f.hanzi));
 }
 
 concepts.forEach((c, ci) => {
@@ -199,6 +223,24 @@ concepts.forEach((c, ci) => {
       }
     });
     varietyRows.push(...rows);
+  }
+  // Wordings in （） beside each dialect's headword (屁（屁卵）) and each local variety's wordings
+  // (【跌撇（毋見撇）】); a wording read alike in several lists is one row.
+  for (const e of c.entries) {
+    const di = dIdx.get(e.dialect)!;
+    const rows: SynonymRow[] = [];
+    const add = (bit: number, f: Form) => {
+      const id = ids.get(wordKey(c.key, f.hanzi));
+      if (id === undefined) return;
+      const same = rows.find((r) => r[3] === id && r[4] === f.pinyin);
+      if (same) same[2] |= bit;
+      else rows.push([ci, di, bit, id, f.pinyin]);
+    };
+    for (const f of baseSynonyms(e)) add(1, f);
+    (VARIETIES[e.dialect] ?? []).forEach((v, vi) => {
+      if (vi) for (const f of varietySynonyms(e, v)) add(1 << vi, f);
+    });
+    synonymRows.push(...rows);
   }
   const detail: DetailEntry[] = c.entries.map((e) => [
     dIdx.get(e.dialect)!,
@@ -276,6 +318,7 @@ for (const from of sameWord.keys()) {
 }
 words.splice(0, words.length, ...words.filter((w) => !sameWord.has(w[0])));
 for (const r of varietyRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
+for (const r of synonymRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
 for (const w of words) if (w[7]?.length === 0 && !w[8]) w.length = w[6]?.length ? 7 : 6;
 for (const list of errata.values()) for (const e of list) if (e[9]) e[9] = finalTarget(e[9]);
 
@@ -334,17 +377,20 @@ const yearLists: YearLists[] = [...yearsOf].slice(0, -1).map(([y, ys]) => {
     let prevId = 0;
     for (const e of c.entries) {
       const di = dIdx.get(e.dialect)!;
-      /** "hanzi\tpinyin" → [bits, hanzi, pinyin, word ID] */
+      /** "hanzi\tpinyin\t(synonym)" → [bits, hanzi, pinyin, word ID] */
       const mine = new Map<string, [number, string, string, number]>();
-      const add = (bit: number, hanzi: string, pinyin: string) => {
-        const row = mine.get(`${hanzi}\t${pinyin}`);
+      const add = (bit: number, hanzi: string, pinyin: string, synonym = false) => {
+        const key = `${hanzi}\t${pinyin}\t${synonym ? 1 : 0}`;
+        const row = mine.get(key);
         if (row) row[0] |= bit;
-        else mine.set(`${hanzi}\t${pinyin}`, [bit, hanzi, pinyin, latestWord(e, hanzi)]);
+        else mine.set(key, [bit | (synonym ? SYNONYM_BIT : 0), hanzi, pinyin, latestWord(e, hanzi)]);
       };
       if (!varietyOnly(e)) add(1, headHanzi(e), e.forms[0]?.pinyin ?? "");
+      for (const f of baseSynonyms(e)) add(1, f.hanzi, f.pinyin, true);
       (VARIETIES[e.dialect] ?? []).forEach((v, vi) => {
         if (!vi) return;
         for (const f of varietyForms(e, v)) add(1 << vi, f.hanzi, f.pinyin);
+        for (const f of varietySynonyms(e, v)) add(1 << vi, f.hanzi, f.pinyin, true);
       });
       // What the latest word, or the row before, has already is left out (PackedYearRow).
       for (const [bits, hanzi, pinyin, id] of mine.values()) {
@@ -450,6 +496,24 @@ for (const [key, table] of charReadings(entries).readings) {
 }
 for (const rs of Object.values(chars)) rs.sort((a, b) => a[0] - b[0] || a[1] - b[1] || b[3].length - a[3].length);
 
+// Words the examples use that no list has (data/mapping/extra-words.tsv): their IDs apart from the
+// lists' words, each hanzi not a word already.
+const listIds = new Set(ids.values());
+const dialectAt = new Map<string, number>(DIALECTS.map((d, i) => [d.name, i]));
+const extraWords: ExtraWord[] = readTsv("data/mapping/extra-words.tsv").map((r): ExtraWord => {
+  const id = Number(r.id);
+  const hanzi = r.hanzi ?? "";
+  if (!Number.isInteger(id) || listIds.has(id) || byId.has(id)) throw new Error(`extra-words.tsv: id ${r.id} is not free`);
+  if (!hanzi || words.some((w) => w[1] === hanzi)) throw new Error(`extra-words.tsv: ${hanzi || "(empty)"} is a word of the lists already`);
+  const ds = (r.dialects ?? "").split("、").map((n) => {
+    const d = dialectAt.get(n);
+    if (d === undefined) throw new Error(`extra-words.tsv: unknown dialect ${n} for ${hanzi}`);
+    return d;
+  });
+  return [id, hanzi, ds.sort((a, b) => a - b)];
+});
+if (new Set(extraWords.map(([id]) => id)).size !== extraWords.length) throw new Error("extra-words.tsv: an id twice");
+
 const index: SiteIndex = {
   year: Number(year),
   built: new Date().toISOString().slice(0, 10),
@@ -466,6 +530,8 @@ const index: SiteIndex = {
     DIALECTS.flatMap((d, i) => (VARIETIES[d.id] ? [[i, VARIETIES[d.id]!]] : [])),
   ) as Record<number, Variety[]>,
   varietyRows,
+  synonymRows,
+  extraWords,
   errataYears,
   editions: [...yearsOf.values()],
   oldHanzi,

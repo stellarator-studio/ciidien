@@ -10,13 +10,13 @@
  */
 
 import { pushTo } from "../src/collections.ts";
-import { UNLEVELED } from "./search.ts";
+import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 
 export interface LexWord {
   id: number;
   /** as written in the list, 「…」 included */
   hanzi: string;
-  /** lowest certified level, or UNLEVELED */
+  /** lowest certified level, or UNLEVELED, or SUPPLEMENT for the site's own words */
   level: number;
   /** `hanzi` is the word's earlier writing (SiteIndex.oldHanzi), not its own */
   old?: boolean;
@@ -46,6 +46,8 @@ const ELLIPSIS = "…";
 const MAX_GAP = 12;
 const UNKNOWN_COST = 1.5;
 const UNLEVELED_COST = 0.01;
+/** The site's own words: after the lists' words, other wordings included. */
+const SUPPLEMENT_COST = 0.02;
 const OLD_COST = 0.01;
 
 const chars = (s: string) => [...s];
@@ -69,10 +71,11 @@ export function makeLexicon(words: LexWord[]): Lexicon {
   return { byForm, maxLen, patterns };
 }
 
-/** Lowest certified level of the words, or UNLEVELED when none is certified. */
+/** Lowest certified level of the words, or UNLEVELED when none is certified (SUPPLEMENT when all are the site's own). */
 export function lowestLevel(words: LexWord[]): number {
   const certified = words.map((w) => w.level).filter((l) => l >= 0);
-  return certified.length ? Math.min(...certified) : UNLEVELED;
+  if (certified.length) return Math.min(...certified);
+  return words.length && words.every((w) => w.level === SUPPLEMENT) ? SUPPLEMENT : UNLEVELED;
 }
 
 /** Position of `part` in `cs` at or after `from`, or -1. */
@@ -141,7 +144,7 @@ function segmentRun(cs: string[], offsets: number[], text: string, lex: Lexicon)
       if (blocked.slice(i, i + len).some(Boolean)) continue;
       const ws = lex.byForm.get(cs.slice(i, i + len).join(""));
       const cost = ws
-        ? 1 + (lowestLevel(ws) === UNLEVELED ? UNLEVELED_COST : 0) + (ws.every((w) => w.old) ? OLD_COST : 0)
+        ? 1 + ({ [UNLEVELED]: UNLEVELED_COST, [SUPPLEMENT]: SUPPLEMENT_COST }[lowestLevel(ws)] ?? 0) + (ws.every((w) => w.old) ? OLD_COST : 0)
         : len === 1
           ? UNKNOWN_COST
           : Infinity;

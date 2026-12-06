@@ -1,18 +1,19 @@
 /** The search page (#/?q=…), and the search box and filters in the header that drive it. */
 import { pushTo } from "../../src/collections.ts";
-import type { SiteExample } from "../../src/site-data.ts";
+import type { ExtraWord, SiteExample } from "../../src/site-data.ts";
 import {
-  cached,
   certified,
-  conceptsOf,
   dialectName,
-  fetchData,
+  extraWords,
   glossOf,
   headwordOf,
   idx,
   LEVEL_SHORT,
   levelShort,
+  levelsIn,
+  loadExamples,
   posOfWord,
+  SUPPLEMENT_NAME,
   UNLEVELED_NAME,
   UNLEVELED_TITLE,
   wordsById,
@@ -22,9 +23,10 @@ import { markedText, segmentedHtml } from "../examples.ts";
 import { esc, exampleItem } from "../html.ts";
 import { chosenPlaces, dialectScope, saveDialects, saveVarieties, selectedDialects, selectedVarieties } from "../prefs.ts";
 import { parseRoute, render, searchHash, type Route } from "../route.ts";
-import { indexBatches, Searcher, UNLEVELED, type Hit, type Indexed } from "../search.ts";
-import { $, app, chip, dialectChip, levelBadge, placeGroups, posBadge, readingsHtml, wordLink } from "../ui.ts";
+import { indexBatches, Searcher, SUPPLEMENT, UNLEVELED, type Hit, type Indexed } from "../search.ts";
+import { $, app, chip, dialectChip, levelBadge, levelChip, placeGroups, posBadge, readingsHtml, wordLink } from "../ui.ts";
 import { savedShown, saveView, showView, viewShown } from "../views.ts";
+import { renderHome } from "./home.ts";
 import { showCharCard } from "./sounds.ts";
 
 /** Results drawn per batch; the next batch is drawn when the list's end scrolls into view. */
@@ -214,7 +216,7 @@ function filterLabel(ds: Set<number>, lv: Set<number>, vm: Map<number, Set<numbe
 
 /** A result: the word, its levels and parts of speech or how it was found, its readings and gloss. */
 function resultHtml({ word: w, via, old }: Hit, ds: Set<number>, vm: Map<number, Set<number>>): string {
-  const levels = [...new Set(conceptsOf(w).map((c) => idx.concepts[c]![0]))];
+  const levels = levelsIn(w, new Set());
   const tag =
     via === "old"
       ? `<span class="via" title="${esc(`「${w[1]}」以前的寫法`)}">舊用字「${esc(old ?? "")}」</span>`
@@ -229,14 +231,29 @@ function resultHtml({ word: w, via, old }: Hit, ds: Set<number>, vm: Map<number,
         <span class="gl">${esc(glossOf(w))}</span></a></li>`;
 }
 
-const loadExamples = cached((_: 0) => fetchData<SiteExample[]>("examples.json"));
+/**
+ * The words this site adds (data/mapping/extra-words.tsv) having the query in their hanzi: in the
+ * dialects chosen, with no level chosen or 未分級 (they are not on the lists either). The word
+ * itself first, then those it starts, then the others.
+ */
+function extraHits(q: string, lv: Set<number>, ds: Set<number>): ExtraWord[] {
+  if (lv.size && !lv.has(UNLEVELED)) return [];
+  const rank = (hz: string) => (hz === q ? 0 : hz.startsWith(q) ? 1 : 2);
+  return [...extraWords.values()]
+    .filter(([, hz, dd]) => hz.includes(q) && (!ds.size || dd.some((d) => ds.has(d))))
+    .sort((a, b) => rank(a[1]) - rank(b[1]));
+}
+
+const extraHtml = ([id, hz]: ExtraWord) => `<li><a href="#/w/${id}">
+        <span class="hw">${esc(hz)}</span>${levelChip(SUPPLEMENT)}
+        <span class="gl">${esc(SUPPLEMENT_NAME)}：例句用到、詞表沒有收的詞</span></a></li>`;
 
 /**
  * An example found: its text split into words with the query marked, its translation, and where it
  * is from: the concept's level and code, and each dialect's headword there (dialects with the same
  * one together).
  */
-function exampleHitHtml({ example: [ci, bits, text, translation, tag], inText, inTranslation }: ExampleHit): string {
+export function exampleHitHtml({ example: [ci, bits, text, translation, tag], inText, inTranslation }: ExampleHit, self: number[] = [], at?: number): string {
   const ds = dialectsOfBits(bits);
   const heads = new Map<number, number[]>();
   for (const d of ds) pushTo(heads, headwordOf(ci, d)?.[0] ?? 0, d);
@@ -245,10 +262,10 @@ function exampleHitHtml({ example: [ci, bits, text, translation, tag], inText, i
     .map(([id, dd]) => `<span class="ex-of">${dd.map((d) => dialectChip(dialectName(d))).join("")}${id ? wordLink(id, wordsById.get(id)![1]) : ""}</span>`)
     .join("");
   const src = `<p class="ex-src">${levelBadge(level)}<span class="code">${esc(code)}</span>${from}</p>`;
-  // Its words open at a dialect of the example, one chosen in the filter first.
+  // Its words open at dialect `at`, else at a dialect of the example, one chosen in the filter first.
   const chosen = selectedDialects();
-  const at = ds.find((d) => chosen.has(d)) ?? ds[0];
-  return exampleItem(segmentedHtml(text, new Set(ds), inText, [], at), tag ?? "", translation ? markedText(translation, inTranslation) : "", src);
+  const open = at ?? ds.find((d) => chosen.has(d)) ?? ds[0];
+  return exampleItem(segmentedHtml(text, new Set(ds), inText, self, open), tag ?? "", translation ? markedText(translation, inTranslation) : "", src);
 }
 
 /**
@@ -263,6 +280,7 @@ export function renderSearch(q: string, lv: Set<number>, examples: boolean) {
       <p id="status" class="status" aria-live="polite"></p>
       <nav id="search-tabs" class="page-tabs search-tabs" aria-label="搜尋範圍"></nav>
       <div id="charcard"></div>
+      <div id="home" class="home"></div>
       <ol id="results" class="results"></ol>`;
   }
   const ds = selectedDialects();
@@ -289,18 +307,30 @@ export function renderSearch(q: string, lv: Set<number>, examples: boolean) {
   if (!q.trim()) {
     status.textContent = `${idx.year} 年度客語能力認證詞彙・${idx.concepts.length} 個詞義、${idx.words.length} 個詞・目前範圍：${scope}`;
     $("#charcard").innerHTML = "";
+    renderHome($("#home"), ds, lv, scope, (w) => resultHtml({ word: w, level: 0, score: 0, via: "headword" }, ds, vm));
     drawInBatches(list, [], arriving);
     return shown();
   }
+  $("#home").innerHTML = "";
   if (examples) {
     $("#charcard").innerHTML = "";
     return void renderExampleResults(q, lv, ds, scope, arriving, shown);
   }
   void showCharCard(q.trim(), ds);
-  const { hits: all, total } = getSearcher().search(q, lv, ds);
+  const { hits: all, total: found } = getSearcher().search(q, lv, ds);
   const hits = all.slice(0, RESULT_LIMIT);
-  status.textContent = total ? `${total} 筆（${scope}）${total > hits.length ? `，顯示前 ${hits.length} 筆` : ""}` : `查無結果（${scope}）`;
-  drawInBatches(list, hits.map((h) => () => resultHtml(h, ds, vm)), arriving);
+  // The site's own words: the one typed in full before the list's words, others after them.
+  const extras = extraHits(q.trim(), lv, ds);
+  const exact = extras.filter((x) => x[1] === q.trim());
+  const rest = extras.filter((x) => x[1] !== q.trim());
+  const total = found + extras.length;
+  const shownCount = hits.length + extras.length;
+  status.textContent = total ? `${total} 筆（${scope}）${total > shownCount ? `，顯示前 ${shownCount} 筆` : ""}` : `查無結果（${scope}）`;
+  drawInBatches(
+    list,
+    [...exact.map((x) => () => extraHtml(x)), ...hits.map((h) => () => resultHtml(h, ds, vm)), ...rest.map((x) => () => extraHtml(x))],
+    arriving,
+  );
   shown();
 }
 
@@ -316,7 +346,7 @@ async function renderExampleResults(q: string, lv: Set<number>, ds: Set<number>,
   const hash = location.hash;
   let examples: SiteExample[];
   try {
-    const loading = loadExamples(0);
+    const loading = loadExamples();
     status.textContent = "例句載入中…";
     examples = await loading;
   } catch {

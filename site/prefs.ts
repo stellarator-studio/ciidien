@@ -63,3 +63,46 @@ export function dialectScope(d: number, vm: Map<number, Set<number>>): string {
   const places = chosenPlaces(d, vm);
   return places ? `${dialectName(d)}（${places.join("、")}）` : dialectName(d);
 }
+
+const DAILY_STORE = "ciidien.daily";
+/** How many words of the day the home page may list. */
+export const DAILY_COUNTS = [1, 5, 10, 25];
+const DAILY_DEFAULT = 5;
+
+/** Words of the day the home page lists (one of DAILY_COUNTS). */
+export function dailyCount(): number {
+  const n = Number(localStorage.getItem(DAILY_STORE));
+  return DAILY_COUNTS.includes(n) ? n : DAILY_DEFAULT;
+}
+
+export function saveDailyCount(n: number) {
+  localStorage.setItem(DAILY_STORE, String(n));
+}
+
+const RECENT_STORE = "ciidien.recent";
+/** Most words kept as seen lately. */
+export const RECENT_LIMIT = 10;
+
+/** The words whose pages were opened lately (IDs), the latest first. */
+export function recentWords(): number[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_STORE) ?? "[]") as unknown;
+    return Array.isArray(v) ? v.filter((x): x is number => Number.isInteger(x)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Word `id`'s page opened: it goes first among the recent words. */
+export function addRecent(id: number) {
+  const ids = [id, ...recentWords().filter((x) => x !== id)].slice(0, RECENT_LIMIT);
+  try {
+    localStorage.setItem(RECENT_STORE, JSON.stringify(ids));
+  } catch {
+    // Storage full or off: not kept.
+  }
+}
+
+export function clearRecent() {
+  localStorage.removeItem(RECENT_STORE);
+}
