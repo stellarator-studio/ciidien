@@ -268,3 +268,16 @@ describe("pinyinAlternatives", () => {
     expect(pinyinAlternatives("a b/c d", 3)).toEqual(["a b d", "a c d"]);
   });
 });
+
+describe("parseForms — a pattern's synonym standing for its last part", () => {
+  it("毋單淨…又過（還） is 毋單淨…還", () => {
+    expect(parseForms("dabu", "毋單淨…又過（還）", "mˇ dan+ ciangˋ... rhiuˋ goˋ (hanˇ)").forms).toEqual([
+      { hanzi: "毋單淨…又過", pinyin: "mˇ dan+ ciangˋ... rhiuˋ goˋ" },
+      { hanzi: "毋單淨…還", pinyin: "mˇ dan+ ciangˋ... hanˇ", synonym: true },
+    ]);
+  });
+  it("…項（町） is …町; a whole pattern synonym stays", () => {
+    expect(parseForms("raoping", "…項（町）", "...hongˊ(nenˇ)").forms[1]).toEqual({ hanzi: "…町", pinyin: "...nenˇ", synonym: true });
+    expect(parseForms("sixian", "拜…（禮拜…）", "bai... (liˊ bai...)").forms[1]).toEqual({ hanzi: "禮拜…", pinyin: "liˊ bai...", synonym: true });
+  });
+});

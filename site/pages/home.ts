@@ -4,9 +4,9 @@
  */
 import type { IndexWord } from "../../src/site-data.ts";
 import { extraWords, idx, levelsIn, wordsById } from "../data.ts";
-import { esc } from "../html.ts";
+import { BASE, esc } from "../html.ts";
 import { clearRecent, DAILY_COUNTS, dailyCount, recentWords, saveDailyCount } from "../prefs.ts";
-import { searchHash } from "../route.ts";
+import { searchHref } from "../route.ts";
 
 /** Searches to try: what is typed, what it shows, and whether in the examples. */
 const TRY: [string, string, boolean][] = [
@@ -63,7 +63,7 @@ function recentHtml(): string {
   const items = recentWords()
     .map((id) => {
       const hz = wordsById.get(id)?.[1] ?? extraWords.get(id)?.[1];
-      return hz ? `<a href="#/w/${id}">${esc(hz)}</a>` : "";
+      return hz ? `<a href="${BASE}w/${id}">${esc(hz)}</a>` : "";
     })
     .filter(Boolean);
   if (!items.length) return "";
@@ -77,7 +77,7 @@ function recentHtml(): string {
 export function renderHome(box: HTMLElement, ds: Set<number>, lv: Set<number>, scope: string, item: (w: IndexWord) => string) {
   const n = dailyCount();
   const words = dailyWords(n, ds, lv);
-  const tries = TRY.map(([q, what, ex]) => `<a href="${searchHash(q, lv, ex)}"><b>${esc(q)}</b><span>${esc(what)}</span></a>`).join("");
+  const tries = TRY.map(([q, what, ex]) => `<a href="${searchHref(q, lv, ex)}"><b>${esc(q)}</b><span>${esc(what)}</span></a>`).join("");
   const counts = DAILY_COUNTS.map((c) => `<button type="button" data-n="${c}" aria-pressed="${c === n}">${c}</button>`).join("");
   box.innerHTML = `
     <section class="home-intro">

@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 
-const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string; homepage: string };
 
 /** Short commit hash of the build, with 「+」 when the working tree has uncommitted changes. */
 function commit(): string {
@@ -19,9 +19,10 @@ const COMMIT = commit();
 /** This build, different for every build: the site compares it with version.json to see a newer one deployed. */
 const BUILD = `${pkg.version}-${COMMIT || "local"}-${Date.now().toString(36)}`;
 
-// Relative base so the site works under https://<user>.github.io/<repo>/.
+// The site's path on its host (package.json homepage: /ciidien/ on GitHub Pages). Pages have
+// addresses at any depth (w/123, list/0/1), so every URL of the site starts with it.
 export default defineConfig({
-  base: "./",
+  base: new URL(pkg.homepage).pathname,
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __APP_COMMIT__: JSON.stringify(COMMIT),

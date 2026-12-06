@@ -5,6 +5,8 @@
  * the top.
  */
 import { $, app } from "./ui.ts";
+import { ROUTE_CHANGE } from "./html.ts";
+import { here } from "./route.ts";
 
 interface View {
   y: number;
@@ -18,7 +20,7 @@ let viewTimer: number | undefined;
 
 export function saveView() {
   clearTimeout(viewTimer);
-  if (viewOf === undefined || viewOf !== location.hash) return;
+  if (viewOf === undefined || viewOf !== here()) return;
   const open = [...app().querySelectorAll("details")].flatMap((d, i) => (d.open ? [i] : []));
   const shown = app().querySelectorAll("#results > li").length;
   const view: View = { y: Math.round(window.scrollY), open, ...(shown ? { shown } : {}) };
@@ -38,21 +40,21 @@ const scheduleSaveView = () => {
 export const savedShown = (): number => (history.state as { view?: View } | null)?.view?.shown ?? 0;
 
 /** The page of the address is drawn as it stays (the search page updated in place): its view may be saved. */
-export const viewShown = () => void (viewOf = location.hash);
+export const viewShown = () => void (viewOf = here());
 
 /**
  * Show the page just drawn as it was left, or from the top: its sections unfolded again, `ready`
  * filling in what unfolding them loads, then its scroll position.
  */
 export async function showView(ready?: (opened: HTMLDetailsElement[]) => unknown) {
-  const hash = location.hash;
+  const addr = here();
   const v = (history.state as { view?: View } | null)?.view;
   if (v) {
     const ds = [...app().querySelectorAll("details")];
     ds.forEach((d, i) => (d.open = v.open.includes(i)));
     const opened = ds.filter((d) => d.open);
     if (opened.length && ready) await ready(opened);
-    if (location.hash !== hash) return;
+    if (here() !== addr) return;
   }
   window.scrollTo(0, v?.y ?? 0);
   viewShown();
@@ -80,7 +82,7 @@ export function setupViews() {
     true,
   );
   window.addEventListener("pagehide", saveView);
-  window.addEventListener("hashchange", () => {
+  window.addEventListener(ROUTE_CHANGE, () => {
     clearTimeout(viewTimer);
     viewOf = undefined;
   });

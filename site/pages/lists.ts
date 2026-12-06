@@ -1,4 +1,4 @@
-/** The 詞表 pages: the overview of a year's lists (#/lists) and one list (#/list/…). */
+/** The 詞表 pages: the overview of a year's lists (/lists) and one list (/list/…). */
 import { getOr } from "../../src/collections.ts";
 import { categoryName } from "../../src/model.ts";
 import {
@@ -32,8 +32,8 @@ import {
   type YearListsData,
 } from "../data.ts";
 import { examplesHtml } from "../examples.ts";
-import { esc } from "../html.ts";
-import { changesHash, errataHash, listHash, listsHash } from "../route.ts";
+import { BASE, esc } from "../html.ts";
+import { changesHref, errataHref, listHref, listsHref } from "../route.ts";
 import { UNLEVELED } from "../search.ts";
 import { app, chip, foldCard, loadForPage, pinyinHtml, placeGroups, SEP, showStatus } from "../ui.ts";
 import { showView } from "../views.ts";
@@ -57,17 +57,17 @@ const LISTS_TABS: [ListsTab, string, string][] = [
   ["changes", "異動紀錄", "和前一次公布的詞表相比，新增、刪除、改列和修改的詞條"],
   ["errata", "勘誤表", "整理原始檔時對錯字、缺漏、分類、詞性和造字所做的更正"],
 ];
-const tabHash = (t: ListsTab, y: number) => (t === "lists" ? listsHash(y) : t === "changes" ? changesHash(y) : errataHash(y));
+const tabHref = (t: ListsTab, y: number) => (t === "lists" ? listsHref(y) : t === "changes" ? changesHref(y) : errataHref(y));
 const tabYears = (t: ListsTab) => (t === "lists" ? listYears() : t === "changes" ? changeYears() : idx.errataYears);
 
 /**
  * Heading of the 詞表 pages: the tabs, a year's (one the year has not is greyed out), and the
  * years of the tab now shown, linking to `yearHref` (the same filters kept).
  */
-export function listsHead(tab: ListsTab, y: number, yearHref: (y: number) => string = (x) => tabHash(tab, x)): string {
+export function listsHead(tab: ListsTab, y: number, yearHref: (y: number) => string = (x) => tabHref(tab, x)): string {
   const tabs = LISTS_TABS.map(([t, label, title]) =>
     t === tab || tabYears(t).includes(y)
-      ? chip(tabHash(t, y), label, t === tab, title)
+      ? chip(tabHref(t, y), label, t === tab, title)
       : `<span aria-disabled="true" title="${editionLabel(y)} 年度沒有${esc(label)}">${esc(label)}</span>`,
   ).join("");
   return `<h1>各級各腔詞表</h1>
@@ -126,7 +126,7 @@ function listsHtml(m: ListsMatrix): string {
   const levelRows = idx.levels.map((name, l) => {
     const row = m.count[l];
     return `<tr${row ? "" : ` class="unpublished"`}><th scope="row">${esc(name)}</th>${columns
-      .map(([d, v], k) => cell(row?.[k] ?? 0, listHash(l, d, v, m.year), v ? varietyTitle(d, v, l) : source(l, d), sub(k)))
+      .map(([d, v], k) => cell(row?.[k] ?? 0, listHref(l, d, v, m.year), v ? varietyTitle(d, v, l) : source(l, d), sub(k)))
       .join("")}<td class="grp${row ? "" : " none"}">${row ? m.concepts[l] : "—"}</td></tr>`;
   });
   const totals = columns.map((_, k) => sum(m.count.map((r) => r?.[k] ?? 0)));
@@ -146,7 +146,7 @@ function listsHtml(m: ListsMatrix): string {
           const span = idx.varieties[d]?.length ?? 1;
           const n = m.unleveled!.perDialect[d]!;
           const attrs = `${span > 1 ? ` colspan="${span}"` : ""} class="grp${n ? "" : " none"}"`;
-          return n ? `<td${attrs}><a href="${listHash(UNLEVELED, d)}">${n}</a></td>` : `<td${attrs}>—</td>`;
+          return n ? `<td${attrs}><a href="${listHref(UNLEVELED, d)}">${n}</a></td>` : `<td${attrs}>—</td>`;
         })
         .join("")}<td class="grp" title="未分級的詞數（各腔共有的詞算一個）">${m.unleveled.words}</td></tr>`
     : "";
@@ -194,7 +194,7 @@ function listsHtml(m: ListsMatrix): string {
 async function listsFor(y: number): Promise<YearListsData | undefined> {
   if (y === idx.year) return latestLists();
   if (!publishedLevels(y).length) {
-    showStatus(`沒有 ${editionLabel(y)} 年度的詞表。<a href="#/lists">看 ${idx.year} 年度詞表</a>`);
+    showStatus(`沒有 ${editionLabel(y)} 年度的詞表。<a href="${BASE}lists">看 ${idx.year} 年度詞表</a>`);
     return undefined;
   }
   return loadForPage(() => loadPastLists(y), "詞表");
@@ -219,7 +219,7 @@ function unleveledCounts(): ListsMatrix["unleveled"] {
  */
 export async function renderLists(y: number) {
   const latest = y === idx.year;
-  document.title = `${latest ? "" : `${editionLabel(y)} 年度`}各級各腔詞表・植碘 ciidien`;
+  document.title = `${latest ? "" : `${editionLabel(y)} 年度`}各級各腔詞表｜植碘 ciidien`;
   const p = await listsFor(y);
   if (!p) return;
   const columns = listColumns();
@@ -243,30 +243,30 @@ export async function renderLists(y: number) {
 /** Chips and heading of a list page; `sections` are its category groups. */
 function listPageHtml(year: number, level: number, d: number, v: number, n: number, sections: string[]): string {
   const title = `${levelName(level)}・${dialectName(d)}${v ? `（${varietyName(d, v)}）` : ""}`;
-  document.title = `${year === idx.year ? "" : `${listYear(year, level)} 年度`}${title}詞表・植碘 ciidien`;
+  document.title = `${year === idx.year ? "" : `${listYear(year, level)} 年度`}${title}詞表｜植碘 ciidien`;
   const latest = year === idx.year;
   // Another year: the same list when that year published it, else that year's overview.
-  const sameList = (y: number) => (level !== UNLEVELED && publishedLevels(y).includes(level) ? listHash(level, d, v, y) : y === idx.year ? listHash(level, d, v) : listsHash(y));
+  const sameList = (y: number) => (level !== UNLEVELED && publishedLevels(y).includes(level) ? listHref(level, d, v, y) : y === idx.year ? listHref(level, d, v) : listsHref(y));
   // One row: a dialect with local varieties is a group of their buttons, named under it
   // (四縣：苗栗 六堆 美濃); the unleveled words have no variety lists.
   const places =
     level === UNLEVELED
-      ? `<nav class="chips" aria-label="腔">${idx.dialects.map((x, i) => chip(listHash(level, i, 0, year), x.name, i === d)).join("")}</nav>`
+      ? `<nav class="chips" aria-label="腔">${idx.dialects.map((x, i) => chip(listHref(level, i, 0, year), x.name, i === d)).join("")}</nav>`
       : placeGroups("chips", "腔與地方", (i, k) => {
           const name = idx.dialects[i]!.name;
-          if (k === undefined) return chip(listHash(level, i, 0, year), name, i === d);
+          if (k === undefined) return chip(listHref(level, i, 0, year), name, i === d);
           const place = idx.varieties[i]![k]!.name;
-          return chip(listHash(level, i, k, year), place, i === d && k === v, `${name}・${place}`);
+          return chip(listHref(level, i, k, year), place, i === d && k === v, `${name}・${place}`);
         });
   return `
     <article class="lists">
-      <a class="back" href="${listsHash(year)}">← ${latest ? "" : `${editionLabel(year)} 年度`}各級各腔詞表</a>
+      <a class="back" href="${listsHref(year)}">← ${latest ? "" : `${editionLabel(year)} 年度`}各級各腔詞表</a>
       <h1>${esc(title)}</h1>
       ${yearChips(year, sameList, listYears())}
       ${places}
       <nav class="chips small" aria-label="級別">${publishedLevels(year)
-        .map((l) => chip(listHash(l, d, v, year), LEVEL_SHORT[l]!, l === level, idx.levels[l]))
-        .join("")}${latest ? chip(listHash(UNLEVELED, d), UNLEVELED_NAME, level === UNLEVELED, UNLEVELED_TITLE) : ""}</nav>
+        .map((l) => chip(listHref(l, d, v, year), LEVEL_SHORT[l]!, l === level, idx.levels[l]))
+        .join("")}${latest ? chip(listHref(UNLEVELED, d), UNLEVELED_NAME, level === UNLEVELED, UNLEVELED_TITLE) : ""}</nav>
       <p class="status">${level === UNLEVELED ? year : listYear(year, level)} 年度・${n} ${level === UNLEVELED ? "個詞" : "個詞條"}${
         latest ? "" : `。詞連到 ${idx.year} 年度的詞條頁；沒有連結的詞 ${idx.year} 年度已不在詞表上`
       }</p>
@@ -306,11 +306,11 @@ function renderUnleveledList(d: number) {
     const [, code, , gloss] = idx.concepts[ci]!;
     const p = readingIn(w, d);
     const head = headwordOf(ci, d) ?? (wordsByConcept.get(ci) ?? []).find(certified);
-    const of = head ? `<span class="of">「<a href="#/w/${head[0]}">${esc(head[1])}</a>」的其他說法</span>` : "";
+    const of = head ? `<span class="of">「<a href="${BASE}w/${head[0]}">${esc(head[1])}</a>」的其他說法</span>` : "";
     const rd = p ? pinyinHtml(p, d) : w[6]?.includes(d) ? `<span class="fp none">見於詞義說明</span>` : pinyinHtml("", d);
     out.add(
       `出自${idx.levels[idx.concepts[ci]![0]] ?? "?"}詞義`,
-      `<li><span class="code">${esc(code)}</span><div><a class="hw" href="#/w/${w[0]}">${esc(w[1])}</a>${rd}${of}</div><span class="gl">${esc(gloss)}</span></li>`,
+      `<li><span class="code">${esc(code)}</span><div><a class="hw" href="${BASE}w/${w[0]}">${esc(w[1])}</a>${rd}${of}</div><span class="gl">${esc(gloss)}</span></li>`,
     );
     n++;
   }
@@ -340,7 +340,7 @@ export async function renderList(year: number, level: number, d: number, v: numb
   const latest = year === idx.year;
   if (level === UNLEVELED || v >= (idx.varieties[d] ?? []).length) v = 0;
   if (d >= idx.dialects.length || !((latest && level === UNLEVELED) || publishedLevels(year).includes(level))) {
-    showStatus(latest ? `找不到這份詞表。<a href="#/lists">看全部詞表</a>` : `沒有這份詞表。<a href="${listsHash(year)}">看 ${editionLabel(year)} 年度詞表</a>`);
+    showStatus(latest ? `找不到這份詞表。<a href="${BASE}lists">看全部詞表</a>` : `沒有這份詞表。<a href="${listsHref(year)}">看 ${editionLabel(year)} 年度詞表</a>`);
     return;
   }
   if (level === UNLEVELED) return renderUnleveledList(d);
@@ -358,7 +358,7 @@ export async function renderList(year: number, level: number, d: number, v: numb
     const word = (h: string, id: number, cls = "hw") => {
       const now = wordsById.get(id);
       const tip = now && now[1] !== h ? ` title="${idx.year} 年度寫作「${esc(now[1])}」"` : "";
-      return now ? `<a class="${cls}" href="#/w/${id}"${tip}>${esc(h)}</a>` : `<span class="${cls} gone" title="${idx.year} 年度已不在詞表上">${esc(h)}</span>`;
+      return now ? `<a class="${cls}" href="${BASE}w/${id}"${tip}>${esc(h)}</a>` : `<span class="${cls} gone" title="${idx.year} 年度已不在詞表上">${esc(h)}</span>`;
     };
     // Wordings in （） beside the headword (屁（屁卵）) or the local variety's wordings (【跌撇（毋見撇）】),
     // as the list writes them.
@@ -413,7 +413,7 @@ function otherPlacesHtml(p: YearListsData, ci: number, d: number, v: number, sho
   if (!said.size) return "";
   return `<span class="others">${[...said]
     .map(([h, { tags, id }]) => {
-      const word = wordsById.has(id) ? `<a href="#/w/${id}">${esc(h)}</a>` : esc(h);
+      const word = wordsById.has(id) ? `<a href="${BASE}w/${id}">${esc(h)}</a>` : esc(h);
       return `<span class="other"><span class="variety">${esc(tags.join("・"))}</span>${word}</span>`;
     })
     .join("")}</span>`;

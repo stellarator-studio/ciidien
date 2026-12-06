@@ -1,5 +1,9 @@
-/** Addresses of the pages (#/…): reading the address, writing one, and drawing the page again. */
+/**
+ * Addresses of the pages (BASE + w/<id>, lists/115 …, the search page BASE?q=…): reading the
+ * address, writing one, going to one without loading the page again, and drawing the page.
+ */
 import { editionOf, idx } from "./data.ts";
+import { BASE, ROUTE_CHANGE } from "./html.ts";
 import { UNLEVELED } from "./search.ts";
 
 export interface Route {
@@ -27,7 +31,7 @@ const lvParam = (l: number) => (l === UNLEVELED ? "n" : String(l));
 const parseLv = (s: string) => (s === "n" ? UNLEVELED : Number(s));
 
 export function parseRoute(): Route {
-  const r = parseHash();
+  const r = parseAddress();
   // The 詞表 pages are by edition: a year of one (113 of 113・114) is the edition's page.
   if (r.year !== undefined && idx) r.year = editionOf(r.year);
   return r;
@@ -39,10 +43,22 @@ function yearPage(path: string, name: string): number | undefined | null {
   return m ? (m[1] ? Number(m[1]) : undefined) : null;
 }
 
-function parseHash(): Route {
-  const h = location.hash.replace(/^#/, "") || "/";
-  const [path = "", qs = ""] = h.split("?");
-  const params = new URLSearchParams(qs);
+/** The address of the page shown, for telling whether another page is shown by now. */
+export const here = () => location.pathname + location.search;
+
+/**
+ * The page's path within the site, from "/": without BASE, and without the ".html" or final slash
+ * GitHub Pages may leave on the address of a page file (w/123.html).
+ */
+function sitePath(): string {
+  const p = location.pathname;
+  const path = p.startsWith(BASE) ? p.slice(BASE.length - 1) : `${p}/` === BASE ? "/" : p;
+  return path.replace(/\.html$/, "").replace(/(.)\/$/, "$1");
+}
+
+function parseAddress(): Route {
+  const path = sitePath();
+  const params = new URLSearchParams(location.search);
   if (path.startsWith("/w/")) {
     // ?d=<dialect>: the dialect the word was reached from (an example's), its tab and row shown
     const d = params.get("d");
@@ -76,28 +92,28 @@ function parseHash(): Route {
   return { page: "search", q: params.get("q") ?? "", lv, examples: params.get("in") === "ex" };
 }
 
-export function searchHash(q: string, lv: Set<number>, examples = false) {
+export function searchHref(q: string, lv: Set<number>, examples = false) {
   const p = new URLSearchParams();
   if (q) p.set("q", q);
   if (lv.size) p.set("lv", [...lv].sort((a, b) => a - b).map(lvParam).join(","));
   if (examples) p.set("in", "ex");
   const s = p.toString();
-  return `#/${s ? `?${s}` : ""}`;
+  return `${BASE}${s ? `?${s}` : ""}`;
 }
 
-/** `#/<name>` for the latest year, `#/<name>/<year>` for an earlier one. */
-const yearHash = (name: string, y: number) => `#/${name}${y === idx.year ? "" : `/${y}`}`;
+/** `<name>` for the latest year, `<name>/<year>` for an earlier one. */
+const yearHref = (name: string, y: number) => `${BASE}${name}${y === idx.year ? "" : `/${y}`}`;
 
 /** A list page; `year` only for an earlier year. */
-export const listHash = (l: number, d: number, v = 0, year = idx.year) =>
-  `#/list/${year === idx.year ? "" : `${year}/`}${lvParam(l)}/${d}${v ? `/${v}` : ""}`;
-export const listsHash = (y: number) => yearHash("lists", y);
-export const errataHash = (y: number) => yearHash("errata", y);
-export const changesHash = (y: number, lv = -1, d = -1) => {
+export const listHref = (l: number, d: number, v = 0, year = idx.year) =>
+  `${BASE}list/${year === idx.year ? "" : `${year}/`}${lvParam(l)}/${d}${v ? `/${v}` : ""}`;
+export const listsHref = (y: number) => yearHref("lists", y);
+export const errataHref = (y: number) => yearHref("errata", y);
+export const changesHref = (y: number, lv = -1, d = -1) => {
   const q = new URLSearchParams();
   if (lv >= 0) q.set("lv", String(lv));
   if (d >= 0) q.set("d", String(d));
-  return `${yearHash("changes", y)}${q.toString() ? `?${q}` : ""}`;
+  return `${yearHref("changes", y)}${q.toString() ? `?${q}` : ""}`;
 };
 
 let renderPage: () => Promise<void> = async () => {};
@@ -107,3 +123,46 @@ export const onRender = (f: () => Promise<void>) => void (renderPage = f);
 
 /** Draws the page of the address again (after a filter changed it, or the address was replaced). */
 export const render = () => renderPage();
+
+/** Shows the page at `url` (BASE + …): a new history entry, or in place of this one (`replace`). */
+export function navigate(url: string, replace = false) {
+  if (replace) history.replaceState(null, "", url);
+  else history.pushState(null, "", url);
+  window.dispatchEvent(new Event(ROUTE_CHANGE));
+  void render();
+}
+
+/** A link's address when it is a page of this site (under BASE, not a file such as data/….json). */
+function sitePage(a: HTMLAnchorElement): string | undefined {
+  if (a.target || a.hasAttribute("download")) return undefined;
+  const u = new URL(a.href);
+  if (u.origin !== location.origin || !(u.pathname.startsWith(BASE) || `${u.pathname}/` === BASE)) return undefined;
+  if (/\.\w+$/.test(u.pathname) || (u.hash && u.pathname === location.pathname && u.search === location.search)) return undefined;
+  return u.pathname + u.search;
+}
+
+/**
+ * The site's links show their page without loading it again; back and forward draw the page of
+ * their entry. An address of the old form (BASE#/w/123, as the addresses were at first) is shown at its new one.
+ */
+export function setupNavigation() {
+  document.addEventListener("click", (ev) => {
+    if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    const a = (ev.target as Element).closest?.<HTMLAnchorElement>("a[href]");
+    const url = a && sitePage(a);
+    if (!url) return;
+    ev.preventDefault();
+    if (url !== here()) navigate(url);
+  });
+  window.addEventListener("popstate", () => {
+    window.dispatchEvent(new Event(ROUTE_CHANGE));
+    void render();
+  });
+  window.addEventListener("hashchange", () => {
+    const old = oldAddress();
+    if (old) navigate(old, true);
+  });
+}
+
+/** The new address of an old one (BASE#/w/123 → BASE + w/123); undefined when it is not old. */
+export const oldAddress = () => (location.hash.startsWith("#/") ? BASE + location.hash.slice(2) : undefined);

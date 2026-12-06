@@ -8,8 +8,9 @@ import { analyze, type LexWord } from "./analyze.ts";
 import { extraWords, lexiconFor, wordsById } from "./data.ts";
 import { dialectsOfBits, matchRanges, type ExampleHit } from "./example-search.ts";
 import type { SiteExample } from "../src/site-data.ts";
-import { esc, exampleItem, wordHash } from "./html.ts";
+import { esc, exampleItem, wordHref } from "./html.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
+import { playButton, type Clip } from "./audio.ts";
 
 /** `text[start, end)` escaped, the parts inside `marks` (sorted ranges) in <mark>. */
 function marked(text: string, start: number, end: number, marks: [number, number][]): string {
@@ -50,21 +51,25 @@ export function segmentedHtml(text: string, ds: Set<number>, marks: [number, num
       const id = sorted.find((x) => wordsById.has(x.id) || extraWords.has(x.id))?.id;
       if (id === undefined) return inner;
       // Its card (site/wordtip.ts): the word it links to, read in the example's dialects.
-      return `<a class="w" href="${wordHash(id, d)}" data-w="${id}"${ds.size ? ` data-ds="${[...ds].sort((a, b) => a - b).join(",")}"` : ""}>${inner}</a>`;
+      return `<a class="w" href="${wordHref(id, d)}" data-w="${id}"${ds.size ? ` data-ds="${[...ds].sort((a, b) => a - b).join(",")}"` : ""}>${inner}</a>`;
     })
     .join("");
 }
 
+/** An example as listed: [text, translation, tag, its 客委會 recording]. */
+export type ExampleRow = [string, string, string, Clip?];
+
 /**
- * Examples ([text, translation, tag]) of dialect `d` in a list, split into words: the hanzi `hanzi`
+ * Examples (ExampleRow) of dialect `d` in a list, split into words: the hanzi `hanzi`
  * (the word or headwords shown) marked, their words `self` not linked. A translation the same as
  * the text is left out.
  */
-export function examplesHtml(examples: [string, string, string][], d: number, hanzi: string[], self: number[], cls: string, attrs = ""): string {
+export function examplesHtml(examples: ExampleRow[], d: number, hanzi: string[], self: number[], cls: string, attrs = ""): string {
   const ds = new Set([d]);
-  const items = examples.map(([t, tr, tag]) => {
+  const items = examples.map(([t, tr, tag, clip]) => {
     const marks = hanzi.flatMap((h) => matchRanges(t, h)).sort((a, b) => a[0] - b[0]);
-    return exampleItem(segmentedHtml(t, ds, marks, self), tag, tr && tr !== t ? esc(tr) : "");
+    const play = clip ? playButton([clip], "播放例句") : "";
+    return exampleItem(segmentedHtml(t, ds, marks, self) + play, tag, tr && tr !== t ? esc(tr) : "");
   });
   return `<ul class="${cls}"${attrs}>${items.join("")}</ul>`;
 }

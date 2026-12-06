@@ -1,10 +1,10 @@
-/** 音韻 (#/phonology), 單字 (#/c/<hanzi>) and the 字卡 above the search results (site/sounds.ts). */
+/** 音韻 (/phonology), 單字 (/c/<hanzi>) and the 字卡 above the search results (site/sounds.ts). */
 import type { SiteChars } from "../../src/site-data.ts";
 import { cached, fetchData, idx, wordsById } from "../data.ts";
 import { esc } from "../html.ts";
 import { selectedDialects } from "../prefs.ts";
 import { parseRoute } from "../route.ts";
-import { charCardHtml, charHash, charPageHtml, PHONOLOGY_PARTS, phonologyHtml, type SoundsContext } from "../sounds.ts";
+import { charCardHtml, charHref, charPageHtml, PHONOLOGY_PARTS, phonologyHtml, type SoundsContext } from "../sounds.ts";
 import { app, loadForPage } from "../ui.ts";
 import { showView } from "../views.ts";
 
@@ -48,13 +48,13 @@ export async function showCharCard(q: string, ds: Set<number>) {
 /** Links to the 單字 pages of a word's hanzi (each once), under its headword. */
 export function charLinks(hanzi: string): string {
   const cs = [...new Set([...hanzi].filter((c) => ONE_HANZI.test(c)))];
-  return cs.length ? `<p class="chars">單字${cs.map((c) => `<a href="${charHash(c)}">${esc(c)}</a>`).join("")}</p>` : "";
+  return cs.length ? `<p class="chars">單字${cs.map((c) => `<a href="${charHref(c)}">${esc(c)}</a>`).join("")}</p>` : "";
 }
 
-/** The 音韻 page at its part (#/phonology/<part>; 聲母 when none or unknown). */
+/** The 音韻 page at its part (/phonology/<part>; 聲母 when none or unknown). */
 export async function renderPhonology(key?: string) {
   const part = PHONOLOGY_PARTS.find((p) => p.id === key) ?? PHONOLOGY_PARTS[0];
-  document.title = `${part.name}・音韻・植碘 ciidien`;
+  document.title = `${part.name}・音韻｜植碘 ciidien`;
   const ctx = await loadForPage(soundsContext);
   if (!ctx) return;
   const { html, ready } = phonologyHtml(ctx, part.id);
@@ -64,7 +64,7 @@ export async function renderPhonology(key?: string) {
 }
 
 export async function renderChar(c: string) {
-  document.title = `${c}・單字・植碘 ciidien`;
+  document.title = `${c}・單字｜植碘 ciidien`;
   const ctx = await loadForPage(soundsContext);
   if (!ctx) return;
   // With one dialect chosen in the search filter, its tab opens first.

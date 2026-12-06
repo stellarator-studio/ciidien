@@ -1,10 +1,10 @@
-/** 文章分析 (#/analyze): Hakka text split into the certified words, each marked with its level. */
+/** 文章分析 (/analyze): Hakka text split into the certified words, each marked with its level. */
 import { getOr } from "../../src/collections.ts";
 import { analyze, tokenAt, type Token } from "../analyze.ts";
 import { glossOf, idx, levelName, levelShort, levelsIn, lexiconFor, SUPPLEMENT_NAME, SUPPLEMENT_TITLE, UNLEVELED_TITLE, wordsById } from "../data.ts";
-import { esc } from "../html.ts";
+import { BASE, esc } from "../html.ts";
 import { selectedDialects, toggleDialect } from "../prefs.ts";
-import { searchHash } from "../route.ts";
+import { searchHref } from "../route.ts";
 import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { $, app, dialectButtons, levelBadge, levelChip, levelClass, readingsHtml } from "../ui.ts";
 import { showView } from "../views.ts";
@@ -37,18 +37,18 @@ function backdropHtml(tokens: Token[], cur: number): string {
 function tokenCard(t: Token | undefined, ds: Set<number>): string {
   if (!t) return `<p class="hint">點文中的詞，這裡會顯示它的級別、讀音和詞義。</p>`;
   if (t.kind === "unknown") {
-    return `<p><span class="hw">${esc(t.text)}</span><span class="badge unk">未收錄</span>這個字不在認證詞彙裡（也不屬於任何詞）。<a href="${searchHash(t.text, new Set())}">搜尋含「${esc(t.text)}」的詞</a></p>`;
+    return `<p><span class="hw">${esc(t.text)}</span><span class="badge unk">未收錄</span>這個字不在認證詞彙裡（也不屬於任何詞）。<a href="${searchHref(t.text, new Set())}">搜尋含「${esc(t.text)}」的詞</a></p>`;
   }
   if (t.kind !== "word") return "";
   return t.words
     .map((lw) => {
       const w = wordsById.get(lw.id);
-      if (!w) return `<div class="cand"><a class="hw" href="#/w/${lw.id}">${esc(lw.hanzi)}</a>${levelChip(SUPPLEMENT)}<span class="gl">${esc(SUPPLEMENT_TITLE)}</span></div>`;
+      if (!w) return `<div class="cand"><a class="hw" href="${BASE}w/${lw.id}">${esc(lw.hanzi)}</a>${levelChip(SUPPLEMENT)}<span class="gl">${esc(SUPPLEMENT_TITLE)}</span></div>`;
       const levels = levelsIn(w, ds);
       const tags = levels.length ? levels.map(levelBadge).join("") : levelChip(UNLEVELED);
       const rd = readingsHtml(w, ds);
       const old = lw.old ? `<span class="via" title="以前的詞表寫作「${esc(lw.hanzi)}」">舊用字「${esc(lw.hanzi)}」</span>` : "";
-      return `<div class="cand"><a class="hw" href="#/w/${w[0]}">${esc(w[1])}</a>${tags}${old}
+      return `<div class="cand"><a class="hw" href="${BASE}w/${w[0]}">${esc(w[1])}</a>${tags}${old}
         ${rd ? `<span class="rds">${rd}</span>` : ""}<span class="gl">${esc(glossOf(w))}</span></div>`;
     })
     .join("");
@@ -94,26 +94,26 @@ function summaryHtml(tokens: Token[]): string {
     .map((l) => {
       const items = [...groups.get(l)!.values()].map(({ text, ids, old, n }) => {
         const count = n > 1 ? `<span class="n">×${n}</span>` : "";
-        if (l === SUPPLEMENT) return `<li><a class="hw" href="#/w/${ids[0]}" title="${esc(SUPPLEMENT_TITLE)}">${esc(text)}</a>${count}</li>`;
+        if (l === SUPPLEMENT) return `<li><a class="hw" href="${BASE}w/${ids[0]}" title="${esc(SUPPLEMENT_TITLE)}">${esc(text)}</a>${count}</li>`;
         const words = ids.map((id) => wordsById.get(id)!);
-        const more = words.length > 1 ? words.slice(1).map((w, k) => `<a class="alt" href="#/w/${w[0]}" title="${esc(glossOf(w))}">${k + 2}</a>`).join("") : "";
+        const more = words.length > 1 ? words.slice(1).map((w, k) => `<a class="alt" href="${BASE}w/${w[0]}" title="${esc(glossOf(w))}">${k + 2}</a>`).join("") : "";
         const gloss = [...new Set(words.map(glossOf))].join("／");
         const now = old ? `<span class="now" title="舊用字">（今作「${esc(words[0]![1])}」）</span>` : "";
-        return `<li><a class="hw" href="#/w/${words[0]![0]}" title="${esc(gloss)}">${esc(text)}</a>${now}${more}${count}<span class="gl">${esc(gloss)}</span></li>`;
+        return `<li><a class="hw" href="${BASE}w/${words[0]![0]}" title="${esc(gloss)}">${esc(text)}</a>${now}${more}${count}<span class="gl">${esc(gloss)}</span></li>`;
       });
       return `<section class="lvgroup"><h2><span class="swatch ${levelClass(l)}"></span>${esc(levelName(l))}<span class="count">${items.length} 詞</span></h2><ol class="vocab">${items.join("")}</ol></section>`;
     });
   if (unknown.size) {
     sections.push(`<section class="lvgroup"><h2><span class="swatch unk"></span>未收錄的字<span class="count">${unknown.size} 字</span></h2>
       <p class="unknown-chars">${[...unknown]
-        .map(([c, n]) => `<a href="${searchHash(c, new Set())}" title="搜尋含「${esc(c)}」的詞">${esc(c)}</a>${n > 1 ? `<span class="n">×${n}</span>` : ""}`)
+        .map(([c, n]) => `<a href="${searchHref(c, new Set())}" title="搜尋含「${esc(c)}」的詞">${esc(c)}</a>${n > 1 ? `<span class="n">×${n}</span>` : ""}`)
         .join("")}</p></section>`);
   }
   return head + sections.join("");
 }
 
 export function renderAnalyze() {
-  document.title = "文章分析・植碘 ciidien";
+  document.title = "文章分析｜植碘 ciidien";
   const legend = levelOrder()
     .map((l) => `<button type="button" data-focus="${l}" title="${esc(l === UNLEVELED ? UNLEVELED_TITLE : l === SUPPLEMENT ? SUPPLEMENT_TITLE : idx.levels[l]!)}"><span class="swatch ${levelClass(l)}"></span>${levelShort(l)}</button>`)
     .join("");

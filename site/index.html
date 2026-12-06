@@ -12,12 +12,12 @@
   <body>
     <header class="site">
       <div class="brand-wrap">
-        <a class="logo-link" href="#/" tabindex="-1" aria-hidden="true"><img class="logo" src="/logo.svg" alt="" width="28" height="28" /></a>
-        <a class="brand" href="#/">植碘 <span>ciidien</span></a>
-        <a class="ver" href="#/about"></a>
+        <a class="logo-link" href="%BASE_URL%" tabindex="-1" aria-hidden="true"><img class="logo" src="/logo.svg" alt="" width="28" height="28" /></a>
+        <a class="brand" href="%BASE_URL%">植碘 <span>ciidien</span></a>
+        <a class="ver" href="%BASE_URL%about"></a>
       </div>
       <!-- One search box for every page: in the header on wide screens, fixed at the bottom on phones. -->
-      <form class="searchbar" role="search" action="#/">
+      <form class="searchbar" role="search" action="%BASE_URL%">
         <input id="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
           placeholder="漢字、拼音（免聲調）或華語" aria-label="搜尋" />
         <!-- Dialect and level filters, on the search page only; filled by main.ts. Wide screens open
@@ -35,10 +35,10 @@
         </div>
       </form>
       <nav class="links">
-        <a class="nav" href="#/analyze">分析</a>
-        <a class="nav" href="#/lists">詞表</a>
-        <a class="nav" href="#/phonology">音韻</a>
-        <a class="nav" href="#/about">關於</a>
+        <a class="nav" href="%BASE_URL%analyze">分析</a>
+        <a class="nav" href="%BASE_URL%lists">詞表</a>
+        <a class="nav" href="%BASE_URL%phonology">音韻</a>
+        <a class="nav" href="%BASE_URL%about">關於</a>
       </nav>
       <!-- The same menu at the header's right, for wide screens on the pages with readings but no search
            box (詞表, 分析); phones keep the bottom bar's, without the box. -->

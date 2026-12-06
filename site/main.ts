@@ -3,6 +3,7 @@
  * site/data.ts, the addresses in site/route.ts, coming back to a page as it was left in site/views.ts.
  */
 import "./style.css";
+import { BASE } from "./html.ts";
 import { idx, loadIndex } from "./data.ts";
 import { renderAbout, versionText } from "./pages/about.ts";
 import { renderAnalyze } from "./pages/analyze.ts";
@@ -13,10 +14,11 @@ import { renderList, renderLists } from "./pages/lists.ts";
 import { buildIndexWhenIdle, renderSearch, setupFilters, setupSearchBox, syncSearchBox } from "./pages/search.ts";
 import { renderChar, renderPhonology } from "./pages/sounds.ts";
 import { setupToneControls } from "./pinyin.ts";
-import { onRender, parseRoute, render } from "./route.ts";
+import { oldAddress, onRender, parseRoute, render, setupNavigation } from "./route.ts";
 import { $, showStatus } from "./ui.ts";
 import { setupWordTips } from "./wordtip.ts";
 import { setupViews } from "./views.ts";
+import { setupAudio } from "./audio.ts";
 
 async function renderPage() {
   const r = parseRoute();
@@ -77,27 +79,36 @@ async function checkForUpdate() {
   if (Date.now() - lastUpdateCheck < 60_000) return;
   lastUpdateCheck = Date.now();
   try {
-    const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
+    const r = await fetch(`${BASE}version.json?t=${Date.now()}`, { cache: "no-store" });
     if (!r.ok) return;
     const { build } = (await r.json()) as { build?: string };
     // Once per build: if the reload still gets the old page, wait for the next build.
     if (!build || build === __APP_BUILD__ || sessionStorage.getItem(RELOADED_STORE) === build) return;
     sessionStorage.setItem(RELOADED_STORE, build);
-    location.replace(`${location.pathname}?v=${encodeURIComponent(build)}${location.hash}`);
+    const u = new URL(location.href);
+    u.searchParams.set("v", build);
+    location.replace(u.href);
   } catch {
     // Offline, or no version.json (vite dev server): keep this build.
   }
 }
 
 function watchForUpdates() {
-  // The query of a reload (checkForUpdate) is only for the cache: off the address bar again.
-  if (location.search) history.replaceState(null, "", `${location.pathname}${location.hash}`);
+  // The v= of a reload (checkForUpdate) is only for the cache: off the address bar again.
+  const u = new URL(location.href);
+  if (u.searchParams.has("v")) {
+    u.searchParams.delete("v");
+    history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+  }
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && void checkForUpdate());
   window.addEventListener("pageshow", (e) => e.persisted && void checkForUpdate());
   void checkForUpdate();
 }
 
 async function boot() {
+  // A link of the old form (BASE#/w/123): the page at its address now.
+  const old = oldAddress();
+  if (old) history.replaceState(null, "", old);
   watchForUpdates();
   try {
     await loadIndex();
@@ -113,10 +124,13 @@ async function boot() {
   setupFilters();
   setupToneControls();
   setupWordTips();
+  setupAudio();
   trackSearchBarHeight();
   onRender(renderPage);
-  window.addEventListener("hashchange", () => void render());
+  setupNavigation();
   await render();
+  // The page file's summary is drawn over by now: the next pages show 「載入中…」 again.
+  $("#app").removeAttribute("data-ssg");
 }
 
 void boot();

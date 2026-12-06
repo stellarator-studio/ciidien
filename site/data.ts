@@ -7,6 +7,7 @@ import { getOr, pushTo } from "../src/collections.ts";
 import { SYNONYM_BIT, type DetailChunk, type ExtraWord, type DetailEntry, type HistoryChunk, type IndexWord, type OldHanzi, type PackedHistoryStep, type SiteExample, type SiteIndex, type YearLists } from "../src/site-data.ts";
 import { makeLexicon, type LexWord, type Lexicon } from "./analyze.ts";
 import type { HistoryContext } from "./history.ts";
+import { BASE } from "./html.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 
 export const LEVEL_SHORT = ["基礎", "初級", "中級", "中高", "高級"];
@@ -31,7 +32,7 @@ export const varietyHeads = new Map<number, [number, number, number][]>();
 export const synonymHeads = new Map<number, [number, number, number][]>();
 
 /** A data file's URL, with the build so a new build never reads files of an older one from the cache. */
-const dataUrl = (path: string) => `data/${path}?v=${__APP_BUILD__}`;
+const dataUrl = (path: string) => `${BASE}data/${path}?v=${__APP_BUILD__}`;
 
 /** data/<path>: `missing` when the file is not there, else an error. */
 export async function fetchData<T>(path: string, missing?: T): Promise<T> {

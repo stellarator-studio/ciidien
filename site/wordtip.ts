@@ -6,7 +6,7 @@
  * second tap on the word opens the page, a tap elsewhere closes it.
  */
 import { extraWords, glossOf, levelsIn, SUPPLEMENT_TITLE, wordsById } from "./data.ts";
-import { esc } from "./html.ts";
+import { esc, ROUTE_CHANGE } from "./html.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 import { levelBadge, levelChip, readingsHtml } from "./ui.ts";
 
@@ -101,5 +101,5 @@ export function setupWordTips() {
     if (ev.key === "Escape") hide();
   });
   window.addEventListener("scroll", hide, { passive: true, capture: true });
-  window.addEventListener("hashchange", hide);
+  window.addEventListener(ROUTE_CHANGE, hide);
 }
