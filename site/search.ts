@@ -5,6 +5,8 @@ import type { IndexWord, SiteIndex } from "../src/site-data.ts";
 
 /** Level filter value for words not on the certified list (they have no level of their own). */
 export const UNLEVELED = -1;
+/** The level of the words this site adds (SiteIndex.extraWords): on no list, after UNLEVELED. */
+export const SUPPLEMENT = -2;
 
 export interface Indexed {
   w: IndexWord;

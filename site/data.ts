@@ -4,19 +4,23 @@
  * every page asks.
  */
 import { getOr, pushTo } from "../src/collections.ts";
-import { SYNONYM_BIT, type DetailChunk, type DetailEntry, type HistoryChunk, type IndexWord, type OldHanzi, type PackedHistoryStep, type SiteIndex, type YearLists } from "../src/site-data.ts";
+import { SYNONYM_BIT, type DetailChunk, type ExtraWord, type DetailEntry, type HistoryChunk, type IndexWord, type OldHanzi, type PackedHistoryStep, type SiteExample, type SiteIndex, type YearLists } from "../src/site-data.ts";
 import { makeLexicon, type LexWord, type Lexicon } from "./analyze.ts";
 import type { HistoryContext } from "./history.ts";
-import { UNLEVELED } from "./search.ts";
+import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 
 export const LEVEL_SHORT = ["基礎", "初級", "中級", "中高", "高級"];
 export const UNLEVELED_NAME = "未分級";
 export const UNLEVELED_TITLE = "不在認證詞彙表上的其他說法：地方說法【】裡的同義說法、詞義說明提到的說法";
+export const SUPPLEMENT_NAME = "本站補充";
+export const SUPPLEMENT_TITLE = "不在認證詞彙表上：本站依例句補充的詞，原資料沒有讀音和詞義";
 export const DOWNLOAD_PAGE = "https://elearning.hakka.gov.tw/hakka/mooc/download.php";
 
 export let idx: SiteIndex;
 export const wordsById = new Map<number, IndexWord>();
 export const wordsByConcept = new Map<number, IndexWord[]>();
+/** the words this site adds (SiteIndex.extraWords), by ID */
+export const extraWords = new Map<number, ExtraWord>();
 /** "concept index|hanzi" → certified word of another concept that an other wording was folded into */
 const foldedInto = new Map<string, IndexWord>();
 /** word ID → its headwords' earlier hanzi (SiteIndex.oldHanzi) */
@@ -58,6 +62,7 @@ export async function loadIndex(): Promise<void> {
     for (const ci of w[7] ?? []) foldedInto.set(`${ci}|${w[1]}`, w);
   }
   for (const r of idx.oldHanzi) pushTo(oldHanzi, r[0], r);
+  for (const x of idx.extraWords ?? []) extraWords.set(x[0], x);
   for (const [ci, d, mask, id, , head] of idx.varietyRows) {
     if (!head) continue;
     for (let v = 1; 1 << v <= mask; v++) if (mask & (1 << v)) pushTo(varietyHeads, id, [ci, d, v]);
@@ -68,6 +73,9 @@ export async function loadIndex(): Promise<void> {
 // ------------------------------------------------------------ files loaded when needed
 
 export const loadChunk = cached((n: number) => fetchData<DetailChunk>(`concepts/${n}.json`));
+
+/** Every example sentence (examples.json): for the example search and the pages of the site's own words. */
+export const loadExamples = ((load) => () => load(0))(cached((_: 0) => fetchData<SiteExample[]>("examples.json")));
 
 export const chunkOf = (ci: number) => Math.floor(ci / idx.chunkSize);
 
@@ -89,10 +97,10 @@ export async function loadHistory(ci: number): Promise<PackedHistoryStep[][]> {
 export const dialectName = (d: number) => idx.dialects[d]?.name ?? "?";
 export const dialectId = (d: number) => idx.dialects[d]!.id;
 export const varietyName = (d: number, v: number) => idx.varieties[d]?.[v]?.name ?? "";
-/** 「基礎」…「高級」, or 未分級. */
-export const levelShort = (l: number) => (l === UNLEVELED ? UNLEVELED_NAME : (LEVEL_SHORT[l] ?? ""));
-/** 「基礎級」…「高級」, or 未分級. */
-export const levelName = (l: number) => (l === UNLEVELED ? UNLEVELED_NAME : (idx.levels[l] ?? "?"));
+/** 「基礎」…「高級」, or 未分級, 本站補充. */
+export const levelShort = (l: number) => (l === UNLEVELED ? UNLEVELED_NAME : l === SUPPLEMENT ? SUPPLEMENT_NAME : (LEVEL_SHORT[l] ?? ""));
+/** 「基礎級」…「高級」, or 未分級, 本站補充. */
+export const levelName = (l: number) => (l === UNLEVELED ? UNLEVELED_NAME : l === SUPPLEMENT ? SUPPLEMENT_NAME : (idx.levels[l] ?? "?"));
 
 export const historyContext = (): HistoryContext => ({
   year: idx.year,
@@ -200,7 +208,7 @@ export function levelIn(w: IndexWord, ds: Set<number>): number | undefined {
 
 const lexicons = new Map<string, Lexicon>();
 
-/** The words of the dialects `ds` (empty = every dialect) for text analysis, each at its level there. */
+/** The words of the dialects `ds` (empty = every dialect) for text analysis, each at its level there, the site's own words included. */
 export function lexiconFor(ds: Set<number>): Lexicon {
   return getOr(lexicons, [...ds].sort((a, b) => a - b).join(","), () => {
     const words: LexWord[] = idx.words.flatMap((w) => {
@@ -214,6 +222,8 @@ export function lexiconFor(ds: Set<number>): Lexicon {
       const level = w && mine.length ? levelIn(w, new Set(mine)) : undefined;
       if (level !== undefined) words.push({ id, hanzi, level, old: true });
     }
+    // Words this site adds, in their dialects.
+    for (const [id, hanzi, eds] of idx.extraWords ?? []) if (!ds.size || eds.some((d) => ds.has(d))) words.push({ id, hanzi, level: SUPPLEMENT });
     return makeLexicon(words);
   });
 }

@@ -5,9 +5,9 @@
  * the word has the focus; on a touch screen a tap shows it (and a link to the word's page), a
  * second tap on the word opens the page, a tap elsewhere closes it.
  */
-import { glossOf, levelsIn, wordsById } from "./data.ts";
+import { extraWords, glossOf, levelsIn, SUPPLEMENT_TITLE, wordsById } from "./data.ts";
 import { esc } from "./html.ts";
-import { UNLEVELED } from "./search.ts";
+import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 import { levelBadge, levelChip, readingsHtml } from "./ui.ts";
 
 /** Wait before the card shows, so passing over words on the way does not flash cards. */
@@ -19,13 +19,15 @@ const TAP_FOCUS = 800;
 
 /** The card's content for word `id` read in the dialects `ds` (empty: every dialect); `href`: a link to its page. */
 function tipHtml(id: number, ds: Set<number>, href?: string): string {
+  const go = href ? `<a class="go" href="${esc(href)}">看詞條 →</a>` : "";
   const w = wordsById.get(id);
+  const x = extraWords.get(id);
+  if (!w && x) return `<div class="cand"><span class="hw">${esc(x[1])}</span>${levelChip(SUPPLEMENT)}<span class="gl">${esc(SUPPLEMENT_TITLE)}</span>${go}</div>`;
   if (!w) return "";
   const levels = levelsIn(w, ds);
   const tags = levels.length ? levels.map(levelBadge).join("") : levelChip(UNLEVELED);
   // A word those dialects do not read (one of another dialect the lexicon has too): every reading.
   const rd = readingsHtml(w, ds) || readingsHtml(w, new Set());
-  const go = href ? `<a class="go" href="${esc(href)}">看詞條 →</a>` : "";
   return `<div class="cand"><span class="hw">${esc(w[1])}</span>${tags}${rd ? `<span class="rds">${rd}</span>` : ""}<span class="gl">${esc(glossOf(w))}</span>${go}</div>`;
 }
 

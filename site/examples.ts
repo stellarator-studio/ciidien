@@ -5,10 +5,10 @@
  * query is in the text, marked.
  */
 import { analyze, type LexWord } from "./analyze.ts";
-import { lexiconFor, wordsById } from "./data.ts";
+import { extraWords, lexiconFor, wordsById } from "./data.ts";
 import { matchRanges } from "./example-search.ts";
 import { esc, exampleItem, wordHash } from "./html.ts";
-import { UNLEVELED } from "./search.ts";
+import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 
 /** `text[start, end)` escaped, the parts inside `marks` (sorted ranges) in <mark>. */
 function marked(text: string, start: number, end: number, marks: [number, number][]): string {
@@ -27,8 +27,8 @@ function marked(text: string, start: number, end: number, marks: [number, number
 /** Text with the parts inside `marks` marked. */
 export const markedText = (text: string, marks: [number, number][]) => marked(text, 0, text.length, marks);
 
-/** The word a token links to: of homographs, a certified one before others, the lowest level first. */
-const rank = (w: LexWord) => (w.level === UNLEVELED ? 9 : w.level) + (w.old ? 10 : 0);
+/** The word a token links to: of homographs, a certified one before others, the lowest level first, the site's own last. */
+const rank = (w: LexWord) => (w.level === UNLEVELED ? 9 : w.level === SUPPLEMENT ? 19 : w.level) + (w.old ? 10 : 0);
 
 /**
  * An example's text split into the words of the dialects `ds` (empty = every dialect): each word
@@ -45,12 +45,11 @@ export function segmentedHtml(text: string, ds: Set<number>, marks: [number, num
       if (t.kind === "text") return inner;
       if (t.kind === "unknown") return `<span class="unk" title="不在認證詞彙裡">${inner}</span>`;
       if (t.words.some((w) => self.includes(w.id))) return `<span class="w self">${inner}</span>`;
-      const words = [...t.words].sort((a, b) => readsIn(a.id) - readsIn(b.id) || rank(a) - rank(b))
-        .map((x) => wordsById.get(x.id))
-        .filter((w) => w !== undefined);
-      if (!words.length) return inner;
+      const sorted = [...t.words].sort((a, b) => readsIn(a.id) - readsIn(b.id) || rank(a) - rank(b));
+      const id = sorted.find((x) => wordsById.has(x.id) || extraWords.has(x.id))?.id;
+      if (id === undefined) return inner;
       // Its card (site/wordtip.ts): the word it links to, read in the example's dialects.
-      return `<a class="w" href="${wordHash(words[0]![0], d)}" data-w="${words[0]![0]}"${ds.size ? ` data-ds="${[...ds].sort((a, b) => a - b).join(",")}"` : ""}>${inner}</a>`;
+      return `<a class="w" href="${wordHash(id, d)}" data-w="${id}"${ds.size ? ` data-ds="${[...ds].sort((a, b) => a - b).join(",")}"` : ""}>${inner}</a>`;
     })
     .join("");
 }

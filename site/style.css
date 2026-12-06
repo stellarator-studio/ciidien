@@ -1218,9 +1218,12 @@ a.fh {
 .swatch.lv3 { background: var(--hl3); }
 .swatch.lv4 { background: var(--hl4); }
 .swatch.lvn { box-shadow: inset 0 -2px 0 var(--muted); }
+.swatch.lvx { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--muted) 50%, transparent); }
 .swatch.unk { box-shadow: inset 0 -2px 0 var(--hl-unk); }
 
 .badge.lvn { background: transparent; border: 1px dashed var(--muted); color: var(--muted); }
+/* The site's own words (本站補充): fainter still, dotted. */
+.badge.lvx { background: transparent; border: 1px dotted var(--muted); color: var(--muted); }
 .badge.unk { background: transparent; border: 1px solid var(--hl-unk); color: var(--hl-unk); margin-left: 0.3rem; }
 
 .analyze h1 {
@@ -1314,6 +1317,7 @@ a.fh {
 .backdrop mark.lv3 { background: var(--hl3); }
 .backdrop mark.lv4 { background: var(--hl4); }
 .backdrop mark.lvn { background: transparent; box-shadow: inset -2px 0 0 var(--card), inset 0 -2px 0 var(--muted); border-radius: 0; }
+.backdrop mark.lvx { background: transparent; box-shadow: inset -2px 0 0 var(--card), inset 0 -2px 0 color-mix(in srgb, var(--muted) 50%, transparent); border-radius: 0; }
 .backdrop mark.unk { background: transparent; box-shadow: inset 0 -2px 0 var(--hl-unk); border-radius: 0; }
 .backdrop mark.cur { outline: 2px solid var(--accent); outline-offset: 0; }
 
@@ -1325,6 +1329,7 @@ a.fh {
 .editor[data-focus="3"] mark.lv3,
 .editor[data-focus="4"] mark.lv4,
 .editor[data-focus="-1"] mark.lvn,
+.editor[data-focus="-2"] mark.lvx,
 .editor[data-focus="unk"] mark.unk { opacity: 1; }
 
 .analyze .tools {

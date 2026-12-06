@@ -63,6 +63,13 @@ export type VarietyRow = [number, number, number, number, string, number];
 export type SynonymRow = [number, number, number, number, string];
 
 /**
+ * A word added by this site, not on the word lists, for words the examples use (data/mapping/
+ * extra-words.tsv): [id, hanzi, dialect indices]. No reading or gloss; its IDs are apart from the
+ * lists' words (90001 on).
+ */
+export type ExtraWord = [number, string, number[]];
+
+/**
  * Bit of a list row (YearLists, the site's list rows) for a wording in （） beside the headword of
  * the lists of its other bits (SynonymRow): listed with it, not counted as an entry. Above the
  * local varieties' bits.
@@ -103,6 +110,8 @@ export interface SiteIndex {
   varietyRows: VarietyRow[];
   /** wordings in （） beside the headwords of the dialects and local varieties, in concept order */
   synonymRows: SynonymRow[];
+  /** words added by this site (ExtraWord) */
+  extraWords: ExtraWord[];
   /** years with errata (errata/<year>.json) */
   errataYears: number[];
   /** every snapshot, oldest first: how far back history/ can look */

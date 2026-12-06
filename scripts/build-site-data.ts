@@ -15,7 +15,8 @@
  * Retired word IDs (data/id-aliases.tsv) go into the index so old links still work.
  * Words listed in data/mapping/same-word.tsv (other wordings, or certified headwords of another
  * concept) are the same word as a certified headword: they are folded into it and their IDs
- * become aliases.
+ * become aliases. Words of data/mapping/extra-words.tsv (not on the lists, used by the examples)
+ * are added with the IDs given there.
  *
  * Checks that the fallback font (site/public/fonts, npm run font) has every rare hanzi of data/.
  *
@@ -46,6 +47,7 @@ import type {
   SiteChars,
   SiteErratum,
   SiteExample,
+  ExtraWord,
   SiteIndex,
   Snapshot,
   SynonymRow,
@@ -494,6 +496,24 @@ for (const [key, table] of charReadings(entries).readings) {
 }
 for (const rs of Object.values(chars)) rs.sort((a, b) => a[0] - b[0] || a[1] - b[1] || b[3].length - a[3].length);
 
+// Words the examples use that no list has (data/mapping/extra-words.tsv): their IDs apart from the
+// lists' words, each hanzi not a word already.
+const listIds = new Set(ids.values());
+const dialectAt = new Map<string, number>(DIALECTS.map((d, i) => [d.name, i]));
+const extraWords: ExtraWord[] = readTsv("data/mapping/extra-words.tsv").map((r): ExtraWord => {
+  const id = Number(r.id);
+  const hanzi = r.hanzi ?? "";
+  if (!Number.isInteger(id) || listIds.has(id) || byId.has(id)) throw new Error(`extra-words.tsv: id ${r.id} is not free`);
+  if (!hanzi || words.some((w) => w[1] === hanzi)) throw new Error(`extra-words.tsv: ${hanzi || "(empty)"} is a word of the lists already`);
+  const ds = (r.dialects ?? "").split("、").map((n) => {
+    const d = dialectAt.get(n);
+    if (d === undefined) throw new Error(`extra-words.tsv: unknown dialect ${n} for ${hanzi}`);
+    return d;
+  });
+  return [id, hanzi, ds.sort((a, b) => a - b)];
+});
+if (new Set(extraWords.map(([id]) => id)).size !== extraWords.length) throw new Error("extra-words.tsv: an id twice");
+
 const index: SiteIndex = {
   year: Number(year),
   built: new Date().toISOString().slice(0, 10),
@@ -511,6 +531,7 @@ const index: SiteIndex = {
   ) as Record<number, Variety[]>,
   varietyRows,
   synonymRows,
+  extraWords,
   errataYears,
   editions: [...yearsOf.values()],
   oldHanzi,

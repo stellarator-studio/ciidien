@@ -1,11 +1,11 @@
 /** 文章分析 (#/analyze): Hakka text split into the certified words, each marked with its level. */
 import { getOr } from "../../src/collections.ts";
 import { analyze, tokenAt, type Token } from "../analyze.ts";
-import { glossOf, idx, levelName, levelShort, levelsIn, lexiconFor, UNLEVELED_TITLE, wordsById } from "../data.ts";
+import { glossOf, idx, levelName, levelShort, levelsIn, lexiconFor, SUPPLEMENT_NAME, SUPPLEMENT_TITLE, UNLEVELED_TITLE, wordsById } from "../data.ts";
 import { esc } from "../html.ts";
 import { selectedDialects, toggleDialect } from "../prefs.ts";
 import { searchHash } from "../route.ts";
-import { UNLEVELED } from "../search.ts";
+import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { $, app, dialectButtons, levelBadge, levelChip, levelClass, readingsHtml } from "../ui.ts";
 import { showView } from "../views.ts";
 
@@ -17,8 +17,8 @@ const SAMPLE_TEXT = "先生開个藥仔，愛記得照時間食。在這企等�
 /** Removes the listeners the analysis page put on `document` when it is drawn again. */
 let analyzeListeners: AbortController | undefined;
 
-/** Every level, then the words without one. */
-const levelOrder = () => [...idx.levels.map((_, l) => l), UNLEVELED];
+/** Every level, then the words without one, then the site's own words. */
+const levelOrder = () => [...idx.levels.map((_, l) => l), UNLEVELED, SUPPLEMENT];
 
 /** The text again, each word marked with its level; drawn under the transparent-background textarea. */
 function backdropHtml(tokens: Token[], cur: number): string {
@@ -42,7 +42,8 @@ function tokenCard(t: Token | undefined, ds: Set<number>): string {
   if (t.kind !== "word") return "";
   return t.words
     .map((lw) => {
-      const w = wordsById.get(lw.id)!;
+      const w = wordsById.get(lw.id);
+      if (!w) return `<div class="cand"><a class="hw" href="#/w/${lw.id}">${esc(lw.hanzi)}</a>${levelChip(SUPPLEMENT)}<span class="gl">${esc(SUPPLEMENT_TITLE)}</span></div>`;
       const levels = levelsIn(w, ds);
       const tags = levels.length ? levels.map(levelBadge).join("") : levelChip(UNLEVELED);
       const rd = readingsHtml(w, ds);
@@ -82,18 +83,23 @@ function summaryHtml(tokens: Token[]): string {
   const unknownChars = [...unknown.values()].reduce((a, b) => a + b, 0);
   const top = Math.max(-1, ...idx.levels.map((_, l) => l).filter((l) => groups.get(l)!.size));
   const topWords = top >= 0 ? [...groups.get(top)!.values()].map((x) => `「${esc(x.text)}」`).join("") : "";
-  const head = `<p class="stats">共 ${total} 字：認證詞彙 ${pct(certifiedChars, total)}・其他說法 ${pct(chars.get(UNLEVELED) ?? 0, total)}・未收錄 ${pct(unknownChars, total)}${
+  const supplement = chars.get(SUPPLEMENT) ?? 0;
+  const head = `<p class="stats">共 ${total} 字：認證詞彙 ${pct(certifiedChars, total)}・其他說法 ${pct(chars.get(UNLEVELED) ?? 0, total)}${
+    supplement ? `・${SUPPLEMENT_NAME} ${pct(supplement, total)}` : ""
+  }・未收錄 ${pct(unknownChars, total)}${
     top >= 0 ? `<br>最高級別：${levelBadge(top)}${topWords}` : ""
   }</p>`;
   const sections = levelOrder()
     .filter((l) => groups.get(l)!.size)
     .map((l) => {
       const items = [...groups.get(l)!.values()].map(({ text, ids, old, n }) => {
+        const count = n > 1 ? `<span class="n">×${n}</span>` : "";
+        if (l === SUPPLEMENT) return `<li><a class="hw" href="#/w/${ids[0]}" title="${esc(SUPPLEMENT_TITLE)}">${esc(text)}</a>${count}</li>`;
         const words = ids.map((id) => wordsById.get(id)!);
         const more = words.length > 1 ? words.slice(1).map((w, k) => `<a class="alt" href="#/w/${w[0]}" title="${esc(glossOf(w))}">${k + 2}</a>`).join("") : "";
         const gloss = [...new Set(words.map(glossOf))].join("／");
         const now = old ? `<span class="now" title="舊用字">（今作「${esc(words[0]![1])}」）</span>` : "";
-        return `<li><a class="hw" href="#/w/${words[0]![0]}" title="${esc(gloss)}">${esc(text)}</a>${now}${more}${n > 1 ? `<span class="n">×${n}</span>` : ""}<span class="gl">${esc(gloss)}</span></li>`;
+        return `<li><a class="hw" href="#/w/${words[0]![0]}" title="${esc(gloss)}">${esc(text)}</a>${now}${more}${count}<span class="gl">${esc(gloss)}</span></li>`;
       });
       return `<section class="lvgroup"><h2><span class="swatch ${levelClass(l)}"></span>${esc(levelName(l))}<span class="count">${items.length} 詞</span></h2><ol class="vocab">${items.join("")}</ol></section>`;
     });
@@ -109,7 +115,7 @@ function summaryHtml(tokens: Token[]): string {
 export function renderAnalyze() {
   document.title = "文章分析・植碘 ciidien";
   const legend = levelOrder()
-    .map((l) => `<button type="button" data-focus="${l}" title="${esc(l === UNLEVELED ? UNLEVELED_TITLE : idx.levels[l]!)}"><span class="swatch ${levelClass(l)}"></span>${levelShort(l)}</button>`)
+    .map((l) => `<button type="button" data-focus="${l}" title="${esc(l === UNLEVELED ? UNLEVELED_TITLE : l === SUPPLEMENT ? SUPPLEMENT_TITLE : idx.levels[l]!)}"><span class="swatch ${levelClass(l)}"></span>${levelShort(l)}</button>`)
     .join("");
   app().innerHTML = `
     <article class="analyze">

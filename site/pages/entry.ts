@@ -1,7 +1,7 @@
 /** The entry page of a word (#/w/<id>). */
 import { getOr, pushTo } from "../../src/collections.ts";
 import { categoryName } from "../../src/model.ts";
-import type { DetailEntry, IndexWord, PackedHistoryStep, SiteForm } from "../../src/site-data.ts";
+import type { DetailEntry, ExtraWord, IndexWord, PackedHistoryStep, SiteForm } from "../../src/site-data.ts";
 import { addReadings, splitAlso } from "../also.ts";
 import {
   certified,
@@ -10,10 +10,13 @@ import {
   conceptWord,
   dialectName,
   dialectsOf,
+  extraWords,
   headwordOf,
   historyContext,
   idx,
   latestLists,
+  lexiconFor,
+  loadExamples,
   listedIn,
   listWordings,
   loadHistory,
@@ -26,13 +29,16 @@ import {
   wordsByConcept,
   wordsById,
 } from "../data.ts";
-import { contains } from "../example-search.ts";
+import { analyze } from "../analyze.ts";
+import { contains, dialectsOfBits, type ExampleHit } from "../example-search.ts";
 import { examplesHtml } from "../examples.ts";
 import { expandSteps, historyHtml, placeLabel, versionOf, versionsHtml, type HistoryInput, type Version } from "../history.ts";
 import { esc, wordHash } from "../html.ts";
 import { selectedDialects } from "../prefs.ts";
-import { app, baseVariety, dialectChip, glossText, levelBadge, loadForPage, pinyinHtml, posBadge, SEP, shownTags, showStatus, varietyTag } from "../ui.ts";
+import { app, baseVariety, dialectChip, glossText, levelBadge, levelChip, loadForPage, pinyinHtml, posBadge, SEP, shownTags, showStatus, varietyTag } from "../ui.ts";
+import { SUPPLEMENT } from "../search.ts";
 import { showView } from "../views.ts";
+import { drawInBatches, exampleHitHtml } from "./search.ts";
 import { charLinks } from "./sounds.ts";
 
 /**
@@ -397,6 +403,45 @@ function notesHtml(details: DetailEntry[][]): string {
     .join("")}</ul></section>`;
 }
 
+/**
+ * The page of a word this site adds (data/mapping/extra-words.tsv): its hanzi, dialects and the
+ * examples where the 分析 segmentation finds it, the word marked in them. No readings or gloss: the
+ * word lists have none for it.
+ */
+async function renderExtraEntry([id, hanzi, ds]: ExtraWord) {
+  const examples = await loadForPage(loadExamples, "例句");
+  if (!examples) return;
+  const mask = ds.reduce((m, d) => m | (1 << d), 0);
+  const levelOf = (ci: number) => idx.concepts[ci]![0];
+  const hits: ExampleHit[] = [];
+  for (const x of examples) {
+    if (!(x[1] & mask) || !x[2].includes(hanzi)) continue;
+    const at = analyze(x[2], lexiconFor(new Set(dialectsOfBits(x[1])))).filter((t) => t.kind === "word" && t.words.some((w) => w.id === id));
+    if (at.length) hits.push({ example: x, inText: at.map((t) => [t.start, t.end]), inTranslation: [] });
+  }
+  hits.sort((a, b) => levelOf(a.example[0]) - levelOf(b.example[0]));
+
+  document.title = `${hanzi}・植碘 ciidien`;
+  app().innerHTML = `
+    <article class="entry">
+      <a class="back" href="#/" data-back>← 返回</a>
+      <header>
+        <h1>${esc(hanzi)}</h1>
+        <p class="meta">${levelChip(SUPPLEMENT)}${ds.map((d) => dialectChip(dialectName(d))).join("")}</p>
+        <p class="meta-note">不在認證詞彙表上，是本站依例句補充的詞：例句用到它，詞表沒有收。原資料沒有它的讀音和詞義。</p>
+        ${charLinks(hanzi)}
+        <p class="ext-links"><a href="${hakkaDictionaryUrl(hanzi)}" target="_blank" rel="noopener">在哈客網辭典查「${esc(hanzi)}」↗</a></p>
+      </header>
+      <section><h2>例句</h2>
+        <p class="status">${hits.length ? `用到「${esc(hanzi)}」的例句 ${hits.length} 句` : "沒有例句"}</p>
+        <ul id="extra-examples" class="results ex-results"></ul>
+      </section>
+      <p class="id">ID：${id}</p>
+    </article>`;
+  drawInBatches(app().querySelector<HTMLElement>("#extra-examples")!, hits.map((h) => () => exampleHitHtml(h, [id])), true);
+  await showView();
+}
+
 /** A word's page; `at`: the dialect it was reached from (an example's), its tab and row shown. */
 export async function renderEntry(id: number, at?: number) {
   const replacedBy = idx.aliases?.find(([old]) => old === id)?.[1];
@@ -404,6 +449,8 @@ export async function renderEntry(id: number, at?: number) {
     location.replace(wordHash(replacedBy, at));
     return;
   }
+  const extra = extraWords.get(id);
+  if (extra) return renderExtraEntry(extra);
   const w = wordsById.get(id);
   if (!w) {
     showStatus(`找不到詞條 ${esc(String(id))}。<a href="#/">回到搜尋</a>`);
