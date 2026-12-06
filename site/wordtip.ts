@@ -1,0 +1,103 @@
+/**
+ * The card of a word of an example sentence (site/examples.ts: `a.w[data-w]`): the word the link
+ * opens, with its levels, its readings in the example's dialects (as the 聲調 menu shows readings)
+ * and its gloss. With a mouse it shows while the pointer is on the word, with the keyboard while
+ * the word has the focus; on a touch screen a tap shows it (and a link to the word's page), a
+ * second tap on the word opens the page, a tap elsewhere closes it.
+ */
+import { glossOf, levelsIn, wordsById } from "./data.ts";
+import { esc } from "./html.ts";
+import { UNLEVELED } from "./search.ts";
+import { levelBadge, levelChip, readingsHtml } from "./ui.ts";
+
+/** Wait before the card shows, so passing over words on the way does not flash cards. */
+const SHOW_DELAY = 120;
+/** Space between the word and the card, and the card and the window's edges (px). */
+const GAP = 6;
+/** A focus this soon after a touch comes from the tap: the tap shows the card. */
+const TAP_FOCUS = 800;
+
+/** The card's content for word `id` read in the dialects `ds` (empty: every dialect); `href`: a link to its page. */
+function tipHtml(id: number, ds: Set<number>, href?: string): string {
+  const w = wordsById.get(id);
+  if (!w) return "";
+  const levels = levelsIn(w, ds);
+  const tags = levels.length ? levels.map(levelBadge).join("") : levelChip(UNLEVELED);
+  // A word those dialects do not read (one of another dialect the lexicon has too): every reading.
+  const rd = readingsHtml(w, ds) || readingsHtml(w, new Set());
+  const go = href ? `<a class="go" href="${esc(href)}">看詞條 →</a>` : "";
+  return `<div class="cand"><span class="hw">${esc(w[1])}</span>${tags}${rd ? `<span class="rds">${rd}</span>` : ""}<span class="gl">${esc(glossOf(w))}</span>${go}</div>`;
+}
+
+export function setupWordTips() {
+  const tip = Object.assign(document.createElement("div"), { id: "wordtip", className: "word-card wordtip", hidden: true });
+  tip.setAttribute("role", "tooltip");
+  document.body.append(tip);
+  let at: HTMLElement | undefined;
+  let timer: number | undefined;
+  let touchAt = -Infinity;
+
+  const hide = () => {
+    clearTimeout(timer);
+    at?.removeAttribute("aria-describedby");
+    at = undefined;
+    tip.hidden = true;
+  };
+  const show = (a: HTMLElement, touch = false) => {
+    const ds = new Set(a.dataset.ds ? a.dataset.ds.split(",").map(Number) : []);
+    tip.innerHTML = tipHtml(Number(a.dataset.w), ds, touch ? a.getAttribute("href") ?? undefined : undefined);
+    if (!tip.innerHTML) return;
+    tip.classList.toggle("touch", touch);
+    tip.hidden = false;
+    // Under the word, or over it when there is no room below; within the window.
+    const r = a.getBoundingClientRect();
+    const { width, height } = tip.getBoundingClientRect();
+    const below = r.bottom + GAP + height <= window.innerHeight - GAP || r.top - GAP - height < GAP;
+    tip.style.top = `${below ? r.bottom + GAP : r.top - GAP - height}px`;
+    tip.style.left = `${Math.max(GAP, Math.min(r.left, window.innerWidth - width - GAP))}px`;
+    a.setAttribute("aria-describedby", tip.id);
+    at = a;
+  };
+  const wordOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>("a.w[data-w]") : null);
+  const showSoon = (a: HTMLElement) => {
+    if (a === at) return;
+    hide();
+    timer = window.setTimeout(() => show(a), SHOW_DELAY);
+  };
+
+  // Mouse: over the word.
+  document.addEventListener("pointerover", (ev) => {
+    const a = wordOf(ev.target);
+    if (a && ev.pointerType === "mouse") showSoon(a);
+  });
+  document.addEventListener("pointerout", (ev) => {
+    const a = wordOf(ev.target);
+    if (a && ev.pointerType === "mouse" && wordOf(ev.relatedTarget) !== a) hide();
+  });
+  // Touch: the first tap on a word shows its card, the next one opens it; a tap elsewhere closes it.
+  document.addEventListener("pointerdown", (ev) => {
+    if (ev.pointerType !== "mouse") touchAt = performance.now();
+  });
+  document.addEventListener("click", (ev) => {
+    if (performance.now() - touchAt > TAP_FOCUS) return;
+    const a = wordOf(ev.target);
+    if (a && a !== at) {
+      ev.preventDefault();
+      hide();
+      show(a, true);
+    } else if (!a && !tip.contains(ev.target as Node)) hide();
+  });
+  // Keyboard: while the word has the focus (not the focus a tap gives).
+  document.addEventListener("focusin", (ev) => {
+    const a = wordOf(ev.target);
+    if (a && performance.now() - touchAt > TAP_FOCUS) showSoon(a);
+  });
+  document.addEventListener("focusout", (ev) => {
+    if (wordOf(ev.target) && !tip.classList.contains("touch")) hide();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") hide();
+  });
+  window.addEventListener("scroll", hide, { passive: true, capture: true });
+  window.addEventListener("hashchange", hide);
+}

@@ -1731,6 +1731,28 @@ a.fh {
   color: var(--accent);
   border-bottom-color: var(--accent);
 }
+/* The card over an example's word (site/wordtip.ts): the 分析 page's word card, floating. */
+.wordtip {
+  position: fixed;
+  z-index: 30;
+  min-height: 0;
+  max-width: min(24rem, calc(100vw - 12px));
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--fg) 14%, transparent);
+  pointer-events: none;
+}
+.wordtip .hw {
+  font-size: 1.15rem;
+}
+/* Shown by a tap: it stays, with a link to the word's page. */
+.wordtip.touch {
+  pointer-events: auto;
+}
+.wordtip .go {
+  display: inline-block;
+  margin-top: 0.3rem;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
 .ex .w.self {
   color: var(--accent);
   font-weight: 600;

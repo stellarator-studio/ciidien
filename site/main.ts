@@ -15,6 +15,7 @@ import { renderChar, renderPhonology } from "./pages/sounds.ts";
 import { setupToneControls } from "./pinyin.ts";
 import { onRender, parseRoute, render } from "./route.ts";
 import { $, showStatus } from "./ui.ts";
+import { setupWordTips } from "./wordtip.ts";
 import { setupViews } from "./views.ts";
 
 async function renderPage() {
@@ -111,6 +112,7 @@ async function boot() {
   setupSearchBox();
   setupFilters();
   setupToneControls();
+  setupWordTips();
   trackSearchBarHeight();
   onRender(renderPage);
   window.addEventListener("hashchange", () => void render());

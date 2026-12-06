@@ -1,10 +1,11 @@
 /**
  * Example sentences as the pages show them: split into the words of the dialect's word list (the
- * 分析 page's segmentation, site/analyze.ts), each word linked to its page with its gloss as the
- * tooltip, hanzi no word covers greyed; where a word or a query is in the text, marked.
+ * 分析 page's segmentation, site/analyze.ts), each word linked to its page with a card of its
+ * readings and gloss on hover (site/wordtip.ts), hanzi no word covers greyed; where a word or a
+ * query is in the text, marked.
  */
 import { analyze, type LexWord } from "./analyze.ts";
-import { glossOf, lexiconFor, wordsById } from "./data.ts";
+import { lexiconFor, wordsById } from "./data.ts";
 import { matchRanges } from "./example-search.ts";
 import { esc, exampleItem, wordHash } from "./html.ts";
 import { UNLEVELED } from "./search.ts";
@@ -48,8 +49,8 @@ export function segmentedHtml(text: string, ds: Set<number>, marks: [number, num
         .map((x) => wordsById.get(x.id))
         .filter((w) => w !== undefined);
       if (!words.length) return inner;
-      const tip = [...new Set(words.map((w) => `${w[1]}：${glossOf(w)}`))].join("\n");
-      return `<a class="w" href="${wordHash(words[0]![0], d)}" title="${esc(tip)}">${inner}</a>`;
+      // Its card (site/wordtip.ts): the word it links to, read in the example's dialects.
+      return `<a class="w" href="${wordHash(words[0]![0], d)}" data-w="${words[0]![0]}"${ds.size ? ` data-ds="${[...ds].sort((a, b) => a - b).join(",")}"` : ""}>${inner}</a>`;
     })
     .join("");
 }
