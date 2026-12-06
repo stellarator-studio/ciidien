@@ -65,5 +65,5 @@ export function examplesHtml(examples: [string, string, string][], d: number, ha
     const marks = hanzi.flatMap((h) => matchRanges(t, h)).sort((a, b) => a[0] - b[0]);
     return exampleItem(segmentedHtml(t, ds, marks, self), tag, tr && tr !== t ? esc(tr) : "");
   });
-  return `<ol class="${cls}"${attrs}>${items.join("")}</ol>`;
+  return `<ul class="${cls}"${attrs}>${items.join("")}</ul>`;
 }

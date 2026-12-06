@@ -1122,7 +1122,7 @@ a.fh {
   padding-left: 1.2rem;
   font-size: 0.9rem;
 }
-/* Plain numbered items, not list rows. */
+/* Plain bulleted items, not list rows. */
 .wordlist .list-ex li {
   display: list-item;
   padding: 0;
@@ -1928,6 +1928,31 @@ sup.sd.num {
 .charcard .go {
   font-size: 0.8rem;
   color: var(--accent);
+}
+
+/* 字卡 of a query of several hanzi: side by side; on phones one row scrolled sideways. */
+.charcards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+.charcards .charcard {
+  margin: 0;
+  align-content: start;
+}
+@media (max-width: 40rem) {
+  .charcards {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    padding-bottom: 0.2rem;
+  }
+  .charcards .charcard {
+    flex: 0 0 85%;
+    scroll-snap-align: start;
+  }
 }
 
 .charpage .bigchar {

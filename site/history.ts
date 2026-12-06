@@ -421,9 +421,9 @@ export function versionsHtml(ctx: HistoryContext, heading: string, versions: Ver
   };
   const text = (s: string) => esc(s).replace(/\n/g, "<br>");
   const examples = (v: Version) =>
-    `<ol class="orig-ex">${v.examples
+    `<ul class="orig-ex">${v.examples
       .map(([t, , tag]) => exampleItem(text(t), tag))
-      .join("")}</ol>`;
+      .join("")}</ul>`;
   const meaning = `${field("詞性", (v) => v.pos.join("、"), (v) => esc(v.pos.join("、")))}${field("詞義", (v) => v.gloss, (v) => text(v.gloss))}${field(
     "備註",
     (v) => v.note,
