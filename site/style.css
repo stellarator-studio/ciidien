@@ -2323,14 +2323,6 @@ button.cnt.outside {
 .tcorr-tab .corner .tc-from::after {
   content: " ↓";
 }
-/* A pairing the lists seldom have. */
-button.cnt.rare {
-  border: 1px dashed var(--del);
-}
-.matrix.tcorr-tab td:not(.none) button.cnt.rare {
-  color: var(--del);
-}
-
 /* Table heads stay in view under the page header while the rows scroll. */
 .snd-wrap {
   margin-top: 0.6rem;

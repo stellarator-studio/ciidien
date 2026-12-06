@@ -452,7 +452,7 @@ export function phonologyHtml(ctx: SoundsContext, part: PhonologyPart): { html: 
         ${toneNotes(places)}
       </section>
       <section class="tcorr"><h2>聲調對應</h2>
-        <p class="note">兩地讀同一個詞的字，依兩邊的聲調計數：列是「從」那地的聲調，欄是「對到」那地的聲調，數字是字數，底色越深表示在這一列佔的比例越高。<button type="button" class="cnt rare demo" tabindex="-1" aria-hidden="true">紅框</button>是少見的對應（不到這一列的 5%），多半是文白異讀、又讀或原表筆誤。點數字在下方列出那些字。地方只算詞表【】中另外標音的字。</p>
+        <p class="note">兩地讀同一個詞的字，依兩邊的聲調計數：列是「從」那地的聲調，欄是「對到」那地的聲調，數字是字數，底色越深表示在這一列佔的比例越高。比例很低的對應多半是文白異讀、又讀或原表筆誤。點數字在下方列出那些字。地方只算詞表【】中另外標音的字。</p>
         ${placePicker("from", "從")}
         ${placePicker("to", "對到")}
         <div class="tc-table"></div>
@@ -504,9 +504,6 @@ export function phonologyHtml(ctx: SoundsContext, part: PhonologyPart): { html: 
 }
 
 // ------------------------------------------------------------ 聲調對應
-
-/** Below this share of its row's hanzi a correspondence is rare (as in site/char-groups.ts). */
-const RARE_CORRESPONDENCE = 0.05;
 
 /** A button for each place, a dialect with places a group of theirs named under it (as the search filter). */
 function placeButtons(ctx: SoundsContext, places: Place[], label: string): string {
@@ -581,12 +578,11 @@ function toneCorrespondenceTable(a: Place, b: Place, ix: SoundIndex): string {
         const n = ns[i]!;
         if (!n) return `<td class="none"></td>`;
         const share = n / total;
-        const rare = share < RARE_CORRESPONDENCE;
         const pct = Math.round(share * 100);
         const label = `${a.name}・${r.label} → ${b.name}・${c.label}`;
-        return `<td style="--s:${share.toFixed(3)}"><button type="button" class="cnt${rare ? " rare" : ""}" data-key="${esc(`tc|${r.key}|${c.key}`)}" data-label="${esc(
+        return `<td style="--s:${share.toFixed(3)}"><button type="button" class="cnt" data-key="${esc(`tc|${r.key}|${c.key}`)}" data-label="${esc(
           label,
-        )}" aria-expanded="false" title="${esc(`${n} 字，佔這一列 ${pct || "<1"}%${rare ? "（少見）" : ""}，點選列出`)}">${n}</button></td>`;
+        )}" aria-expanded="false" title="${esc(`${n} 字，佔這一列 ${pct || "<1"}%，點選列出`)}">${n}</button></td>`;
       });
       return `<tr${total ? "" : ` class="empty"`}><th scope="row">${r.html}</th>${cells.join("")}</tr>`;
     })
