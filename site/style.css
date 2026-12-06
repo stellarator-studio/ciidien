@@ -1659,14 +1659,20 @@ a.fh {
   font-variant-numeric: tabular-nums;
 }
 .fold-card > .what {
-  margin: -0.3rem 0.9rem 0.6rem;
+  margin: 0.5rem 0.9rem 0.6rem;
 }
 .fold-card > .wordlist {
   margin: 0 0.9rem 0.6rem;
 }
-/* A list's category: its rows straight under the heading. */
-.fold-card[open] > summary + .wordlist {
-  border-top: 1px solid var(--line);
+/* An open card's heading stays under the page header while its rows scroll by (詞表 categories,
+   異動紀錄 groups); the line under it goes with it. */
+.fold-card[open] > summary {
+  position: sticky;
+  top: var(--header-h, 0px);
+  z-index: 3;
+  background: var(--card);
+  border-radius: var(--radius) var(--radius) 0 0;
+  box-shadow: inset 0 -1px var(--line);
 }
 .cg-subs {
   border-top: 1px solid var(--line);
@@ -2129,6 +2135,12 @@ button.cnt.outside {
 .snd-wrap {
   margin-top: 0.6rem;
 }
+/* Borders kept by each cell (separate), not by the table: collapsed ones stay behind when the head
+   is pinned, and the rows scrolling under it show through the gaps they leave. */
+.snd-wrap .matrix {
+  border-collapse: separate;
+  border-spacing: 0;
+}
 .snd-wrap .matrix thead {
   position: sticky;
   top: var(--header-h, 0px);
@@ -2136,7 +2148,6 @@ button.cnt.outside {
 }
 .snd-wrap .matrix thead th {
   background: var(--bg);
-  box-shadow: inset 0 -1px var(--line);
 }
 .phonology ol.note {
   padding-left: 1.4rem;

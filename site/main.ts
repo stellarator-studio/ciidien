@@ -419,6 +419,7 @@ function setupViews() {
   window.addEventListener("scroll", scheduleSaveView, { passive: true });
   // toggle does not bubble.
   document.addEventListener("toggle", scheduleSaveView, true);
+  document.addEventListener("toggle", backToFoldedCard, true);
   // Before a link leaves the page, so its last scroll is not lost.
   document.addEventListener("click", (ev) => (ev.target as Element).closest?.("a[href]") && saveView(), true);
   window.addEventListener("pagehide", saveView);
@@ -426,6 +427,18 @@ function setupViews() {
     clearTimeout(viewTimer);
     viewOf = undefined;
   });
+}
+
+/**
+ * A card folded from its pinned heading (.fold-card summary, sticky under the header) would leave
+ * the page deep in what follows it: back to where the card starts.
+ */
+function backToFoldedCard(ev: Event) {
+  const d = ev.target;
+  if (!(d instanceof HTMLDetailsElement) || d.open || !d.classList.contains("fold-card")) return;
+  const header = $("header.site").offsetHeight;
+  const top = d.getBoundingClientRect().top;
+  if (top < header) window.scrollBy(0, top - header - 8);
 }
 
 async function render() {
