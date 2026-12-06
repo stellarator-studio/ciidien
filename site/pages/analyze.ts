@@ -1,0 +1,210 @@
+/** 文章分析 (#/analyze): Hakka text split into the certified words, each marked with its level. */
+import { getOr } from "../../src/collections.ts";
+import { analyze, tokenAt, type Token } from "../analyze.ts";
+import { glossOf, idx, levelName, levelShort, levelsIn, lexiconFor, UNLEVELED_TITLE, wordsById } from "../data.ts";
+import { esc } from "../html.ts";
+import { selectedDialects, toggleDialect } from "../prefs.ts";
+import { searchHash } from "../route.ts";
+import { UNLEVELED } from "../search.ts";
+import { $, app, dialectButtons, levelBadge, levelChip, levelClass, readingsHtml } from "../ui.ts";
+import { showView } from "../views.ts";
+
+const ANALYZE_STORE = "ciidien.analyze";
+
+/** Sentences from the 115 四縣 examples (alternatives in parentheses left out), for the 範例 button. */
+const SAMPLE_TEXT = "先生開个藥仔，愛記得照時間食。在這企等等，𠊎等下來載你。佢還細時節識分狗仔咬著，故所當驚狗仔。外背當涼，做得去禾埕坐尞。";
+
+/** Removes the listeners the analysis page put on `document` when it is drawn again. */
+let analyzeListeners: AbortController | undefined;
+
+/** Every level, then the words without one. */
+const levelOrder = () => [...idx.levels.map((_, l) => l), UNLEVELED];
+
+/** The text again, each word marked with its level; drawn under the transparent-background textarea. */
+function backdropHtml(tokens: Token[], cur: number): string {
+  const html = tokens
+    .map((t, i) => {
+      if (t.kind === "text") return esc(t.text);
+      const cls = t.kind === "word" ? levelClass(t.level) : "unk";
+      return `<mark class="${cls}${i === cur ? " cur" : ""}" data-i="${i}">${esc(t.text)}</mark>`;
+    })
+    .join("");
+  // A trailing line break needs something after it to take up its line.
+  return `${html}​`;
+}
+
+/** The word under the caret: every word written that way, with level, readings and gloss. */
+function tokenCard(t: Token | undefined, ds: Set<number>): string {
+  if (!t) return `<p class="hint">點文中的詞，這裡會顯示它的級別、讀音和詞義。</p>`;
+  if (t.kind === "unknown") {
+    return `<p><span class="hw">${esc(t.text)}</span><span class="badge unk">未收錄</span>這個字不在認證詞彙裡（也不屬於任何詞）。<a href="${searchHash(t.text, new Set())}">搜尋含「${esc(t.text)}」的詞</a></p>`;
+  }
+  if (t.kind !== "word") return "";
+  return t.words
+    .map((lw) => {
+      const w = wordsById.get(lw.id)!;
+      const levels = levelsIn(w, ds);
+      const tags = levels.length ? levels.map(levelBadge).join("") : levelChip(UNLEVELED);
+      const rd = readingsHtml(w, ds);
+      const old = lw.old ? `<span class="via" title="以前的詞表寫作「${esc(lw.hanzi)}」">舊用字「${esc(lw.hanzi)}」</span>` : "";
+      return `<div class="cand"><a class="hw" href="#/w/${w[0]}">${esc(w[1])}</a>${tags}${old}
+        ${rd ? `<span class="rds">${rd}</span>` : ""}<span class="gl">${esc(glossOf(w))}</span></div>`;
+    })
+    .join("");
+}
+
+/** Share of the Han characters, rounded. */
+const pct = (n: number, total: number) => `${Math.round((n / total) * 100)}%`;
+
+/** Counts by level and the words of each level, in order of first appearance. */
+function summaryHtml(tokens: Token[]): string {
+  const groups = new Map<number, Map<string, { text: string; ids: number[]; old: boolean; n: number }>>(levelOrder().map((l) => [l, new Map()]));
+  const unknown = new Map<string, number>();
+  const chars = new Map<number, number>();
+  let total = 0;
+  for (const t of tokens) {
+    if (t.kind === "text") continue;
+    const len = [...t.text].length;
+    total += len;
+    if (t.kind === "unknown") {
+      unknown.set(t.text, (unknown.get(t.text) ?? 0) + 1);
+      continue;
+    }
+    chars.set(t.level, (chars.get(t.level) ?? 0) + len);
+    // A pattern (越…越…) is listed under its own name and counted once per occurrence.
+    if (t.part !== undefined && t.part > 0) continue;
+    const text = t.part !== undefined ? t.words[0]!.hanzi : t.text;
+    const ids = t.words.map((w) => w.id);
+    getOr(groups.get(t.level)!, `${text}|${ids.join(",")}`, () => ({ text, ids, old: t.words.every((w) => w.old), n: 0 })).n++;
+  }
+  if (!total) return "";
+  const certifiedChars = idx.levels.reduce((a, _, l) => a + (chars.get(l) ?? 0), 0);
+  const unknownChars = [...unknown.values()].reduce((a, b) => a + b, 0);
+  const top = Math.max(-1, ...idx.levels.map((_, l) => l).filter((l) => groups.get(l)!.size));
+  const topWords = top >= 0 ? [...groups.get(top)!.values()].map((x) => `「${esc(x.text)}」`).join("") : "";
+  const head = `<p class="stats">共 ${total} 字：認證詞彙 ${pct(certifiedChars, total)}・其他說法 ${pct(chars.get(UNLEVELED) ?? 0, total)}・未收錄 ${pct(unknownChars, total)}${
+    top >= 0 ? `<br>最高級別：${levelBadge(top)}${topWords}` : ""
+  }</p>`;
+  const sections = levelOrder()
+    .filter((l) => groups.get(l)!.size)
+    .map((l) => {
+      const items = [...groups.get(l)!.values()].map(({ text, ids, old, n }) => {
+        const words = ids.map((id) => wordsById.get(id)!);
+        const more = words.length > 1 ? words.slice(1).map((w, k) => `<a class="alt" href="#/w/${w[0]}" title="${esc(glossOf(w))}">${k + 2}</a>`).join("") : "";
+        const gloss = [...new Set(words.map(glossOf))].join("／");
+        const now = old ? `<span class="now" title="舊用字">（今作「${esc(words[0]![1])}」）</span>` : "";
+        return `<li><a class="hw" href="#/w/${words[0]![0]}" title="${esc(gloss)}">${esc(text)}</a>${now}${more}${n > 1 ? `<span class="n">×${n}</span>` : ""}<span class="gl">${esc(gloss)}</span></li>`;
+      });
+      return `<section class="lvgroup"><h2><span class="swatch ${levelClass(l)}"></span>${esc(levelName(l))}<span class="count">${items.length} 詞</span></h2><ol class="vocab">${items.join("")}</ol></section>`;
+    });
+  if (unknown.size) {
+    sections.push(`<section class="lvgroup"><h2><span class="swatch unk"></span>未收錄的字<span class="count">${unknown.size} 字</span></h2>
+      <p class="unknown-chars">${[...unknown]
+        .map(([c, n]) => `<a href="${searchHash(c, new Set())}" title="搜尋含「${esc(c)}」的詞">${esc(c)}</a>${n > 1 ? `<span class="n">×${n}</span>` : ""}`)
+        .join("")}</p></section>`);
+  }
+  return head + sections.join("");
+}
+
+export function renderAnalyze() {
+  document.title = "文章分析・植碘 ciidien";
+  const legend = levelOrder()
+    .map((l) => `<button type="button" data-focus="${l}" title="${esc(l === UNLEVELED ? UNLEVELED_TITLE : idx.levels[l]!)}"><span class="swatch ${levelClass(l)}"></span>${levelShort(l)}</button>`)
+    .join("");
+  app().innerHTML = `
+    <article class="analyze">
+      <h1>文章分析</h1>
+      <p class="status">輸入或貼上客語漢字，依 ${idx.year} 年度認證詞彙斷詞，以顏色標示每個詞的級別；點文中的詞看詞義。只算所選腔調的詞彙（不選＝各腔）。</p>
+      ${dialectButtons()}
+      <nav class="legend" aria-label="只標示一個級別">${legend}<button type="button" data-focus="unk" title="不在認證詞彙裡的字"><span class="swatch unk"></span>未收錄</button></nav>
+      <div class="editor">
+        <div class="backdrop" aria-hidden="true"></div>
+        <textarea id="text" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="要分析的文字"
+          placeholder="例如：先生開个藥仔，愛記得照時間食。"></textarea>
+      </div>
+      <p class="tools"><button type="button" data-act="sample">範例</button><button type="button" data-act="clear">清除</button></p>
+      <div id="card" class="word-card" aria-live="polite"></div>
+      <div id="summary"></div>
+    </article>`;
+  const ta = $<HTMLTextAreaElement>("#text");
+  const editor = $(".analyze .editor");
+  const backdrop = $(".analyze .backdrop");
+  const card = $("#card");
+  const summary = $("#summary");
+  ta.value = localStorage.getItem(ANALYZE_STORE) ?? "";
+  let tokens: Token[] = [];
+  let cur = -1;
+  let summaryTimer: number | undefined;
+
+  const caretToken = () => {
+    const t = tokenAt(tokens, ta.selectionStart);
+    return t ? tokens.indexOf(t) : -1;
+  };
+  const showCaret = () => {
+    const i = document.activeElement === ta ? caretToken() : cur;
+    if (i === cur && card.innerHTML) return;
+    backdrop.querySelector(".cur")?.classList.remove("cur");
+    if (i >= 0) backdrop.querySelector(`[data-i="${i}"]`)?.classList.add("cur");
+    cur = i;
+    card.innerHTML = tokenCard(tokens[i], selectedDialects());
+  };
+  const update = () => {
+    const ds = selectedDialects();
+    tokens = analyze(ta.value, lexiconFor(ds));
+    cur = -1;
+    backdrop.innerHTML = backdropHtml(tokens, cur);
+    ta.scrollTop = 0;
+    card.innerHTML = "";
+    showCaret();
+    clearTimeout(summaryTimer);
+    summaryTimer = window.setTimeout(() => (summary.innerHTML = summaryHtml(tokens)), 120);
+    try {
+      localStorage.setItem(ANALYZE_STORE, ta.value);
+    } catch {
+      // Storage full or disabled: the text just is not kept.
+    }
+  };
+  const pressDialects = () => {
+    const ds = selectedDialects();
+    app().querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) => b.setAttribute("aria-pressed", String(ds.has(Number(b.dataset.d)))));
+  };
+
+  ta.addEventListener("input", update);
+  for (const ev of ["keyup", "click", "select", "focus"]) ta.addEventListener(ev, showCaret);
+  analyzeListeners?.abort();
+  analyzeListeners = new AbortController();
+  document.addEventListener(
+    "selectionchange",
+    () => {
+      if (document.activeElement === ta) showCaret();
+    },
+    { signal: analyzeListeners.signal },
+  );
+  app().querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) =>
+    b.addEventListener("click", () => {
+      toggleDialect(Number(b.dataset.d));
+      pressDialects();
+      update();
+    }),
+  );
+  app().querySelectorAll<HTMLButtonElement>(".legend button").forEach((b) =>
+    b.addEventListener("click", () => {
+      const on = editor.dataset.focus !== b.dataset.focus;
+      if (on) editor.dataset.focus = b.dataset.focus!;
+      else delete editor.dataset.focus;
+      app().querySelectorAll<HTMLButtonElement>(".legend button").forEach((x) => x.setAttribute("aria-pressed", String(on && x === b)));
+    }),
+  );
+  app().querySelector<HTMLButtonElement>('[data-act="sample"]')!.addEventListener("click", () => {
+    ta.value = SAMPLE_TEXT;
+    update();
+  });
+  app().querySelector<HTMLButtonElement>('[data-act="clear"]')!.addEventListener("click", () => {
+    ta.value = "";
+    update();
+    ta.focus();
+  });
+  pressDialects();
+  update();
+  void showView();
+}

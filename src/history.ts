@@ -2,8 +2,9 @@
  * Each entry's history: the entries of earlier years it continues (src/link.ts), back as far as
  * the snapshots go, with the fields that changed at each step.
  */
+import { pushTo } from "./collections.ts";
 import { linkSnapshots } from "./link.ts";
-import { headHanzi, type Entry, type SourceFile, type UnpublishedField } from "./model.ts";
+import { categoryName, headHanzi, type Entry, type SourceFile, type UnpublishedField } from "./model.ts";
 import { pinyinAlternatives, PRIVATE_USE } from "./notation.ts";
 
 /** Fields compared between an entry and the earlier one it continues (index = field number on the site). */
@@ -53,12 +54,6 @@ export function unpublishedIn(sources: Map<number, SourceFile[]>): Unpublished {
  * spaces, 「fiedˋ (hiedˋ)」 and 「fiedˋ(hiedˋ)」).
  */
 const spacing = (s: string) => s.replace(/\s+/g, " ").replace(/\s*([(（])\s*/g, "$1").replace(/\s*([)）])/g, "$1").trim();
-
-/**
- * A category's name without its number: the old lists (109, 110 初級) number the categories in
- * another order (3外在活動與動作, 15代詞) than those from 110 中級 on (4外在活動與動作, 3代詞).
- */
-const categoryName = (c: string) => c.replace(/^\d+/, "");
 
 const HAN = new RegExp(`^[\\p{Script=Han}${PRIVATE_USE}]$`, "u");
 
@@ -192,7 +187,7 @@ export function buildHistory(
   const years = [...snapshots.keys()].sort((a, b) => a - b);
   const preds = new Map<Entry, { from: Entry; merged: boolean }[]>();
   for (const links of linked.values()) {
-    for (const l of links) preds.set(l.to, [...(preds.get(l.to) ?? []), { from: l.from, merged: l.merged }]);
+    for (const l of links) pushTo(preds, l.to, { from: l.from, merged: l.merged });
   }
   const out = new Map<Entry, HistoryStep[]>();
   for (const e of snapshots.get(years.at(-1)!) ?? []) {

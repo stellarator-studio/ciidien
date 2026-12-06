@@ -1,0 +1,65 @@
+/** The reader's choices kept in the browser: the dialect filter and the local varieties chosen. */
+import { dialectName, idx, varietyName } from "./data.ts";
+
+const DIALECT_STORE = "ciidien.dialects";
+const VARIETY_STORE = "ciidien.varieties";
+
+/** Selected dialect filter (indices); empty = all dialects. */
+export function selectedDialects(): Set<number> {
+  try {
+    const v = JSON.parse(localStorage.getItem(DIALECT_STORE) ?? "[]") as number[];
+    return new Set(v.filter((d) => d >= 0 && d < idx.dialects.length));
+  } catch {
+    return new Set();
+  }
+}
+
+export function saveDialects(s: Set<number>) {
+  localStorage.setItem(DIALECT_STORE, JSON.stringify([...s].sort()));
+}
+
+/** Dialect `d` added to the selected ones, or taken out when it is in. */
+export function toggleDialect(d: number) {
+  const s = selectedDialects();
+  if (s.has(d)) s.delete(d);
+  else s.add(d);
+  saveDialects(s);
+}
+
+/**
+ * Local varieties chosen on the search page, per selected dialect that has them (苗栗・六堆・美濃):
+ * the search still filters by dialect, the results show these varieties' wordings and readings.
+ * A dialect selected with none stored (chosen on the 分析 page) has its base variety.
+ */
+export function selectedVarieties(ds = selectedDialects()): Map<number, Set<number>> {
+  let stored: Record<string, number[]> = {};
+  try {
+    stored = JSON.parse(localStorage.getItem(VARIETY_STORE) ?? "{}") as Record<string, number[]>;
+  } catch {
+    // Unreadable: the base varieties.
+  }
+  const out = new Map<number, Set<number>>();
+  for (const d of ds) {
+    const n = idx.varieties[d]?.length ?? 0;
+    if (!n) continue;
+    const vs = new Set((stored[d] ?? []).filter((v) => v >= 0 && v < n));
+    out.set(d, vs.size ? vs : new Set([0]));
+  }
+  return out;
+}
+
+export function saveVarieties(m: Map<number, Set<number>>) {
+  localStorage.setItem(VARIETY_STORE, JSON.stringify(Object.fromEntries([...m].map(([d, vs]) => [d, [...vs].sort()]))));
+}
+
+/** Names of a selected dialect's chosen varieties (六堆、美濃), undefined when all of them are chosen. */
+export function chosenPlaces(d: number, vm: Map<number, Set<number>>): string[] | undefined {
+  const vs = vm.get(d);
+  return vs && vs.size < (idx.varieties[d]?.length ?? 0) ? [...vs].sort((a, b) => a - b).map((v) => varietyName(d, v)) : undefined;
+}
+
+/** A selected dialect with its chosen varieties unless all: 「四縣（六堆）」. */
+export function dialectScope(d: number, vm: Map<number, Set<number>>): string {
+  const places = chosenPlaces(d, vm);
+  return places ? `${dialectName(d)}（${places.join("、")}）` : dialectName(d);
+}

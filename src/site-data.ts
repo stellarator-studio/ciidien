@@ -110,6 +110,13 @@ export type SiteErratum = [number, number, number, string, string, string, strin
  */
 export type SiteChars = Record<string, [number, number, string, number[]][]>;
 
+/**
+ * examples.json, for searching the example sentences: each example of the latest year once,
+ * [concept index, dialects using it (bit per dialect index), text, translation ("" when the same as
+ * the text), tag (歇後語 …, left out when none)], in concept order.
+ */
+export type SiteExample = [number, number, string, string, string?];
+
 /** [dialect index, forms, gloss, examples [text, translation, tag], pos, note, raw [headword, pinyin]] */
 export type DetailEntry = [number, SiteForm[], string, [string, string, string][], string[], string, [string, string]];
 

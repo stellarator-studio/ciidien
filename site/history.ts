@@ -7,8 +7,9 @@
  * with what changed in each (src/textdiff.ts), per group of dialects with the same record. The 異動紀錄 page
  * lists the same for every concept of a year. Dialects are marked with chips where not all share it.
  */
+import { pushTo } from "../src/collections.ts";
 import type { DetailEntry, PackedHistoryStep, SiteHistoryStep, Snapshot } from "../src/site-data.ts";
-import { esc } from "./html.ts";
+import { esc, exampleItem } from "./html.ts";
 import { hanziSwaps } from "../src/history.ts";
 import { compareCodes, stayed } from "../src/model.ts";
 import { linesChange, readingChange, swapChange, textChange, wholeChange } from "./textdiff.ts";
@@ -222,7 +223,7 @@ export function recordItemsHtml(r: HistoryRecord, ctx: HistoryContext): string {
   const groups = new Map<string, RecordItem[]>();
   for (const x of r.items) {
     const k = x.dialects.join(",");
-    (groups.get(k) ?? groups.set(k, []).get(k)!).push(x);
+    pushTo(groups, k, x);
   }
   return [...groups]
     .sort(([a], [b]) => Number(a !== "") - Number(b !== ""))
@@ -307,7 +308,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
         const text = DETAILED[f]?.[0];
         if (c.detail && text) {
           const k = `${text(versions[i]!)}\0${text(later)}`;
-          (ch.texts.get(k) ?? ch.texts.set(k, []).get(k)!).push(d);
+          pushTo(ch.texts, k, d);
         }
       }
     });
@@ -410,7 +411,7 @@ export function versionsHtml(ctx: HistoryContext, heading: string, versions: Ver
   const many = vs.length > 1;
   const field = (title: string, key: (v: Version) => string, show: (v: Version) => string) => {
     const groups = new Map<string, Version[]>();
-    for (const v of vs) groups.set(key(v), [...(groups.get(key(v)) ?? []), v]);
+    for (const v of vs) pushTo(groups, key(v), v);
     if (groups.size === 1 && !key(vs[0]!)) return "";
     const rows = [...groups].map(([k, g]) => {
       const chips = groups.size > 1 || (many && g.length < vs.length) ? dialectChips(ctx, g.map((v) => v.d)) : "";
@@ -421,7 +422,7 @@ export function versionsHtml(ctx: HistoryContext, heading: string, versions: Ver
   const text = (s: string) => esc(s).replace(/\n/g, "<br>");
   const examples = (v: Version) =>
     `<ol class="orig-ex">${v.examples
-      .map(([t, , tag]) => `<li><p class="ex">${text(t)}${tag ? `<span class="tag">${esc(tag)}</span>` : ""}</p></li>`)
+      .map(([t, , tag]) => exampleItem(text(t), tag))
       .join("")}</ol>`;
   const meaning = `${field("詞性", (v) => v.pos.join("、"), (v) => esc(v.pos.join("、")))}${field("詞義", (v) => v.gloss, (v) => text(v.gloss))}${field(
     "備註",
@@ -432,7 +433,7 @@ export function versionsHtml(ctx: HistoryContext, heading: string, versions: Ver
   const byDialect = new Map<string, Version[]>();
   for (const v of vs) {
     const k = JSON.stringify([v.raw, v.examples.map(([t, , tag]) => [t, tag])]);
-    byDialect.set(k, [...(byDialect.get(k) ?? []), v]);
+    pushTo(byDialect, k, v);
   }
   const dialects = [...byDialect.values()]
     .map((g) => {
