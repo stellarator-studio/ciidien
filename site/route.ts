@@ -5,7 +5,7 @@ import { UNLEVELED } from "./search.ts";
 export interface Route {
   page: "search" | "entry" | "about" | "lists" | "list" | "analyze" | "errata" | "changes" | "phonology" | "char";
   id?: number;
-  /** char page: the hanzi */
+  /** char page: the hanzi; phonology page: its part (initials, finals, tones) */
   key?: string;
   /** errata page: year (undefined = the latest with errata); lists and changes pages: year (undefined = the latest) */
   year?: number;
@@ -49,7 +49,8 @@ function parseHash(): Route {
     return { page: "entry", id: Number(path.slice(3)), dialect: d !== null && /^\d$/.test(d) ? Number(d) : undefined };
   }
   if (path === "/about") return { page: "about" };
-  if (/^\/phonology(\/\w*)?$/.test(path)) return { page: "phonology" };
+  const phonology = path.match(/^\/phonology(?:\/(\w*))?$/);
+  if (phonology) return { page: "phonology", key: phonology[1] || undefined };
   if (path.startsWith("/c/")) {
     let c = path.slice(3);
     try {

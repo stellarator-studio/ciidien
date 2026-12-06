@@ -4,7 +4,7 @@ import { cached, fetchData, idx, wordsById } from "../data.ts";
 import { esc } from "../html.ts";
 import { selectedDialects } from "../prefs.ts";
 import { parseRoute } from "../route.ts";
-import { charCardHtml, charHash, charPageHtml, phonologyHtml, type SoundsContext } from "../sounds.ts";
+import { charCardHtml, charHash, charPageHtml, PHONOLOGY_PARTS, phonologyHtml, type SoundsContext } from "../sounds.ts";
 import { app, loadForPage } from "../ui.ts";
 import { showView } from "../views.ts";
 
@@ -51,11 +51,13 @@ export function charLinks(hanzi: string): string {
   return cs.length ? `<p class="chars">單字${cs.map((c) => `<a href="${charHash(c)}">${esc(c)}</a>`).join("")}</p>` : "";
 }
 
-export async function renderPhonology() {
-  document.title = "音韻・植碘 ciidien";
+/** The 音韻 page at its part (#/phonology/<part>; 聲母 when none or unknown). */
+export async function renderPhonology(key?: string) {
+  const part = PHONOLOGY_PARTS.find((p) => p.id === key) ?? PHONOLOGY_PARTS[0];
+  document.title = `${part.name}・音韻・植碘 ciidien`;
   const ctx = await loadForPage(soundsContext);
   if (!ctx) return;
-  const { html, ready } = phonologyHtml(ctx);
+  const { html, ready } = phonologyHtml(ctx, part.id);
   app().innerHTML = html;
   ready(app());
   await showView();

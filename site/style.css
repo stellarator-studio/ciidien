@@ -2217,6 +2217,79 @@ button.cnt.outside {
 .matrix.tonetab button.cnt[aria-expanded="true"] {
   background: var(--accent);
 }
+/* 聲調對應: the two places picked as the search filter's buttons; cells shaded by their share of the row (--s). */
+.tc-pick {
+  margin-top: 0.6rem;
+}
+.tc-pick .filter-label {
+  display: block;
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.tc-pick .dialects {
+  margin-top: 0;
+}
+.matrix.tcorr-tab th,
+.matrix.tcorr-tab td {
+  text-align: center;
+}
+.matrix.tcorr-tab th[scope="row"] {
+  text-align: left;
+}
+.matrix.tcorr-tab thead th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+.matrix.tcorr-tab td {
+  background: color-mix(in srgb, var(--accent) calc(var(--s, 0) * 55%), transparent);
+}
+.matrix.tcorr-tab td.none {
+  background: none;
+}
+.matrix.tcorr-tab td:not(.none) button.cnt {
+  color: var(--fg);
+  min-width: 2.4em;
+}
+.matrix.tcorr-tab td:not(.none) button.cnt[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--bg);
+}
+.matrix.tcorr-tab tr.empty th {
+  color: var(--muted);
+}
+.tcm {
+  display: block;
+  font-size: 0.8em;
+  font-weight: 400;
+  color: var(--muted);
+}
+/* The corner: 從 (rows) below, 對到 (columns) above. */
+.tcorr-tab .corner {
+  vertical-align: bottom;
+  white-space: normal;
+}
+.tcorr-tab .corner .tc-to {
+  display: block;
+  text-align: right;
+}
+.tcorr-tab .corner .tc-to::after {
+  content: " →";
+}
+.tcorr-tab .corner .tc-from {
+  display: block;
+}
+.tcorr-tab .corner .tc-from::after {
+  content: " ↓";
+}
+/* A pairing the lists seldom have. */
+button.cnt.rare {
+  border: 1px dashed var(--del);
+}
+.matrix.tcorr-tab td:not(.none) button.cnt.rare {
+  color: var(--del);
+}
+
 /* Table heads stay in view under the page header while the rows scroll. */
 .snd-wrap {
   margin-top: 0.6rem;

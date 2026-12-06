@@ -2,8 +2,8 @@
  * 音韻 (#/phonology): initials, finals (syllabic consonants with them) and tones as the 115 lists
  * explain them (src/phonology.ts), in tables like the 詞表 overview: a column for each dialect and
  * place, the number of hanzi of the lists read so in each (opened under the row), and the sounds
- * the lists read where the book does not give them marked; then the 連讀變調 rules with the book's
- * examples. 單字 (#/c/<hanzi>): every reading of a hanzi in the lists, grouped across dialects
+ * the lists read where the book does not give them marked; how the tones of two places correspond;
+ * then the 連讀變調 rules with the book's examples. 單字 (#/c/<hanzi>): every reading of a hanzi in the lists, grouped across dialects
  * (site/char-groups.ts), with the words read so. 字卡: those groups in short, above the search
  * results for one hanzi.
  */
@@ -78,7 +78,7 @@ function placesOf(ctx: SoundsContext): Place[] {
 }
 
 export const charHash = (c: string) => `#/c/${encodeURIComponent(c)}`;
-export const phonologyHash = () => "#/phonology";
+export const phonologyHash = (part?: PhonologyPart) => `#/phonology${part ? `/${part}` : ""}`;
 
 const BOOK = "客委會《115年基礎級暨初級詞彙》書前之〈臺灣客語拼音方案〉與〈客語變調規則〉";
 
@@ -226,8 +226,8 @@ const countButton = (ix: SoundIndex, key: string, label: string, outside = false
   }>${n}</button>`;
 };
 
-/** Open, switch or close the hanzi of a count, in a row right under its own. */
-function setupCounts(root: HTMLElement, ix: SoundIndex) {
+/** Open, switch or close the hanzi of a count, in a row right under its own; `lookup`: a count's hanzi by key. */
+function setupCounts(root: HTMLElement, lookup: (key: string) => Map<string, Set<string>> | undefined) {
   root.addEventListener("click", (ev) => {
     const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("button.cnt");
     if (!b || !root.contains(b)) return;
@@ -239,7 +239,8 @@ function setupCounts(root: HTMLElement, ix: SoundIndex) {
       open.remove();
       return;
     }
-    const m = ix.get(b.dataset.key!)!;
+    const m = lookup(b.dataset.key!);
+    if (!m) return;
     const list = [...m]
       .sort((x, y) => x[0].localeCompare(y[0], "zh-Hant"))
       .map(([c, rs]) => `<a href="${charHash(c)}" title="${esc([...rs].join("、"))}">${esc(c)}</a>`)
@@ -411,37 +412,62 @@ function sandhiHtml(ctx: SoundsContext): string {
     .join("")}</div>${ids.map(panel).join("")}`;
 }
 
-export function phonologyHtml(ctx: SoundsContext): { html: string; ready: (root: HTMLElement) => void } {
+/** The 音韻 page's parts, a tab each: #/phonology/<part>. */
+export const PHONOLOGY_PARTS = [
+  { id: "initials", name: "聲母" },
+  { id: "finals", name: "韻母" },
+  { id: "tones", name: "聲調" },
+] as const;
+export type PhonologyPart = (typeof PHONOLOGY_PARTS)[number]["id"];
+
+/** The 音韻 page's part `part` (聲調 has 聲調對應 and 連讀變調 too), under its tabs. */
+export function phonologyHtml(ctx: SoundsContext, part: PhonologyPart): { html: string; ready: (root: HTMLElement) => void } {
   const { places, ix } = soundIndex(ctx);
-  const html = `
-    <article class="lists phonology">
-      <h1>音韻</h1>
-      <p class="status">依${esc(BOOK)}整理。數字是 115 年度詞表裡讀這個音的字數（逐詞對齊漢字與音節而得），點選在下方列出這些字；「—」表示書中這一腔沒有這個音，詞表裡也沒有。</p>
-      <p class="note">標著<span class="badge out">表外</span>或<button type="button" class="cnt outside demo" tabindex="-1" aria-hidden="true">虛線框</button>的，是詞表裡有、書中這一腔卻沒有的音。地方（六堆、美濃、卓蘭、平鎮）只算詞表【】中另外標音的字。</p>
-      <section><h2>聲母</h2>
+  const placePicker = (side: string, label: string) =>
+    `<div class="tc-pick" data-side="${side}"><span class="filter-label">${label}</span>${placeButtons(ctx, places, label)}</div>`;
+  const tabs = `<nav class="page-tabs" aria-label="音韻">${PHONOLOGY_PARTS.map(
+    (p) => `<a href="${phonologyHash(p.id)}"${p.id === part ? ` aria-current="page"` : ""}>${p.name}</a>`,
+  ).join("")}</nav>`;
+  const body =
+    part === "initials"
+      ? `<section>
         ${soundTable(ctx, places, ix, "聲母", [
           { rows: bookRows(INITIALS, "i") },
           { title: "表外", outside: true, rows: outsideRows(ix, "ix:", (s) => s || "ø") },
         ])}
         ${notesHtml(INITIAL_NOTES)}
-      </section>
-      <section><h2>韻母</h2>
+      </section>`
+      : part === "finals"
+        ? `<section>
         ${soundTable(ctx, places, ix, "韻母", [
           { rows: bookRows(FINALS, "f") },
           { title: "成音節輔音", rows: bookRows(SYLLABIC, "y") },
           { title: "表外", outside: true, rows: outsideRows(ix, "fx:", (s) => s) },
         ])}
         ${notesHtml([...FINAL_NOTES, SYLLABIC_NOTE])}
-      </section>
-      <section><h2>聲調</h2>
+      </section>`
+        : `<section><h2>各腔聲調</h2>
         ${toneTable(ctx, places, ix)}
         <p class="note">v 表舒聲韻音節，vd 表入聲韻音節（-b、-d、-g 結尾）；高平調（55）及高促調（5）的調型省略不標。大埔、詔安入聲調值下加底線，表調值之短促。</p>
         ${toneNotes(places)}
       </section>
+      <section class="tcorr"><h2>聲調對應</h2>
+        <p class="note">兩地讀同一個詞的字，依兩邊的聲調計數：列是「從」那地的聲調，欄是「對到」那地的聲調，數字是字數，底色越深表示在這一列佔的比例越高。<button type="button" class="cnt rare demo" tabindex="-1" aria-hidden="true">紅框</button>是少見的對應（不到這一列的 5%），多半是文白異讀、又讀或原表筆誤。點數字在下方列出那些字。地方只算詞表【】中另外標音的字。</p>
+        ${placePicker("from", "從")}
+        ${placePicker("to", "對到")}
+        <div class="tc-table"></div>
+      </section>
       <section><h2>連讀變調</h2>
         <p class="note">「聲調」選單（搜尋框旁）開啟「變調」後，全站的讀音依這些規則標出前字變調（→ 變調後）。規則只用在各腔的基準地方（六堆、美濃、卓蘭、平鎮書中沒有規則，不計算），看的是同一個說法裡相連的音節；斜線、標點隔開的不算相連。</p>
         ${sandhiHtml(ctx)}
-      </section>
+      </section>`;
+  const html = `
+    <article class="lists phonology">
+      <h1>音韻</h1>
+      <p class="status">依${esc(BOOK)}整理。數字是 115 年度詞表裡讀這個音的字數（逐詞對齊漢字與音節而得），點選在下方列出這些字；「—」表示書中這一腔沒有這個音，詞表裡也沒有。</p>
+      <p class="note">標著<span class="badge out">表外</span>或<button type="button" class="cnt outside demo" tabindex="-1" aria-hidden="true">虛線框</button>的，是詞表裡有、書中這一腔卻沒有的音。地方（六堆、美濃、卓蘭、平鎮）只算詞表【】中另外標音的字。</p>
+      ${tabs}
+      ${body}
     </article>`;
   return {
     html,
@@ -449,10 +475,126 @@ export function phonologyHtml(ctx: SoundsContext): { html: string; ready: (root:
       // On the page's own article, not `root` (#app stays across pages: a listener there would be
       // added again at every visit, and two would open a list and close it at once).
       const article = root.querySelector<HTMLElement>("article.phonology")!;
-      setupCounts(article, ix);
+      let corr: SoundIndex = new Map();
+      setupCounts(article, (key) => (key.startsWith("tc|") ? corr : ix).get(key));
+      if (part !== "tones") return;
       setupTabs(article);
+      // 聲調對應: 四縣 to 海陸 first; picking the place on the other side swaps the two.
+      const pick = { from: 0, to: places.findIndex((p) => p.d === 1) };
+      const draw = () => {
+        corr = toneCorrespondence(ctx, places[pick.from]!, places[pick.to]!);
+        for (const b of article.querySelectorAll<HTMLButtonElement>(".tc-pick button"))
+          b.setAttribute("aria-pressed", String(Number(b.dataset.p) === pick[b.closest<HTMLElement>(".tc-pick")!.dataset.side as "from" | "to"]));
+        article.querySelector(".tc-table")!.innerHTML = toneCorrespondenceTable(places[pick.from]!, places[pick.to]!, corr);
+      };
+      article.querySelectorAll<HTMLButtonElement>(".tc-pick button").forEach((b) =>
+        b.addEventListener("click", () => {
+          const side = b.closest<HTMLElement>(".tc-pick")!.dataset.side as "from" | "to";
+          const other = side === "from" ? "to" : "from";
+          const p = Number(b.dataset.p);
+          if (p === pick[side]) return;
+          if (p === pick[other]) pick[other] = pick[side];
+          pick[side] = p;
+          draw();
+        }),
+      );
+      draw();
     },
   };
+}
+
+// ------------------------------------------------------------ 聲調對應
+
+/** Below this share of its row's hanzi a correspondence is rare (as in site/char-groups.ts). */
+const RARE_CORRESPONDENCE = 0.05;
+
+/** A button for each place, a dialect with places a group of theirs named under it (as the search filter). */
+function placeButtons(ctx: SoundsContext, places: Place[], label: string): string {
+  const button = (p: Place) => `<button type="button" data-p="${places.indexOf(p)}" title="${esc(p.name)}">${esc(p.short)}</button>`;
+  return `<nav class="dialects places" aria-label="${esc(label)}">${ctx.dialects
+    .map((x, d) => {
+      const ps = places.filter((p) => p.d === d);
+      if (!ctx.varieties[d]) return ps.map(button).join("");
+      return `<div class="chip-group" role="group" aria-label="${esc(x.name)}"><div class="cg-btns">${ps.map(button).join("")}</div><span class="cg-name">${esc(x.name)}</span></div>`;
+    })
+    .join("")}</nav>`;
+}
+
+/** A reading's tone as a key: `t<index in the place's tones>`, or `tx:<v|vd><mark>` outside the book. */
+function toneKey(p: Place, r: string): string | undefined {
+  const s = parseSyllable(r);
+  if (!s) return undefined;
+  const t = toneOf(p.tones, s);
+  return t ? `t${p.tones.tones.indexOf(t)}` : `tx:${s.checked ? "vd" : "v"}${s.mark}`;
+}
+
+/**
+ * The hanzi of place `a` and place `b` by the tones of their readings, keys `tc|<tone a>|<tone b>`:
+ * a hanzi counts for two readings of it when they read at least one word alike (行 hangˇ goes with
+ * the readings of 行路, not of 銀行). Each hanzi's readings: 「hangˇ → hang」.
+ */
+function toneCorrespondence(ctx: SoundsContext, a: Place, b: Place): SoundIndex {
+  const ix: SoundIndex = new Map();
+  for (const [c, rs] of Object.entries(ctx.chars)) {
+    const rb = rs.filter(([d, v]) => d === b.d && v === b.v);
+    if (!rb.length) continue;
+    for (const [d, v, ra, ids] of rs) {
+      if (d !== a.d || v !== a.v) continue;
+      const ka = toneKey(a, ra);
+      if (!ka) continue;
+      const words = new Set(ids);
+      for (const [, , r, idsB] of rb) {
+        const kb = toneKey(b, r);
+        if (!kb || !idsB.some((id) => words.has(id))) continue;
+        const key = `tc|${ka}|${kb}`;
+        const m = ix.get(key) ?? ix.set(key, new Map()).get(key)!;
+        (m.get(c) ?? m.set(c, new Set()).get(c)!).add(`${ra} → ${r}`);
+      }
+    }
+  }
+  return ix;
+}
+
+/** A place's tones as rows or columns: the book's, then those outside it the lists read. */
+function toneAxis(p: Place, keys: string[]): { key: string; label: string; html: string }[] {
+  const book = p.tones.tones.map((t, i) => ({
+    key: `t${i}`,
+    label: t.name,
+    html: `${esc(t.name)}<span class="tcm">${esc(t.mark)}${p.tones.underline && t.checked ? `<u>${t.value}</u>` : t.value}</span>`,
+  }));
+  const outside = [...new Set(keys.filter((k) => k.startsWith("tx:")))]
+    .sort()
+    .map((k) => ({ key: k, label: k.slice(3), html: `${esc(k.slice(3))}<span class="badge out">表外</span>` }));
+  return [...book, ...outside];
+}
+
+/** The 聲調對應 table: a row per tone of `a`, a column per tone of `b`, each cell shaded by its share of the row. */
+function toneCorrespondenceTable(a: Place, b: Place, ix: SoundIndex): string {
+  const keys = [...ix.keys()].map((k) => k.split("|"));
+  const rows = toneAxis(a, keys.map((k) => k[1]!));
+  const cols = toneAxis(b, keys.map((k) => k[2]!));
+  const body = rows
+    .map((r) => {
+      const ns = cols.map((c) => count(ix, `tc|${r.key}|${c.key}`));
+      const total = ns.reduce((x, y) => x + y, 0);
+      const cells = cols.map((c, i) => {
+        const n = ns[i]!;
+        if (!n) return `<td class="none"></td>`;
+        const share = n / total;
+        const rare = share < RARE_CORRESPONDENCE;
+        const pct = Math.round(share * 100);
+        const label = `${a.name}・${r.label} → ${b.name}・${c.label}`;
+        return `<td style="--s:${share.toFixed(3)}"><button type="button" class="cnt${rare ? " rare" : ""}" data-key="${esc(`tc|${r.key}|${c.key}`)}" data-label="${esc(
+          label,
+        )}" aria-expanded="false" title="${esc(`${n} 字，佔這一列 ${pct || "<1"}%${rare ? "（少見）" : ""}，點選列出`)}">${n}</button></td>`;
+      });
+      return `<tr${total ? "" : ` class="empty"`}><th scope="row">${r.html}</th>${cells.join("")}</tr>`;
+    })
+    .join("");
+  const corner = `<span class="tc-to">${esc(b.name)}</span><span class="tc-from">${esc(a.name)}</span>`;
+  return `<div class="snd-wrap"><table class="matrix tcorr-tab"><thead><tr><th class="corner">${corner}</th>${cols
+    .map((c) => `<th scope="col">${c.html}</th>`)
+    .join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 // ------------------------------------------------------------ one hanzi

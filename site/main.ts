@@ -28,7 +28,7 @@ async function renderPage() {
   if (r.page === "analyze") return renderAnalyze();
   if (r.page === "errata") return renderErrata(r.year);
   if (r.page === "changes") return renderChanges(r.year, r.level ?? -1, r.dialect ?? -1);
-  if (r.page === "phonology") return renderPhonology();
+  if (r.page === "phonology") return renderPhonology(r.key);
   if (r.page === "char") return renderChar(r.key ?? "");
   document.title = "植碘 ciidien・客語認證詞彙查詢";
   return renderSearch(r.q ?? "", r.lv ?? new Set(), r.examples ?? false);
