@@ -1,7 +1,7 @@
 /** The entry page of a word (#/w/<id>). */
 import { getOr, pushTo } from "../../src/collections.ts";
 import { categoryName } from "../../src/model.ts";
-import type { DetailEntry, ExtraWord, IndexWord, PackedHistoryStep, SiteForm } from "../../src/site-data.ts";
+import type { DetailEntry, ExtraWord, IndexWord, SiteExample, PackedHistoryStep, SiteForm } from "../../src/site-data.ts";
 import { addReadings, splitAlso } from "../also.ts";
 import {
   certified,
@@ -15,7 +15,6 @@ import {
   historyContext,
   idx,
   latestLists,
-  lexiconFor,
   loadExamples,
   listedIn,
   listWordings,
@@ -29,9 +28,8 @@ import {
   wordsByConcept,
   wordsById,
 } from "../data.ts";
-import { analyze } from "../analyze.ts";
 import { contains, dialectsOfBits, type ExampleHit } from "../example-search.ts";
-import { examplesHtml } from "../examples.ts";
+import { examplesHtml, examplesUsing } from "../examples.ts";
 import { expandSteps, historyHtml, placeLabel, versionOf, versionsHtml, type HistoryInput, type Version } from "../history.ts";
 import { esc, wordHash } from "../html.ts";
 import { selectedDialects } from "../prefs.ts";
@@ -367,23 +365,34 @@ function entryExamplesHtml(w: IndexWord, cis: number[], details: DetailEntry[][]
   }
   const tabDialects = [...examples.keys()].sort((a, b) => a - b);
   const exDialects = tabDialects.filter((d) => examples.get(d)!.length);
-  if (!exDialects.length) return "";
   const ds = selectedDialects();
   const mine = [...cis.flatMap((ci) => listedIn(w, ci)), ...dialectsOf(w)];
   const firstTab =
     (at !== undefined && exDialects.includes(at) ? at : undefined) ??
     exDialects.find((d) => ds.has(d) && mine.includes(d)) ?? exDialects.find((d) => mine.includes(d)) ?? exDialects[0];
-  const tabs = tabDialects
-    .map((d) =>
-      exDialects.includes(d)
-        ? `<button type="button" role="tab" data-tab="${d}" aria-selected="${d === firstTab}">${esc(dialectName(d))}</button>`
-        : `<button type="button" role="tab" aria-selected="false" disabled title="${esc(dialectName(d))}的例句沒有用到這個詞">${esc(dialectName(d))}</button>`,
-    )
-    .join("");
+  const tabs = tabDialects.map((d) => exampleTab(d, exDialects.includes(d), d === firstTab)).join("");
   const panels = exDialects
     .map((d) => examplesHtml(examples.get(d)!, d, [w[1]], [w[0]], "examples", ` data-panel="${d}"${d === firstTab ? "" : " hidden"}`))
     .join("");
-  return `<section><h2>例句</h2><div class="tabs" role="tablist">${tabs}</div>${panels}</section>`;
+  // 其他例句 (showOtherExamples): the tab's dialect's, under its examples. With no examples of its
+  // own the section shows only when the word has some there.
+  const other = `<details class="other-ex" hidden><summary><h3>其他例句</h3><span class="count"></span></summary>
+    <p class="note">其他詞義的例句裡斷詞斷到「${esc(w[1])}」的句子，依級別排列。</p><ul class="examples other-list"></ul></details>`;
+  return `<section class="ex-sec"${firstTab === undefined ? " hidden" : ` data-cur="${firstTab}"`}><h2>例句</h2><div class="tabs" role="tablist">${tabs}</div>${panels}${other}</section>`;
+}
+
+/** A dialect's tab of the examples: `on` when it has examples, the word's or 其他例句. */
+const exampleTab = (d: number, on: boolean, selected: boolean) =>
+  on
+    ? `<button type="button" role="tab" data-d="${d}" data-tab="${d}" aria-selected="${selected}">${esc(dialectName(d))}</button>`
+    : `<button type="button" role="tab" data-d="${d}" aria-selected="false" disabled title="${esc(dialectName(d))}的例句沒有用到這個詞">${esc(dialectName(d))}</button>`;
+
+/** Dialect `d`'s tab of the examples shown: its examples, and its 其他例句 (the "tab" event). */
+function selectExampleTab(sec: HTMLElement, d: number) {
+  sec.dataset.cur = String(d);
+  sec.querySelectorAll<HTMLButtonElement>(".tabs button").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.tab === String(d))));
+  sec.querySelectorAll<HTMLElement>("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== String(d)));
+  sec.dispatchEvent(new CustomEvent("tab"));
 }
 
 /** 備註 of each dialect, each once. */
@@ -411,15 +420,11 @@ function notesHtml(details: DetailEntry[][]): string {
 async function renderExtraEntry([id, hanzi, ds]: ExtraWord) {
   const examples = await loadForPage(loadExamples, "例句");
   if (!examples) return;
-  const mask = ds.reduce((m, d) => m | (1 << d), 0);
   const levelOf = (ci: number) => idx.concepts[ci]![0];
-  const hits: ExampleHit[] = [];
-  for (const x of examples) {
-    if (!(x[1] & mask) || !x[2].includes(hanzi)) continue;
-    const at = analyze(x[2], lexiconFor(new Set(dialectsOfBits(x[1])))).filter((t) => t.kind === "word" && t.words.some((w) => w.id === id));
-    if (at.length) hits.push({ example: x, inText: at.map((t) => [t.start, t.end]), inTranslation: [] });
-  }
-  hits.sort((a, b) => levelOf(a.example[0]) - levelOf(b.example[0]));
+  const hash = location.hash;
+  const found = await examplesUsing(examples, id, [hanzi], levelOf, undefined, () => location.hash === hash);
+  if (!found) return;
+  const hits = found.filter((h) => ds.some((d) => h.example[1] & (1 << d)));
 
   document.title = `${hanzi}・植碘 ciidien`;
   app().innerHTML = `
@@ -562,11 +567,61 @@ export async function renderEntry(id: number, at?: number) {
 
   // The dialect reached from: its rows in 各腔對照 marked.
   if (at !== undefined) app().querySelectorAll(`.word-group.current .readings > li[data-d="${at}"]`).forEach((li) => li.classList.add("at"));
-  app().querySelectorAll<HTMLButtonElement>(".tabs button").forEach((b) =>
-    b.addEventListener("click", () => {
-      app().querySelectorAll<HTMLButtonElement>(".tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
-      app().querySelectorAll<HTMLElement>("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== b.dataset.tab));
-    }),
-  );
+  const sec = app().querySelector<HTMLElement>(".ex-sec");
+  sec?.querySelector(".tabs")!.addEventListener("click", (ev) => {
+    const b = (ev.target as Element).closest<HTMLButtonElement>("button[data-tab]");
+    if (b) selectExampleTab(sec, Number(b.dataset.tab));
+  });
   await showView();
+  void showOtherExamples(w, cis, at);
+}
+
+/**
+ * 其他例句: the examples of other concepts that use the word, under the examples of the dialect
+ * whose tab is shown (an example of several dialects under each), folded, their count beside the
+ * heading. A dialect with only these gets a tab too. examples.json is loaded after the page is
+ * drawn, the list drawn when open.
+ */
+async function showOtherExamples(w: IndexWord, cis: number[], at?: number) {
+  const sec = app().querySelector<HTMLElement>(".ex-sec");
+  if (!sec) return;
+  let examples: SiteExample[];
+  try {
+    examples = await loadExamples();
+  } catch {
+    return;
+  }
+  if (!sec.isConnected) return;
+  const forms = [w[1], ...(oldHanzi.get(w[0]) ?? []).map((r) => r[1])];
+  const hits = await examplesUsing(examples, w[0], forms, (ci) => idx.concepts[ci]![0], new Set(cis), () => sec.isConnected);
+  if (!hits?.length) return;
+  const byDialect = new Map<number, ExampleHit[]>();
+  for (const h of hits) for (const d of dialectsOfBits(h.example[1])) pushTo(byDialect, d, h);
+
+  const tabs = sec.querySelector<HTMLElement>(".tabs")!;
+  const box = sec.querySelector<HTMLDetailsElement>(".other-ex")!;
+  const list = box.querySelector<HTMLElement>("ul")!;
+  const own = new Set([...tabs.querySelectorAll<HTMLElement>("button[data-tab]")].map((b) => Number(b.dataset.tab)));
+  const all = [...new Set([...[...tabs.querySelectorAll<HTMLElement>("button")].map((b) => Number(b.dataset.d)), ...byDialect.keys()])].sort((a, b) => a - b);
+  const chosen = selectedDialects();
+  const only = [...byDialect.keys()].sort((a, b) => a - b);
+  const cur =
+    sec.dataset.cur !== undefined
+      ? Number(sec.dataset.cur)
+      : ((at !== undefined && byDialect.has(at) ? at : undefined) ?? only.find((d) => chosen.has(d)) ?? only[0]!);
+  tabs.innerHTML = all.map((d) => exampleTab(d, own.has(d) || byDialect.has(d), d === cur)).join("");
+  for (const d of only.filter((d) => !own.has(d)))
+    box.insertAdjacentHTML("beforebegin", `<p class="note" data-panel="${d}" hidden>${esc(dialectName(d))}在這個詞義的例句沒有用到「${esc(w[1])}」。</p>`);
+
+  const draw = () => {
+    const d = Number(sec.dataset.cur);
+    const hs = byDialect.get(d) ?? [];
+    box.hidden = !hs.length;
+    box.querySelector(".count")!.textContent = `${hs.length} 句`;
+    if (box.open) drawInBatches(list, hs.map((h) => () => exampleHitHtml(h, [w[0]], d)), false);
+  };
+  sec.addEventListener("tab", draw);
+  box.addEventListener("toggle", () => box.open && draw());
+  sec.hidden = false;
+  selectExampleTab(sec, cur);
 }

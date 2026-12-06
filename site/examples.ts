@@ -6,7 +6,8 @@
  */
 import { analyze, type LexWord } from "./analyze.ts";
 import { extraWords, lexiconFor, wordsById } from "./data.ts";
-import { matchRanges } from "./example-search.ts";
+import { dialectsOfBits, matchRanges, type ExampleHit } from "./example-search.ts";
+import type { SiteExample } from "../src/site-data.ts";
 import { esc, exampleItem, wordHash } from "./html.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 
@@ -66,4 +67,38 @@ export function examplesHtml(examples: [string, string, string][], d: number, ha
     return exampleItem(segmentedHtml(t, ds, marks, self), tag, tr && tr !== t ? esc(tr) : "");
   });
   return `<ul class="${cls}"${attrs}>${items.join("")}</ul>`;
+}
+
+/** Time spent segmenting examples before giving the page a turn (ms). */
+const SLICE = 8;
+
+/**
+ * The examples (examples.json) where the segmentation in their dialects finds word `id`, written
+ * `forms` (its hanzi, earlier hanzi; a pattern's parts around "…"), those of the concepts `skip`
+ * left out: by level (`levelOf` a concept), the word marked. Segmenting thousands of examples (个,
+ * 在) takes a second or more on a phone, so it gives the page a turn every few ms; undefined when
+ * `alive` says the page has gone meanwhile.
+ */
+export async function examplesUsing(
+  examples: SiteExample[],
+  id: number,
+  forms: string[],
+  levelOf: (ci: number) => number,
+  skip = new Set<number>(),
+  alive = () => true,
+): Promise<ExampleHit[] | undefined> {
+  const parts = forms.map((f) => f.split("…").filter(Boolean));
+  const hits: ExampleHit[] = [];
+  let slice = performance.now();
+  for (const x of examples) {
+    if (skip.has(x[0]) || !parts.some((ps) => ps.every((p) => x[2].includes(p)))) continue;
+    if (performance.now() - slice > SLICE) {
+      await new Promise((r) => setTimeout(r));
+      if (!alive()) return undefined;
+      slice = performance.now();
+    }
+    const at = analyze(x[2], lexiconFor(new Set(dialectsOfBits(x[1])))).filter((t) => t.kind === "word" && t.words.some((w) => w.id === id));
+    if (at.length) hits.push({ example: x, inText: at.map((t) => [t.start, t.end]), inTranslation: [] });
+  }
+  return hits.sort((a, b) => levelOf(a.example[0]) - levelOf(b.example[0]));
 }

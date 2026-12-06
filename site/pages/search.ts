@@ -252,7 +252,7 @@ const extraHtml = ([id, hz]: ExtraWord) => `<li><a href="#/w/${id}">
  * is from: the concept's level and code, and each dialect's headword there (dialects with the same
  * one together).
  */
-export function exampleHitHtml({ example: [ci, bits, text, translation, tag], inText, inTranslation }: ExampleHit, self: number[] = []): string {
+export function exampleHitHtml({ example: [ci, bits, text, translation, tag], inText, inTranslation }: ExampleHit, self: number[] = [], at?: number): string {
   const ds = dialectsOfBits(bits);
   const heads = new Map<number, number[]>();
   for (const d of ds) pushTo(heads, headwordOf(ci, d)?.[0] ?? 0, d);
@@ -261,10 +261,10 @@ export function exampleHitHtml({ example: [ci, bits, text, translation, tag], in
     .map(([id, dd]) => `<span class="ex-of">${dd.map((d) => dialectChip(dialectName(d))).join("")}${id ? wordLink(id, wordsById.get(id)![1]) : ""}</span>`)
     .join("");
   const src = `<p class="ex-src">${levelBadge(level)}<span class="code">${esc(code)}</span>${from}</p>`;
-  // Its words open at a dialect of the example, one chosen in the filter first.
+  // Its words open at dialect `at`, else at a dialect of the example, one chosen in the filter first.
   const chosen = selectedDialects();
-  const at = ds.find((d) => chosen.has(d)) ?? ds[0];
-  return exampleItem(segmentedHtml(text, new Set(ds), inText, self, at), tag ?? "", translation ? markedText(translation, inTranslation) : "", src);
+  const open = at ?? ds.find((d) => chosen.has(d)) ?? ds[0];
+  return exampleItem(segmentedHtml(text, new Set(ds), inText, self, open), tag ?? "", translation ? markedText(translation, inTranslation) : "", src);
 }
 
 /**

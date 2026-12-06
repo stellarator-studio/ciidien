@@ -511,6 +511,54 @@ button[aria-pressed="true"],
   margin: 1.4rem 0 0.4rem;
 }
 
+/* 其他例句 (site/pages/entry.ts): folded under the dialect's examples, the heading the summary. */
+.other-ex {
+  margin-top: 0.6rem;
+}
+.other-ex summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  cursor: pointer;
+  list-style: none;
+}
+.other-ex summary::-webkit-details-marker {
+  display: none;
+}
+.other-ex summary h3 {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+.other-ex summary h3::before {
+  content: "▶";
+  display: inline-block;
+  margin-right: 0.3rem;
+  font-size: 0.7em;
+  transition: transform 0.15s;
+}
+.other-ex[open] summary h3::before {
+  transform: rotate(90deg);
+}
+.other-ex summary .count {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.other-list {
+  margin-top: 0.5rem;
+}
+.other-list .ex-src {
+  margin-top: 0.1rem;
+}
+.other-ex .note,
+.ex-sec > p.note {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
 .back {
   text-decoration: none;
   font-size: 0.95rem;
@@ -1830,7 +1878,8 @@ mark.hit {
   font-size: 0.7rem;
   margin-right: 0.2rem;
 }
-.ex-results .ex-src .hw {
+.ex-results .ex-src .hw,
+.other-list .ex-src .hw {
   font-size: 1rem;
   font-weight: 600;
   margin-right: 0;
