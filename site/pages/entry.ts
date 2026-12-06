@@ -26,7 +26,7 @@ import {
 import { contains } from "../example-search.ts";
 import { examplesHtml } from "../examples.ts";
 import { expandSteps, historyHtml, placeLabel, versionOf, versionsHtml, type HistoryInput, type Version } from "../history.ts";
-import { esc } from "../html.ts";
+import { esc, wordHash } from "../html.ts";
 import { selectedDialects } from "../prefs.ts";
 import { app, baseVariety, dialectChip, glossText, levelBadge, loadForPage, pinyinHtml, posBadge, SEP, shownTags, showStatus, varietyTag } from "../ui.ts";
 import { showView } from "../views.ts";
@@ -109,7 +109,7 @@ function wordingsHtml(cis: number[], d: number, forms: SiteForm[], wordHanzi: st
 
 /** One row of 各腔對照: the dialect, the word's readings (發音), the other wordings (其他說法). */
 const readingRow = (d: number, lines: string[], wordings: string) =>
-  `<li><span class="dn">${esc(dialectName(d))}</span><div class="rdcol">${lines
+  `<li data-d="${d}"><span class="dn">${esc(dialectName(d))}</span><div class="rdcol">${lines
     .map((l, i) => `<div class="${i ? "sub" : "mainrd"}">${l}</div>`)
     .join("")}</div><div class="wdcol">${wordings}</div></li>`;
 
@@ -324,9 +324,10 @@ function metaHtml(w: IndexWord, cis: number[]): string {
 /**
  * Examples: one tab per dialect of the word's concepts, every source merged, only those that use
  * the word: an entry's examples are often in one of its wordings only (屋簷 and not 屋簷頭, or
- * 必線縫 in 詔安 and 暴線縫 elsewhere). A dialect with none left has its tab disabled.
+ * 必線縫 in 詔安 and 暴線縫 elsewhere). A dialect with none left has its tab disabled. The tab
+ * open first: dialect `at` (the page reached from its example), else one chosen in the filter.
  */
-function entryExamplesHtml(w: IndexWord, cis: number[], details: DetailEntry[][]): string {
+function entryExamplesHtml(w: IndexWord, cis: number[], details: DetailEntry[][], at?: number): string {
   const examples = new Map<number, [string, string, string][]>();
   for (const detail of details) {
     for (const e of detail) {
@@ -339,7 +340,9 @@ function entryExamplesHtml(w: IndexWord, cis: number[], details: DetailEntry[][]
   if (!exDialects.length) return "";
   const ds = selectedDialects();
   const mine = [...cis.flatMap((ci) => listedIn(w, ci)), ...dialectsOf(w)];
-  const firstTab = exDialects.find((d) => ds.has(d) && mine.includes(d)) ?? exDialects.find((d) => mine.includes(d)) ?? exDialects[0];
+  const firstTab =
+    (at !== undefined && exDialects.includes(at) ? at : undefined) ??
+    exDialects.find((d) => ds.has(d) && mine.includes(d)) ?? exDialects.find((d) => mine.includes(d)) ?? exDialects[0];
   const tabs = tabDialects
     .map((d) =>
       exDialects.includes(d)
@@ -370,10 +373,11 @@ function notesHtml(details: DetailEntry[][]): string {
     .join("")}</ul></section>`;
 }
 
-export async function renderEntry(id: number) {
+/** A word's page; `at`: the dialect it was reached from (an example's), its tab and row shown. */
+export async function renderEntry(id: number, at?: number) {
   const replacedBy = idx.aliases?.find(([old]) => old === id)?.[1];
   if (replacedBy !== undefined) {
-    location.replace(`#/w/${replacedBy}`);
+    location.replace(wordHash(replacedBy, at));
     return;
   }
   const w = wordsById.get(id);
@@ -478,13 +482,15 @@ export async function renderEntry(id: number) {
         <p class="ext-links"><a href="${hakkaDictionaryUrl(w[1])}" target="_blank" rel="noopener">在哈客網辭典查「${esc(w[1])}」↗</a></p>
       </header>
       <section><h2>華語詞義</h2>${glossHtml(w, cis, details)}${alsoHtml}</section>
-      ${entryExamplesHtml(w, cis, details)}
+      ${entryExamplesHtml(w, cis, details, at)}
       <section><h2>各腔對照</h2>${groups}</section>
       ${notesHtml(details)}
       <section class="source"><h2>資料來源</h2>${sources}${past.scope ? `<p class="hist-scope">${esc(past.scope)}</p>` : ""}</section>
       <p class="id">ID：${id}</p>
     </article>`;
 
+  // The dialect reached from: its rows in 各腔對照 marked.
+  if (at !== undefined) app().querySelectorAll(`.word-group.current .readings > li[data-d="${at}"]`).forEach((li) => li.classList.add("at"));
   app().querySelectorAll<HTMLButtonElement>(".tabs button").forEach((b) =>
     b.addEventListener("click", () => {
       app().querySelectorAll<HTMLButtonElement>(".tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));

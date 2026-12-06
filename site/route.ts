@@ -13,7 +13,10 @@ export interface Route {
   q?: string;
   examples?: boolean;
   lv?: Set<number>;
-  /** list page: level (or UNLEVELED), dialect and local variety (0 = base); changes page: level and dialect filter (-1 = all) */
+  /**
+   * list page: level (or UNLEVELED), dialect and local variety (0 = base); changes page: level and
+   * dialect filter (-1 = all); entry page: the dialect it was reached from (undefined = none)
+   */
   level?: number;
   dialect?: number;
   variety?: number;
@@ -40,7 +43,11 @@ function parseHash(): Route {
   const h = location.hash.replace(/^#/, "") || "/";
   const [path = "", qs = ""] = h.split("?");
   const params = new URLSearchParams(qs);
-  if (path.startsWith("/w/")) return { page: "entry", id: Number(path.slice(3)) };
+  if (path.startsWith("/w/")) {
+    // ?d=<dialect>: the dialect the word was reached from (an example's), its tab and row shown
+    const d = params.get("d");
+    return { page: "entry", id: Number(path.slice(3)), dialect: d !== null && /^\d$/.test(d) ? Number(d) : undefined };
+  }
   if (path === "/about") return { page: "about" };
   if (/^\/phonology(\/\w*)?$/.test(path)) return { page: "phonology" };
   if (path.startsWith("/c/")) {

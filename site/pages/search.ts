@@ -245,7 +245,10 @@ function exampleHitHtml({ example: [ci, bits, text, translation, tag], inText, i
     .map(([id, dd]) => `<span class="ex-of">${dd.map((d) => dialectChip(dialectName(d))).join("")}${id ? wordLink(id, wordsById.get(id)![1]) : ""}</span>`)
     .join("");
   const src = `<p class="ex-src">${levelBadge(level)}<span class="code">${esc(code)}</span>${from}</p>`;
-  return exampleItem(segmentedHtml(text, new Set(ds), inText), tag ?? "", translation ? markedText(translation, inTranslation) : "", src);
+  // Its words open at a dialect of the example, one chosen in the filter first.
+  const chosen = selectedDialects();
+  const at = ds.find((d) => chosen.has(d)) ?? ds[0];
+  return exampleItem(segmentedHtml(text, new Set(ds), inText, [], at), tag ?? "", translation ? markedText(translation, inTranslation) : "", src);
 }
 
 /**

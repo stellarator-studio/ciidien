@@ -21,7 +21,7 @@ async function renderPage() {
   const r = parseRoute();
   document.body.dataset.page = r.page;
   syncSearchBox(r);
-  if (r.page === "entry") return renderEntry(r.id!);
+  if (r.page === "entry") return renderEntry(r.id!, r.dialect);
   if (r.page === "about") return renderAbout();
   if (r.page === "lists") return renderLists(r.year ?? idx.year);
   if (r.page === "list") return renderList(r.year ?? idx.year, r.level!, r.dialect!, r.variety ?? 0);
