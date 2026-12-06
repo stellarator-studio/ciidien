@@ -36,7 +36,7 @@ import { addRecent, selectedDialects } from "../prefs.ts";
 import { app, baseVariety, dialectChip, glossText, levelBadge, levelChip, loadForPage, pinyinHtml, posBadge, SEP, shownTags, showStatus, varietyTag } from "../ui.ts";
 import { SUPPLEMENT } from "../search.ts";
 import { showView } from "../views.ts";
-import { clipsOf, exampleClip, playButton, recordingsOf, type Recordings } from "../audio.ts";
+import { clipsOf, exampleClip, playButton, RECORDINGS_SHOWN, recordingsOf, type Recordings } from "../audio.ts";
 import { drawInBatches, exampleHitHtml } from "./search.ts";
 import { charLinks } from "./sounds.ts";
 import { here, navigate } from "../route.ts";
@@ -123,7 +123,7 @@ function readingHtml(f: SiteForm, d: number, recs?: Recordings, variety = f[2]):
 
 /** A line under the readings playing recordings that read several readings at once, not split. */
 const wholeLine = (recs?: Recordings) =>
-  recs?.whole.length ? `${playButton(recs.whole, "播放錄音（依序念全部讀音）", "whole")}<span class="whole-note">錄音依序念全部讀音</span>` : "";
+  RECORDINGS_SHOWN && recs?.whole.length ? `${playButton(recs.whole, "播放錄音（依序念全部讀音）", "whole")}<span class="whole-note">錄音依序念全部讀音</span>` : "";
 
 /** One row of 各腔對照: the dialect, the word's readings (發音), the other wordings (其他說法). */
 const readingRow = (d: number, lines: string[], wordings: string) =>

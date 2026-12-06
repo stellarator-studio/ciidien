@@ -58,9 +58,15 @@ export function exampleClip(ci: number, d: number, count: number, i: number): Cl
 
 const ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>`;
 
+/**
+ * Whether the pages show the buttons. Off: 哈客網路學院 sends its recordings with
+ * Cross-Origin-Resource-Policy: same-site, so browsers do not load them on this site.
+ */
+export const RECORDINGS_SHOWN = false;
+
 /** A ▶ button playing `clips`, named `label` for screen readers and on hover; none without clips. */
 export const playButton = (clips: Clip[], label: string, cls = "") =>
-  clips.length
+  RECORDINGS_SHOWN && clips.length
     ? `<button type="button" class="play${cls ? ` ${cls}` : ""}" data-clips="${esc(JSON.stringify(clips))}" title="${esc(label)}" aria-label="${esc(label)}">${ICON}</button>`
     : "";
 
