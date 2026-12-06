@@ -13,6 +13,7 @@
  * Readings are kept per dialect and local variety (Form.variety: 南四縣, 卓蘭 …; the base variety
  * is ""), as the list gives them: a word with no 【】 says nothing of the variety's reading.
  */
+import { pushTo } from "./collections.ts";
 import type { DialectId, Entry, Form } from "./model.ts";
 import { pinyinAlternatives, PRIVATE_USE } from "./notation.ts";
 
@@ -76,7 +77,7 @@ export function charReadings(entries: Entry[]): CharReadingsResult {
         const table = readings.get(key) ?? readings.set(key, new Map()).get(key)!;
         r.chars.forEach((c, i) => {
           const byReading = table.get(c) ?? table.set(c, new Map()).get(c)!;
-          for (const p of r.readings[i]!) (byReading.get(p) ?? byReading.set(p, []).get(p)!).push({ entry, form });
+          for (const p of r.readings[i]!) pushTo(byReading, p, { entry, form });
         });
       }
     }

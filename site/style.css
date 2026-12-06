@@ -21,6 +21,8 @@
   --line: #e3e0d6;
   --accent: #2f6b4f;
   --accent-soft: #e4efe8;
+  /* a query where it is found (例句) */
+  --hit: #fdeba8;
   /* what a change removed (異動) */
   --del: #c0392b;
   --radius: 10px;
@@ -38,6 +40,7 @@
     --line: #2d3430;
     --accent: #7cc4a0;
     --accent-soft: #23362c;
+    --hit: rgba(230, 180, 40, 0.32);
     --del: #f07a68;
   }
 }
@@ -142,6 +145,25 @@ main {
   padding: 0.75rem 1rem 4rem;
 }
 
+/* Pills: the site's buttons and chips (腔調, 級別, tabs, legend, tools, 篩選, 聲調…); each kind
+   sets its size in its own rule, further down. */
+.dialects button,
+.levels button,
+.tabs button,
+.legend button,
+.analyze .tools button,
+.chips a,
+.filter-toggle,
+.pick,
+.tone-toggle {
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--fg);
+  cursor: pointer;
+}
+
 /* ---------------------------------------------------------------- search */
 
 /* Wide screens: the search box sits in the header between the brand and the links. */
@@ -166,6 +188,14 @@ header.site .searchbar input {
   body:is([data-page="analyze"], [data-page="lists"], [data-page="list"], [data-page="errata"], [data-page="changes"], [data-page="about"]) header.site .searchbar {
     display: none;
   }
+  /* 詞表 and 分析 have readings: the bottom bar stays for the 聲調 button, at its right as on the
+     other pages, without the box. */
+  body:is([data-page="list"], [data-page="analyze"]) header.site .searchbar {
+    display: grid;
+  }
+  body:is([data-page="list"], [data-page="analyze"]) header.site .searchbar input {
+    visibility: hidden;
+  }
 }
 
 /* Filters of the search page ride with the search box, so they never scroll away. */
@@ -186,7 +216,8 @@ header.site .searchbar input {
   font-size: 0.8rem;
   padding: 0.1rem 0.4rem;
 }
-.filters .filter-label {
+.filters .filter-label,
+.tonepanel .filter-label {
   margin: 0 0 0.3rem;
   font-size: 0.75rem;
   color: var(--muted);
@@ -197,9 +228,13 @@ header.site .searchbar input {
 .filters .f-sec + .f-sec {
   margin-top: 0.6rem;
 }
-/* The dropdown: on the search page, while open (data-open: "all", or the "d" or "lv" part). */
+/* Dropdowns: a card over the page; 篩選's on the search page while open (data-open: "all", or
+   the "d" or "lv" part), 聲調's (.tonepanel) while not hidden. */
 body[data-page="search"] .searchbar[data-open] .filters {
   display: block;
+}
+body[data-page="search"] .searchbar[data-open] .filters,
+.tonepanel {
   position: absolute;
   z-index: 20;
   padding: 0.75rem;
@@ -220,14 +255,8 @@ body[data-page="search"] .searchbar[data-open] .filters {
   justify-content: center;
   gap: 0.3rem;
   min-width: 0;
-  font: inherit;
   font-size: 0.85rem;
   padding: 0.45rem 0.9rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--fg);
-  cursor: pointer;
   white-space: nowrap;
 }
 .filter-toggle::after,
@@ -276,10 +305,6 @@ body[data-page="search"] .searchbar[data-open] .filters {
   /* Room for the nine place buttons in one row. */
   .filters .dialects.places {
     flex-wrap: nowrap;
-  }
-  /* 詞表 and 分析 have readings but no search box: the 聲調 button stays in its place. */
-  body:is([data-page="list"], [data-page="analyze"]) .searchbar .tonebox {
-    visibility: visible;
   }
 }
 
@@ -346,24 +371,21 @@ body[data-page="search"] .searchbar[data-open] .filters {
 }
 
 .dialects,
-.levels {
+.levels,
+.chips {
   display: flex;
   gap: 0.4rem;
   margin-top: 0.6rem;
   overflow-x: auto;
 }
 
+/* 腔調 and 級別 buttons, and the 詞表 page's links that look like them. */
 .dialects button,
-.levels button {
+.levels button,
+.chips a {
   flex: 1 0 auto;
-  font: inherit;
   font-size: 0.95rem;
   padding: 0.35rem 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--fg);
-  cursor: pointer;
 }
 
 .levels button {
@@ -371,7 +393,9 @@ body[data-page="search"] .searchbar[data-open] .filters {
   padding: 0.2rem 0.5rem;
 }
 
-button[aria-pressed="true"] {
+button[aria-pressed="true"],
+.tabs button[aria-selected="true"],
+.chips a[aria-current="page"] {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--bg);
@@ -383,13 +407,20 @@ button[aria-pressed="true"] {
   margin: 0.75rem 0 0.25rem;
 }
 
-.results {
+/* Lists drawn as rows, without bullets or indent. */
+.results,
+.readings,
+.per-dialect,
+.glosses,
+.also-list,
+.wordlist,
+.creadings {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.results li a {
+.results > li > a {
   display: block;
   padding: 0.6rem 0.2rem;
   border-bottom: 1px solid var(--line);
@@ -403,7 +434,9 @@ button[aria-pressed="true"] {
   margin-right: 0.4rem;
 }
 
-.results .rds {
+.results .rds,
+.word-card .rds,
+.charcard .rds {
   display: flex;
   flex-wrap: wrap;
   gap: 0 0.9rem;
@@ -495,13 +528,6 @@ button[aria-pressed="true"] {
 
 .word-group h3 a {
   text-decoration: none;
-}
-
-.readings,
-.per-dialect {
-  list-style: none;
-  padding: 0;
-  margin: 0;
 }
 
 .readings > li,
@@ -629,20 +655,8 @@ a.fh {
 }
 
 .tabs button {
-  font: inherit;
   font-size: 0.9rem;
   padding: 0.2rem 0.7rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--fg);
-  cursor: pointer;
-}
-
-.tabs button[aria-selected="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--bg);
 }
 
 .tabs button:disabled {
@@ -726,12 +740,6 @@ a.fh {
   margin-right: 0.8rem;
 }
 
-.glosses {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
 .glosses > li {
   padding: 0.3rem 0;
   border-bottom: 1px solid var(--line);
@@ -774,12 +782,6 @@ a.fh {
   border-left: 3px solid var(--accent);
   background: var(--accent-soft);
   border-radius: 0 var(--radius) var(--radius) 0;
-}
-
-.also-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
 }
 
 .also-list > li {
@@ -949,34 +951,14 @@ a.fh {
   vertical-align: top;
 }
 
-.chips {
-  display: flex;
-  gap: 0.4rem;
-  margin-top: 0.6rem;
-  overflow-x: auto;
-}
-
 .chips a {
-  flex: 1 0 auto;
   text-align: center;
-  font-size: 0.95rem;
-  padding: 0.35rem 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--fg);
   text-decoration: none;
 }
 
 .chips.small a {
   font-size: 0.85rem;
   padding: 0.2rem 0.5rem;
-}
-
-.chips a[aria-current="page"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--bg);
 }
 
 /* 詞表: dialects and local varieties in one row; 四縣 and 饒平 a group of joined buttons, named under it. */
@@ -1058,11 +1040,6 @@ a.fh {
   }
 }
 
-.wordlist {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
 
 .wordlist li {
   display: grid;
@@ -1236,14 +1213,8 @@ a.fh {
 }
 
 .legend button {
-  font: inherit;
   font-size: 0.82rem;
   padding: 0.1rem 0.5rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--fg);
-  cursor: pointer;
 }
 
 /* Not the solid accent of other pressed buttons: the see-through level swatches would vanish on it. */
@@ -1337,14 +1308,9 @@ a.fh {
 }
 
 .analyze .tools button {
-  font: inherit;
   font-size: 0.85rem;
   padding: 0.15rem 0.7rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
   color: var(--muted);
-  cursor: pointer;
 }
 
 .word-card {
@@ -1374,13 +1340,6 @@ a.fh {
   font-size: 1.4rem;
   font-weight: 600;
   margin-right: 0.4rem;
-}
-
-.word-card .rds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.9rem;
-  font-size: 0.95rem;
 }
 
 .word-card .gl {
@@ -1655,14 +1614,20 @@ a.fh {
   font-variant-numeric: tabular-nums;
 }
 .fold-card > .what {
-  margin: -0.3rem 0.9rem 0.6rem;
+  margin: 0.5rem 0.9rem 0.6rem;
 }
 .fold-card > .wordlist {
   margin: 0 0.9rem 0.6rem;
 }
-/* A list's category: its rows straight under the heading. */
-.fold-card[open] > summary + .wordlist {
-  border-top: 1px solid var(--line);
+/* An open card's heading stays under the page header while its rows scroll by (詞表 categories,
+   異動紀錄 groups); the line under it goes with it. */
+.fold-card[open] > summary {
+  position: sticky;
+  top: var(--header-h, 0px);
+  z-index: 3;
+  background: var(--card);
+  border-radius: var(--radius) var(--radius) 0 0;
+  box-shadow: inset 0 -1px var(--line);
 }
 .cg-subs {
   border-top: 1px solid var(--line);
@@ -1740,6 +1705,84 @@ a.fh {
   cursor: not-allowed;
 }
 
+/* ---------------------------------------------------------------- example sentences (site/examples.ts) */
+
+/* Split into words: each linked to its page, the page's own word marked, hanzi no word covers greyed. */
+.ex a.w {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px dotted var(--muted);
+  margin: 0 0.04em;
+}
+.ex a.w:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.ex .w.self {
+  color: var(--accent);
+  font-weight: 600;
+  margin: 0 0.04em;
+}
+.ex .unk {
+  color: var(--muted);
+}
+/* The query (or the word of the page) where it is in the text. */
+mark.hit {
+  background: var(--hit);
+  color: inherit;
+  border-radius: 2px;
+}
+.ex .w.self mark.hit {
+  background: none;
+  color: inherit;
+}
+
+/* The search page's 詞條 and 例句 tabs. */
+.search-tabs {
+  margin: 0.2rem 0 0.4rem;
+}
+.search-tabs[hidden] {
+  display: none;
+}
+.ex-results li {
+  padding: 0.6rem 0.2rem;
+  border-bottom: 1px solid var(--line);
+}
+.ex-results .ex {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.ex-results .tr {
+  margin: 0;
+  color: var(--muted);
+}
+.ex-src {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.7rem;
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+}
+.ex-src .badge {
+  margin-right: 0;
+}
+.ex-src .code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.ex-src .ex-of .badge.dc {
+  font-size: 0.7rem;
+  margin-right: 0.2rem;
+}
+.ex-results .ex-src .hw {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-right: 0;
+  text-decoration: none;
+}
+
 /* ---------------------------------------------------------------- tones (site/pinyin.ts) */
 
 /* 調值 raised after the syllable; the 連讀變調 after an arrow. */
@@ -1773,21 +1816,9 @@ sup.sd.num {
   display: none;
 }
 .tonepanel {
-  position: absolute;
   top: calc(100% + 0.4rem);
   right: 0;
-  z-index: 20;
   width: max-content;
-  padding: 0.75rem;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
-}
-.tonepanel .filter-label {
-  margin: 0 0 0.3rem;
-  font-size: 0.75rem;
-  color: var(--muted);
 }
 .tonepanel .levels {
   margin: 0 0 0.6rem;
@@ -1801,9 +1832,16 @@ sup.sd.num {
   margin: 0;
   font-size: 0.8rem;
 }
-/* The header's copy: for phones on 詞表 and 分析, which have readings but no search box. */
+/* The header's copy: for wide screens on 詞表 and 分析, which have readings but no search box,
+   at the right after the links. */
 .tonebox-head {
   display: none;
+}
+@media (min-width: 40.01rem) {
+  body:is([data-page="list"], [data-page="analyze"]) .tonebox-head {
+    display: block;
+    margin-left: -0.25rem;
+  }
 }
 /* Phones and narrow wide screens: only a glyph of the choice on the button. */
 @media (max-width: 52rem) {
@@ -1837,13 +1875,6 @@ sup.sd.num {
     bottom: calc(100% + 0.4rem);
     right: 0.5rem;
   }
-  body:is([data-page="list"], [data-page="analyze"]) .tonebox-head {
-    display: block;
-  }
-  .tonebox-head .tone-toggle {
-    font-size: 0.8rem;
-    padding: 0.25rem 0.55rem;
-  }
 }
 
 /* ---------------------------------------------------------------- 字卡, 單字 (site/sounds.ts) */
@@ -1866,12 +1897,6 @@ sup.sd.num {
   font-size: 2.6rem;
   line-height: 1;
 }
-.charcard .rds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.9rem;
-  font-size: 0.95rem;
-}
 .charcard .go {
   font-size: 0.8rem;
   color: var(--accent);
@@ -1881,11 +1906,6 @@ sup.sd.num {
   font-size: 3.6rem;
   line-height: 1.1;
   margin: 0.3rem 0 0;
-}
-.creadings {
-  list-style: none;
-  margin: 0;
-  padding: 0;
 }
 .creadings > li {
   padding: 0.3rem 0;
@@ -2125,6 +2145,12 @@ button.cnt.outside {
 .snd-wrap {
   margin-top: 0.6rem;
 }
+/* Borders kept by each cell (separate), not by the table: collapsed ones stay behind when the head
+   is pinned, and the rows scrolling under it show through the gaps they leave. */
+.snd-wrap .matrix {
+  border-collapse: separate;
+  border-spacing: 0;
+}
 .snd-wrap .matrix thead {
   position: sticky;
   top: var(--header-h, 0px);
@@ -2132,7 +2158,6 @@ button.cnt.outside {
 }
 .snd-wrap .matrix thead th {
   background: var(--bg);
-  box-shadow: inset 0 -1px var(--line);
 }
 .phonology ol.note {
   padding-left: 1.4rem;

@@ -9,6 +9,7 @@
  * in order within the same run of Han characters, each gap one to MAX_GAP characters.
  */
 
+import { pushTo } from "../src/collections.ts";
 import { UNLEVELED } from "./search.ts";
 
 export interface LexWord {
@@ -61,7 +62,7 @@ export function makeLexicon(words: LexWord[]): Lexicon {
       continue;
     }
     const form = parts[0]!;
-    (byForm.get(form) ?? byForm.set(form, []).get(form)!).push(w);
+    pushTo(byForm, form, w);
     maxLen = Math.max(maxLen, chars(form).length);
   }
   patterns.sort((a, b) => b.parts.flat().length - a.parts.flat().length);

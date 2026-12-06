@@ -15,6 +15,7 @@
  * A later entry may continue several earlier ones: two entries merged into one (睡「睡覺」 and
  * 睡「睡；躺」 → 睡「睡；躺」).
  */
+import { getOr, pushTo } from "./collections.ts";
 import { DIALECTS, EDITIONS, headHanzi, oldBeginnerList, sameLevel, type Entry } from "./model.ts";
 import { hanziLength, pinyinAlternatives, toneless } from "./notation.ts";
 
@@ -105,7 +106,7 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
     const l: Link = { from, to, rule, kind, merged: linkedTo.has(to) };
     links.push(l);
     linkedFrom.add(from);
-    linkedTo.set(to, [...(linkedTo.get(to) ?? []), l]);
+    pushTo(linkedTo, to, l);
   };
 
   /**
@@ -144,8 +145,8 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
     const byMain = new Map<string, Entry[]>();
     const byAny = new Map<string, Entry[]>();
     for (const e of news) {
-      byMain.set(headHanzi(e), [...(byMain.get(headHanzi(e)) ?? []), e]);
-      for (const h of allHanzi(e)) byAny.set(h, [...(byAny.get(h) ?? []), e]);
+      pushTo(byMain, headHanzi(e), e);
+      for (const h of allHanzi(e)) pushTo(byAny, h, e);
     }
     const atPlace = (a: Entry) => (byPlace.has(place(a)) ? [byPlace.get(place(a))!] : []);
     const order = new Map(news.map((e, i) => [e, i]));
@@ -166,7 +167,7 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
   // 5. Concepts: where the other dialects' entries of an earlier concept went.
   const target = new Map<string, Map<string, number>>(); // earlier place → later place → count
   for (const l of links) {
-    const m = target.get(place(l.from)) ?? target.set(place(l.from), new Map()).get(place(l.from))!;
+    const m = getOr(target, place(l.from), () => new Map<string, number>());
     m.set(place(l.to), (m.get(place(l.to)) ?? 0) + 1);
   }
   for (const { id } of DIALECTS) {
@@ -186,7 +187,7 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
     const freeNews = news.filter((b) => !linkedTo.has(b));
     const order = new Map(freeNews.map((e, i) => [e, i]));
     const byReading = new Map<string, Entry[]>();
-    for (const b of freeNews) for (const r of readings(b, false)) byReading.set(r, [...(byReading.get(r) ?? []), b]);
+    for (const b of freeNews) for (const r of readings(b, false)) pushTo(byReading, r, b);
     const readAlike = (a: Entry) =>
       [...new Set([...readings(a, false)].flatMap((r) => byReading.get(r) ?? []))].sort((x, y) => order.get(x)! - order.get(y)!);
     pass("meaning", olds, readAlike, (a, b) => sameReading(a, b, false) && glossSim(a, b) >= 0.8);
@@ -229,8 +230,7 @@ export const editionYears = (editionEntries: Map<number, Entry[]>): Map<number, 
 
 /**
  * The word lists in force just before `year`: for each level and dialect, the latest earlier year
- * (or edition, `editions`) that published it. 112 has no 大埔 基礎級 or 初級, so 114's are against
- * 110's 初級.
+ * (or edition, `editions`) that published it. 114 has no 高級, so 115's is against 113's.
  */
 export function previousState(snapshots: Map<number, Entry[]>, year: number): Entry[] {
   const out: Entry[] = [];
@@ -249,9 +249,8 @@ const list = (e: Entry) => `${e.level}|${e.dialect}`;
 /**
  * The links of every year (the site: every edition, `editions`) to the state just before it
  * (previousState), oldest year first.
- * - A year that publishes only some lists (113: 高級; 114: 基礎級–中高級; 112: no 大埔 基礎級,
- *   初級) does not take an earlier entry of a list it leaves out while the next list of that level continues it at that
- *   level: the word is listed at both levels (準則, 中級 9-244 and 高級 8-372, every year), it did
+ * - A year that publishes only some lists (113: 高級; 114: 基礎級–中高級) does not take an earlier
+ *   entry of a list it leaves out while the next list of that level continues it at that level: the word is listed at both levels (準則, 中級 9-244 and 高級 8-372, every year), it did
  *   not move. One the next list no longer has there may have moved into the year (發脹, 113 高級 →
  *   114 中高級). Whether the next list continues it: that year linked on its own.
  * - An earlier entry a year has continued is not offered to the later years again (發脹 113 高級

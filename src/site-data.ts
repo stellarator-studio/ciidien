@@ -63,7 +63,7 @@ export type OldHanzi = [number, string, number[], number[]];
 
 /**
  * One year's lists: [year, levels published, lists missing [level, dialect index][] (a level some
- * dialects did not publish that year: 112 大埔 基礎級, 初級; left out when none)]
+ * dialects did not publish that year; left out when none)]
  */
 export type Snapshot = [number, number[], [number, number][]?];
 
@@ -109,6 +109,13 @@ export type SiteErratum = [number, number, number, string, string, string, strin
  * so, in list order]; a dialect's readings in variety order, the most used first.
  */
 export type SiteChars = Record<string, [number, number, string, number[]][]>;
+
+/**
+ * examples.json, for searching the example sentences: each example of the latest year once,
+ * [concept index, dialects using it (bit per dialect index), text, translation ("" when the same as
+ * the text), tag (歇後語 …, left out when none)], in concept order.
+ */
+export type SiteExample = [number, number, string, string, string?];
 
 /** [dialect index, forms, gloss, examples [text, translation, tag], pos, note, raw [headword, pinyin]] */
 export type DetailEntry = [number, SiteForm[], string, [string, string, string][], string[], string, [string, string]];

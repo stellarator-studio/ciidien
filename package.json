@@ -1,6 +1,6 @@
 {
   "name": "ciidien",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "private": true,
   "description": "客語能力認證詞彙查詢：整理客家委員會認證詞彙，提供搜尋與五腔對照",
   "license": "MIT",

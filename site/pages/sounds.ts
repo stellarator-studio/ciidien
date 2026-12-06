@@ -1,0 +1,61 @@
+/** 音韻 (#/phonology), 單字 (#/c/<hanzi>) and the 字卡 above the search results (site/sounds.ts). */
+import type { SiteChars } from "../../src/site-data.ts";
+import { cached, fetchData, idx, wordsById } from "../data.ts";
+import { esc } from "../html.ts";
+import { parseRoute } from "../route.ts";
+import { charCardHtml, charHash, charPageHtml, phonologyHtml, type SoundsContext } from "../sounds.ts";
+import { app, loadForPage } from "../ui.ts";
+import { showView } from "../views.ts";
+
+const loadChars = cached((_: 0) => fetchData<SiteChars>("chars.json"));
+
+async function soundsContext(): Promise<SoundsContext> {
+  return { dialects: idx.dialects, varieties: idx.varieties, chars: await loadChars(0), wordHanzi: (id) => wordsById.get(id)?.[1] };
+}
+
+/** One hanzi (a Han character, or one the lists write for a syllable): the 字卡 shows for it. */
+const ONE_HANZI = /^[\p{Script=Han}\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]$/u;
+
+/** The 字卡 above the results when the query is one hanzi the lists read. */
+export async function showCharCard(q: string, ds: Set<number>) {
+  const box = document.querySelector<HTMLElement>("#charcard");
+  if (!box) return;
+  if (!ONE_HANZI.test(q)) {
+    box.innerHTML = "";
+    return;
+  }
+  let ctx: SoundsContext;
+  try {
+    ctx = await soundsContext();
+  } catch {
+    return;
+  }
+  // Still the query shown?
+  const r = parseRoute();
+  if (r.page !== "search" || (r.q ?? "").trim() !== q) return;
+  box.innerHTML = charCardHtml(ctx, q, ds);
+}
+
+/** Links to the 單字 pages of a word's hanzi (each once), under its headword. */
+export function charLinks(hanzi: string): string {
+  const cs = [...new Set([...hanzi].filter((c) => ONE_HANZI.test(c)))];
+  return cs.length ? `<p class="chars">單字${cs.map((c) => `<a href="${charHash(c)}">${esc(c)}</a>`).join("")}</p>` : "";
+}
+
+export async function renderPhonology() {
+  document.title = "音韻・植碘 ciidien";
+  const ctx = await loadForPage(soundsContext);
+  if (!ctx) return;
+  const { html, ready } = phonologyHtml(ctx);
+  app().innerHTML = html;
+  ready(app());
+  await showView();
+}
+
+export async function renderChar(c: string) {
+  document.title = `${c}・單字・植碘 ciidien`;
+  const ctx = await loadForPage(soundsContext);
+  if (!ctx) return;
+  app().innerHTML = charPageHtml(ctx, c);
+  await showView();
+}

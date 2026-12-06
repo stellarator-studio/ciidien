@@ -1,0 +1,149 @@
+/** HTML pieces and DOM helpers the pages share. */
+import { getOr } from "../src/collections.ts";
+import type { IndexWord, SiteForm } from "../src/site-data.ts";
+import { dialectId, dialectName, headwordOf, idx, latestLists, levelName, levelShort, listWordings, mainReadings, UNLEVELED_TITLE, varietyName } from "./data.ts";
+import { esc } from "./html.ts";
+import { pinyinSpan } from "./pinyin.ts";
+import { UNLEVELED } from "./search.ts";
+
+export const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
+export const app = () => $("#app");
+
+/** A message in place of the page. */
+export const showStatus = (html: string) => void (app().innerHTML = `<p class="status">${html}</p>`);
+
+/**
+ * What a page needs, loaded with 「載入中…」 in the page's place meanwhile; undefined when it
+ * failed (said in the page's place) or another page is shown by then.
+ */
+export async function loadForPage<T>(load: () => Promise<T>, what = "資料"): Promise<T | undefined> {
+  const hash = location.hash;
+  showStatus("載入中…");
+  try {
+    const v = await load();
+    return location.hash === hash ? v : undefined;
+  } catch {
+    if (location.hash === hash) showStatus(`${what}載入失敗，請重新整理。`);
+    return undefined;
+  }
+}
+
+export const SEP = `<span class="sep">・</span>`;
+
+export const levelBadge = (l: number) => `<span class="badge lv${l}" title="${esc(idx.levels[l] ?? "")}">${levelShort(l)}</span>`;
+export const posBadge = (p: string) => `<span class="badge pos">${esc(p)}</span>`;
+export const dialectChip = (label: string) => `<span class="badge dc">${esc(label)}</span>`;
+/** CSS class of a level: lv0…lv4, or lvn for words without a level. */
+export const levelClass = (l: number) => (l === UNLEVELED ? "lvn" : `lv${l}`);
+/** A level's badge, 未分級 included. */
+export const levelChip = (l: number) =>
+  l === UNLEVELED ? `<span class="badge lvn" title="${esc(UNLEVELED_TITLE)}">${levelName(l)}</span>` : levelBadge(l);
+
+/** A link among chips (year, level, dialect …), marked when it is the page shown. */
+export const chip = (href: string, label: string, current: boolean, tip = "") =>
+  `<a href="${href}"${current ? ` aria-current="page"` : ""}${tip ? ` title="${esc(tip)}"` : ""}>${esc(label)}</a>`;
+
+export const foldCount = (n: number) => `<span class="fold-count">${n}</span>`;
+/** A folded card with its heading and count (詞表 categories, 異動紀錄 and 勘誤表 kinds). */
+export const foldCard = (title: string, n: number, body: string) =>
+  `<details class="fold-card"><summary><h2>${esc(title)}</h2>${foldCount(n)}</summary>${body}</details>`;
+/** A folded group inside a card, its label given as HTML. */
+export const subCard = (labelHtml: string, n: number, body: string) =>
+  `<details class="change-sub"><summary><span class="cs-title">${labelHtml}</span>${foldCount(n)}</summary>${body}</details>`;
+
+/** 「詞」 linked to its page, or plain when there is no word to link to. */
+export const wordLink = (id: number | undefined, hanzi: string, cls = "hw", attrs = "") =>
+  id ? `<a class="${cls}" href="#/w/${id}"${attrs}>${esc(hanzi)}</a>` : `<span class="${cls}"${attrs}>${esc(hanzi)}</span>`;
+
+/** Text with its line breaks kept. */
+export const glossText = (g: string) => esc(g).replace(/\n/g, "<br>");
+
+/**
+ * Buttons or links for every dialect, where a dialect with local varieties is a group of theirs
+ * named under it (苗栗 六堆 美濃 / 四縣); `item(d)` for a dialect without, `item(d, v)` for each
+ * variety.
+ */
+export function placeGroups(cls: string, label: string, item: (d: number, v?: number) => string): string {
+  return `<nav class="${cls} places" aria-label="${esc(label)}">${idx.dialects
+    .map((x, d) => {
+      const vs = idx.varieties[d];
+      if (!vs) return item(d);
+      return `<div class="chip-group" role="group" aria-label="${esc(x.name)}"><div class="cg-btns">${vs
+        .map((_, v) => item(d, v))
+        .join("")}</div><span class="cg-name">${esc(x.name)}</span></div>`;
+    })
+    .join("")}</nav>`;
+}
+
+/** Each dialect's button, pressed when selected (the 分析 page; the search page has placeGroups). */
+export const dialectButtons = () =>
+  `<nav class="dialects" aria-label="腔調篩選">${idx.dialects.map((x, i) => `<button type="button" data-d="${i}">${esc(x.name)}</button>`).join("")}</nav>`;
+
+/**
+ * A form's variety (Form.variety: 南四縣, 卓蘭、平鎮 …, or the base variety's name from baseVariety),
+ * named by the local varieties that read it (model.ts VARIETIES), with where they are spoken.
+ */
+export function varietyTag(tag: string) {
+  for (const [d, list] of Object.entries(idx.varieties)) {
+    const vs = list.filter((x) => x.forms.includes(tag) || x.name === tag);
+    if (!vs.length) continue;
+    const label = vs.map((x) => x.name).join("・");
+    const title = `${vs.length === 1 && vs[0]!.name !== tag ? `${tag}：` : ""}${dialectName(Number(d))}腔${vs.map((x) => x.region).join("、")}地區`;
+    return `<span class="variety" title="${esc(title)}">${esc(label)}</span>`;
+  }
+  return `<span class="variety" title="${esc(tag)}">${esc(tag)}</span>`;
+}
+
+/**
+ * Variety tags of a dialect's wording or reading, none when together they name every local variety
+ * of the dialect (饒平 新竹 + 卓蘭、平鎮: the whole dialect says it).
+ */
+export function shownTags(d: number, tags: string[]): string[] {
+  const vs = idx.varieties[d];
+  if (!vs?.length || !tags.length) return tags;
+  return vs.every((x) => tags.some((t) => x.name === t || x.forms.includes(t))) ? [] : tags;
+}
+
+/**
+ * Label for a dialect's base forms when local-variety forms are shown beside them: 饒平's base
+ * is 新竹, so once 卓蘭 or 平鎮 appear the base forms are tagged 「新竹」 too.
+ */
+export function baseVariety(d: number, forms: SiteForm[]): string {
+  return idx.dialects[d]?.id === "raoping" && forms.some((f) => f[2]) ? "新竹" : "";
+}
+
+/** A reading of dialect `d` (variety as Form.variety, "" = the base); a wording may have none in the source. */
+export const pinyinHtml = (p: string, d: number, variety = "") => (p ? pinyinSpan(p, dialectId(d), variety) : `<span class="fp none">原資料未標音</span>`);
+
+/**
+ * The main readings of a word in the dialects `ds` (empty = all), each after the dialect's name.
+ * With local varieties chosen (`vm`, the search page) a dialect's headword gives what those
+ * varieties say instead, tagged where it differs from the base: 四縣 [六堆] 鴨胲仔 for 電球仔.
+ */
+export const readingsHtml = (w: IndexWord, ds: Set<number>, vm?: Map<number, Set<number>>) =>
+  mainReadings(w)
+    .filter(([d]) => ds.size === 0 || ds.has(d))
+    .map(([d, p]) => {
+      const plain = `<span class="rd"><span class="dn">${esc(dialectName(d))}</span>${pinyinSpan(p, dialectId(d), "", "rp")}</span>`;
+      const vs = vm?.get(d);
+      if (!vs || headwordOf(w[2], d)?.[0] !== w[0]) return plain;
+      // Each chosen variety's wordings (its fallback's, else the base headword), the same ones together.
+      const said = new Map<string, { tags: string[]; hanzi: string; pinyin: string; variety: string }>();
+      for (const v of [...vs].sort((a, b) => a - b)) {
+        const rows = v ? listWordings(latestLists(), w[2], d, v) : undefined;
+        for (const [hanzi, pinyin] of rows?.map((r) => [r[3], r[4]] as const) ?? [[w[1], p] as const]) {
+          getOr(said, `${hanzi}|${pinyin}`, () => ({ tags: [] as string[], hanzi, pinyin, variety: rows ? varietyName(d, v) : "" })).tags.push(varietyName(d, v));
+        }
+      }
+      const only = [...said.values()];
+      if (only.length === 1 && only[0]!.hanzi === w[1] && only[0]!.pinyin === p) return plain;
+      return only
+        .map(
+          ({ tags, hanzi, pinyin, variety }) =>
+            `<span class="rd"><span class="dn">${esc(dialectName(d))}</span><span class="variety">${esc(tags.join("・"))}</span>${
+              hanzi === w[1] ? "" : `<span class="fh">${esc(hanzi)}</span> `
+            }${pinyinSpan(pinyin, dialectId(d), variety, "rp")}</span>`,
+        )
+        .join("");
+    })
+    .join("");

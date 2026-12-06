@@ -91,7 +91,10 @@ def entry_name(info):
     n = info.filename
     if info.flag_bits & 0x800:
         return n
-    raw = n.encode("cp437")
+    try:
+        raw = n.encode("cp437")
+    except UnicodeEncodeError:  # zipfile already decoded it (Info-ZIP Unicode Path extra field)
+        return n
     for enc in ("utf-8", "cp950", "big5"):
         try:
             return raw.decode(enc)
@@ -177,8 +180,10 @@ def main():
     (src / "data.gov.tw-176002.csv").write_bytes(get(DATASET_CSV)[0])
 
     items = scan_pages()
-    vocab = [it for it in items if "詞彙" in it[1]]
-    skipped = [it for it in items if "詞彙" not in it[1]]
+    # 112 大埔's 基礎級暨初級 is titled 「辭彙」
+    is_vocab = lambda name: "詞彙" in name or "辭彙" in name
+    vocab = [it for it in items if is_vocab(it[1])]
+    skipped = [it for it in items if not is_vocab(it[1])]
     print(f"zips on pages: {len(items)}, vocabulary zips: {len(vocab)}")
     for y, n, _ in skipped:
         print(f"  not vocabulary, skipped: [{y}] {n}")

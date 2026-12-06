@@ -3,6 +3,7 @@
  *
  *   index.json            search index: concepts and merged words
  *   concepts/<n>.json     entry details, CHUNK concepts per file
+ *   examples.json         every example sentence once, for searching them
  *   errata/<year>.json    the source fixes of each edition (src/model.ts EDITIONS, under its last year)
  *                         from data/snapshots/<year>/errata.tsv
  *   history/<n>.json      earlier versions of each entry in concepts/<n>.json (src/history.ts),
@@ -20,16 +21,18 @@
  *
  * Runs in CI from committed data only (no raw files needed).
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { getOr, pushTo } from "../src/collections.ts";
 import { charReadings } from "../src/char-readings.ts";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
 import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, sameSound, unpublishedIn, type HistoryStep } from "../src/history.ts";
 import { editions, editionYears, linkSnapshots, previousState } from "../src/link.ts";
 import { groupConcepts, parseIds, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
+import { readSnapshot, readSources, snapshotYears } from "../src/snapshots.ts";
 import { parseTsv } from "../src/tsv.ts";
-import { compareCodes, DIALECTS, headHanzi, LEVELS, stayed, VARIETIES, type DialectId, type Entry, type Form, type SourceFile, type Variety } from "../src/model.ts";
+import { compareCodes, DIALECTS, headHanzi, LEVELS, stayed, VARIETIES, type DialectId, type Entry, type Form, type Variety } from "../src/model.ts";
 import type {
   ChangeEntry,
   DetailChunk,
@@ -42,6 +45,7 @@ import type {
   PackedYearRow,
   SiteChars,
   SiteErratum,
+  SiteExample,
   SiteIndex,
   Snapshot,
   VarietyRow,
@@ -55,7 +59,7 @@ const SNAP = join(ROOT, "data/snapshots");
 const OUT = join(ROOT, "site/public/data");
 const FONT_COVERAGE = join(ROOT, "site/public/fonts/han-ext.json");
 
-const years = readdirSync(SNAP).filter((y) => /^\d{3}$/.test(y)).sort();
+const years = snapshotYears(SNAP);
 const year = years.at(-1);
 if (!year) throw new Error("no snapshots in data/snapshots");
 
@@ -67,14 +71,7 @@ if (!year) throw new Error("no snapshots in data/snapshots");
   if (lacking.length) throw new Error(`fallback font lacks ${lacking.join("")}; run npm run font (needs .work/fonts/src, see scripts/build-font.ts)`);
 }
 
-const readSnapshot = (y: string): Entry[] =>
-  DIALECTS.flatMap((d) =>
-    readFileSync(join(SNAP, y, `${d.id}.jsonl`), "utf8")
-      .split("\n")
-      .filter(Boolean)
-      .map((l) => JSON.parse(l) as Entry),
-  );
-const snapshots = new Map(years.map((y) => [Number(y), readSnapshot(y)]));
+const snapshots = new Map(years.map((y) => [Number(y), readSnapshot(SNAP, y)]));
 const entries = snapshots.get(Number(year))!;
 /** years published as one (110 + 111, 113 + 114), compared as one, under the last year */
 const editionEntries = editions(snapshots);
@@ -82,10 +79,9 @@ const yearsOf = editionYears(editionEntries);
 if (yearsOf.get(Number(year))!.length > 1) throw new Error(`the latest edition must be one year (src/model.ts EDITIONS): ${yearsOf.get(Number(year))!.join("+")}`);
 const linked = linkSnapshots(editionEntries);
 const sound = sameSound(snapshots);
-const readSources = (y: string) => JSON.parse(readFileSync(join(SNAP, y, "sources.json"), "utf8")) as SourceFile[];
-const sources = readSources(year);
+const sources = readSources(SNAP, year);
 /** fields some year's list does not publish (111 高級: translations), not changes in 異動紀錄 */
-const unpublished = unpublishedIn(new Map(years.map((y) => [Number(y), readSources(y)])));
+const unpublished = unpublishedIn(new Map(years.map((y) => [Number(y), readSources(SNAP, y)])));
 const history = buildHistory(snapshots, linked, sound, unpublished);
 const ids = new Map(parseIds(readFileSync(join(ROOT, "data/ids.tsv"), "utf8")).map((r) => [r.key, r.id]));
 const readTsv = (path: string) => parseTsv(readFileSync(join(ROOT, path), "utf8"));
@@ -111,6 +107,8 @@ const words: IndexWord[] = [];
 const varietyRows: VarietyRow[] = [];
 const chunks: DetailChunk[] = [];
 const historyChunks: HistoryChunk[] = [];
+/** "concept|text|translation|tag" → the example, the dialects using it added up */
+const examples = new Map<string, SiteExample>();
 
 /** An entry's earlier versions with what each shares with the version it became left out (PackedHistoryStep). */
 function packHistory(e: Entry, steps: HistoryStep[]): PackedHistoryStep[] {
@@ -211,6 +209,13 @@ concepts.forEach((c, ci) => {
     e.note,
     [e.raw.headword, e.raw.pinyin],
   ]);
+  for (const e of c.entries) {
+    for (const [text, translation, tag] of siteExamples(e)) {
+      const tr = translation === text ? "" : translation;
+      const x = getOr(examples, [ci, text, tr, tag].join("\u0001"), (): SiteExample => (tag ? [ci, 0, text, tr, tag] : [ci, 0, text, tr]));
+      x[1] |= 1 << dIdx.get(e.dialect)!;
+    }
+  }
   const n = Math.floor(ci / CHUNK);
   (chunks[n] ??= []).push(detail);
   (historyChunks[n] ??= []).push([
@@ -309,7 +314,7 @@ for (const [e, steps] of history) {
     swappedOnly[i] = !s.merged && (old === headHanzi(later) || swapped) && (s.parent < 0 || swappedOnly[s.parent]!);
     if (!swappedOnly[i] || current.has(old)) return;
     const key = `${finalTarget(id)}|${old}`;
-    const row = oldHanziOf.get(key) ?? oldHanziOf.set(key, [finalTarget(id), old, [], []]).get(key)!;
+    const row = getOr(oldHanziOf, key, (): OldHanzi => [finalTarget(id), old, [], []]);
     const d = dIdx.get(e.dialect)!;
     if (!row[2].includes(d)) row[2].push(d);
     if (!row[3].includes(s.entry.year)) row[3].push(s.entry.year);
@@ -363,7 +368,7 @@ const yearLists: YearLists[] = [...yearsOf].slice(0, -1).map(([y, ys]) => {
   return {
     year: y,
     years: ys,
-    sources: ys.flatMap((x) => readSources(String(x))).map((s) => [dIdx.get(s.dialect)!, s.level, s.file, s.sheet]),
+    sources: ys.flatMap((x) => readSources(SNAP, String(x))).map((s) => [dIdx.get(s.dialect)!, s.level, s.file, s.sheet]),
     categories: cats,
     concepts,
   };
@@ -380,10 +385,9 @@ for (const [y, links] of linked) for (const l of links) takenIn.set(l.from, y);
 const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
   const steps = new Map<Entry, HistoryStep[]>();
   for (const l of links) {
-    const s = steps.get(l.to) ?? steps.set(l.to, []).get(l.to)!;
-    s.push({ entry: l.from, parent: -1, merged: l.merged, changes: changedFields(l.from, l.to, sound, unpublished) });
+    pushTo(steps, l.to, { entry: l.from, parent: -1, merged: l.merged, changes: changedFields(l.from, l.to, sound, unpublished) });
   }
-  // New: the dialect's list of that level was published before (112 has no 大埔 基礎級).
+  // New: the dialect's list of that level was published before (a list some year left out is not new).
   const coveredBefore = (e: Entry) => [...publishedLists].some(([z, ls]) => z < y && ls.has(`${e.level}|${e.dialect}`));
   const changed = (e: Entry) => {
     const ss = steps.get(e) ?? [];
@@ -423,7 +427,7 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
   for (const e of previousState(editionEntries, y)) {
     if (!own.has(`${e.level}|${e.dialect}`) || (takenIn.get(e) ?? Infinity) <= y) continue;
     const k = `${e.year}|${e.level}|${e.code}`;
-    (gone.get(k) ?? gone.set(k, []).get(k)!).push(e);
+    pushTo(gone, k, e);
   }
   const removed = [...gone.values()]
     .sort(([a], [b]) => a!.level - b!.level || compareCodes(a!.code, b!.code))
@@ -481,8 +485,9 @@ mkdirSync(join(OUT, "changes"), { recursive: true });
 for (const c of yearChanges) writeFileSync(join(OUT, "changes", `${c.year}.json`), JSON.stringify(c));
 writeFileSync(join(OUT, "index.json"), JSON.stringify(index));
 writeFileSync(join(OUT, "chars.json"), JSON.stringify(chars));
+writeFileSync(join(OUT, "examples.json"), JSON.stringify([...examples.values()]));
 for (const [y, list] of errata) writeFileSync(join(OUT, "errata", `${y}.json`), JSON.stringify(list));
 chunks.forEach((chunk, n) => writeFileSync(join(OUT, "concepts", `${n}.json`), JSON.stringify(chunk)));
 historyChunks.forEach((chunk, n) => writeFileSync(join(OUT, "history", `${n}.json`), JSON.stringify(chunk)));
 for (const yl of yearLists) writeFileSync(join(OUT, "years", `${yl.year}.json`), JSON.stringify(yl));
-console.log(`site data for ${year}: ${concepts.length} concepts, ${words.length} words, ${chunks.length} detail chunks, ${oldHanzi.length} earlier hanzi, ${Object.keys(chars).length} hanzi read`);
+console.log(`site data for ${year}: ${concepts.length} concepts, ${words.length} words, ${chunks.length} detail chunks, ${oldHanzi.length} earlier hanzi, ${Object.keys(chars).length} hanzi read, ${examples.size} examples`);

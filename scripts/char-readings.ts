@@ -9,23 +9,19 @@
  *   summary.md      per dialect and variety: hanzi, hanzi with several readings; readings only
  *                   one word has while another reading has many (worth a look)
  */
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { charReadings, readingsKey, type ReadingSource } from "../src/char-readings.ts";
-import { DIALECTS, LEVELS, VARIETIES, type Entry } from "../src/model.ts";
+import { DIALECTS, LEVELS, VARIETIES } from "../src/model.ts";
 import { toneless } from "../src/notation.ts";
+import { readSnapshot, snapshotYears } from "../src/snapshots.ts";
 
 const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
 const SNAP = join(ROOT, "data/snapshots");
-const year = process.argv[2] ?? readdirSync(SNAP).filter((y) => /^\d{3}$/.test(y)).sort().at(-1)!;
+const year = process.argv[2] ?? snapshotYears(SNAP).at(-1)!;
 const OUT = join(ROOT, ".work/reports", `char-readings-${year}`);
 
-const entries = DIALECTS.flatMap((d) =>
-  readFileSync(join(SNAP, year, `${d.id}.jsonl`), "utf8")
-    .split("\n")
-    .filter(Boolean)
-    .map((l) => JSON.parse(l) as Entry),
-);
+const entries = readSnapshot(SNAP, year);
 const { readings, skipped } = charReadings(entries);
 
 /** Distinct written forms (hanzi and reading), in list order. */

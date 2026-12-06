@@ -124,6 +124,13 @@ export interface Entry {
   raw: { headword: string; pinyin: string };
 }
 
+/**
+ * A category's name without its number (「1人體與醫療」 → 「人體與醫療」): the old lists (109, 110 初級)
+ * number the categories in another order (3外在活動與動作, 15代詞) than those from 110 中級 on
+ * (4外在活動與動作, 3代詞).
+ */
+export const categoryName = (c: string) => c.replace(/^\d+/, "");
+
 /** The entry's main wording: its first form, or the headword cell when it has none. */
 export const headHanzi = (e: Entry) => e.forms[0]?.hanzi ?? e.raw.headword;
 

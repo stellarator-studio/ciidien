@@ -6,6 +6,7 @@
  * examples. 單字 (#/c/<hanzi>): every reading of a hanzi in the lists, by dialect and place, with
  * the words read so. 字卡: those readings in short, above the search results for one hanzi.
  */
+import { pushTo } from "../src/collections.ts";
 import type { DialectId, Variety } from "../src/model.ts";
 import {
   finalRow,
@@ -473,7 +474,7 @@ function byDialect(ctx: SoundsContext, c: string, ds?: Set<number>) {
   const out = new Map<number, [number, string, number[]][]>();
   for (const [d, v, r, ids] of ctx.chars[c] ?? []) {
     if (ds?.size && !ds.has(d)) continue;
-    (out.get(d) ?? out.set(d, []).get(d)!).push([v, r, ids]);
+    pushTo(out, d, [v, r, ids]);
   }
   return out;
 }
@@ -522,7 +523,7 @@ export function charCardHtml(ctx: SoundsContext, c: string, ds: Set<number>): st
       const dl = ctx.dialects[d]!;
       // A place's readings together after its name once: 六堆 bodˋ・fadˋ.
       const byPlace = new Map<number, string[]>();
-      for (const [v, r] of rs) (byPlace.get(v) ?? byPlace.set(v, []).get(v)!).push(r);
+      for (const [v, r] of rs) pushTo(byPlace, v, r);
       const shown = [...byPlace]
         .map(
           ([v, ps]) =>
