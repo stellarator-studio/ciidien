@@ -2549,3 +2549,57 @@ button.cnt.outside {
   border-color: var(--accent);
   color: var(--bg);
 }
+
+/* ▶ of a 客委會 recording (site/audio.ts), after a reading or an example: a small speaker, the
+   waves showing while it plays; a recording that did not load is struck out. */
+button.play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: -0.2em;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin: 0 0.1rem 0 0.25rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--accent);
+  cursor: pointer;
+}
+button.play svg {
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 0;
+}
+button.play svg .wave {
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  opacity: 0;
+}
+button.play:hover {
+  border-color: var(--accent);
+}
+button.play.playing {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+button.play.playing svg .wave {
+  opacity: 1;
+}
+button.play.failed {
+  color: var(--muted);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.examples .ex button.play {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+.whole-note {
+  color: var(--muted);
+  font-size: 0.8rem;
+}

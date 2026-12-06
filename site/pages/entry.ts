@@ -29,13 +29,14 @@ import {
   wordsById,
 } from "../data.ts";
 import { contains, dialectsOfBits, type ExampleHit } from "../example-search.ts";
-import { examplesHtml, examplesUsing } from "../examples.ts";
+import { examplesHtml, examplesUsing, type ExampleRow } from "../examples.ts";
 import { expandSteps, historyHtml, placeLabel, versionOf, versionsHtml, type HistoryInput, type Version } from "../history.ts";
 import { BASE, esc, wordHref } from "../html.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
 import { app, baseVariety, dialectChip, glossText, levelBadge, levelChip, loadForPage, pinyinHtml, posBadge, SEP, shownTags, showStatus, varietyTag } from "../ui.ts";
 import { SUPPLEMENT } from "../search.ts";
 import { showView } from "../views.ts";
+import { clipsOf, exampleClip, playButton, recordingsOf, type Recordings } from "../audio.ts";
 import { drawInBatches, exampleHitHtml } from "./search.ts";
 import { charLinks } from "./sounds.ts";
 import { here, navigate } from "../route.ts";
@@ -87,7 +88,7 @@ function mergeForms(lists: SiteForm[][]): SiteForm[] {
  * does. `mains`: whether the base's main forms count (not where they are the word's, under another
  * hanzi it folds in).
  */
-function wordingsHtml(cis: number[], d: number, forms: SiteForm[], wordHanzi: string, mains = true): string {
+function wordingsHtml(cis: number[], d: number, forms: SiteForm[], wordHanzi: string, mains = true, recs?: Recordings): string {
   const base = baseVariety(d, forms);
   const ws = new Map<string, { f: SiteForm; tags: Set<string>; plain: boolean }>();
   for (const f of forms) {
@@ -106,7 +107,7 @@ function wordingsHtml(cis: number[], d: number, forms: SiteForm[], wordHanzi: st
   const items = [...groups.values()].flatMap(({ tags, forms: fs }) =>
     fs.map((f, i) => {
       const own = conceptWord(cis, f[0]);
-      const body = own ? `<a class="fh" href="${BASE}w/${own[0]}">${esc(f[0])}</a>` : `<span class="fh">${esc(f[0])}</span> ${pinyinHtml(f[1], d, f[2])}`;
+      const body = own ? `<a class="fh" href="${BASE}w/${own[0]}">${esc(f[0])}</a>` : `<span class="fh">${esc(f[0])}</span> ${readingHtml(f, d, recs)}`;
       // The tags stay on one line with the group's first wording.
       return `${i ? "" : tags.map(varietyTag).join("")}${body}`;
     }),
@@ -114,6 +115,15 @@ function wordingsHtml(cis: number[], d: number, forms: SiteForm[], wordHanzi: st
   // The separator inside the wording before it, so a line never starts with it.
   return items.map((x, i) => `<span class="form">${x}${i < items.length - 1 ? SEP : ""}</span>`).join("");
 }
+
+/** A form's reading, with a ▶ playing it from the 客委會 recordings `recs` when they have it. */
+function readingHtml(f: SiteForm, d: number, recs?: Recordings, variety = f[2]): string {
+  return `${pinyinHtml(f[1], d, variety)}${playButton(clipsOf(recs, f[0], f[1]), `播放「${f[0]}」${f[1]}`)}`;
+}
+
+/** A line under the readings playing recordings that read several readings at once, not split. */
+const wholeLine = (recs?: Recordings) =>
+  recs?.whole.length ? `${playButton(recs.whole, "播放錄音（依序念全部讀音）", "whole")}<span class="whole-note">錄音依序念全部讀音</span>` : "";
 
 /** One row of 各腔對照: the dialect, the word's readings (發音), the other wordings (其他說法). */
 const readingRow = (d: number, lines: string[], wordings: string) =>
@@ -126,27 +136,28 @@ const readingRow = (d: number, lines: string[], wordings: string) =>
  * dialect's base first: 饒平 新竹 tagged once varieties show), and the dialect's other wordings
  * beside them.
  */
-function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: string, wordHanzi: string): string {
+function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: string, wordHanzi: string, recs?: Recordings): string {
   const base = baseVariety(d, forms);
   // The base's readings: its main forms (another hanzi only for a variant the word folds in) and
   // any synonym written as the word.
   const mains = forms.filter((f) => !f[2] && (!f[3] || f[0] === wordHanzi));
-  const mainHtml = (f: SiteForm) => `${f[0] !== wordHanzi ? `${formHanzi(cis, f[0], wordHanzi)} ` : ""}${pinyinHtml(f[1], d)}`;
+  const mainHtml = (f: SiteForm) => `${f[0] !== wordHanzi ? `${formHanzi(cis, f[0], wordHanzi)} ` : ""}${readingHtml(f, d, recs, "")}`;
   const baseLine = mains.length ? [...new Set(mains.map(mainHtml))].join(SEP) : pinyinHtml(rawPinyin, d);
   const lines = [{ tags: base ? [base] : [], html: baseLine }];
   const varieties = new Map<string, SiteForm[]>();
   for (const f of forms) if (f[2] && f[0] === wordHanzi) pushTo(varieties, f[2], f);
   for (const [v, fs] of varieties) {
-    const html = [...new Set(fs.map((f) => pinyinHtml(f[1], d, v)))].join(SEP);
+    const html = [...new Set(fs.map((f) => readingHtml(f, d, recs, v)))].join(SEP);
     // Varieties reading it alike share a line; an untagged base line stays apart.
     const same = lines.find((l) => l.html === html && l.tags.length);
     if (same) same.tags.push(v);
     else lines.push({ tags: [v], html });
   }
+  const whole = wholeLine(recs);
   return readingRow(
     d,
-    lines.map((l) => `${shownTags(d, l.tags).map(varietyTag).join("")}${l.html}`),
-    wordingsHtml(cis, d, forms, wordHanzi, false),
+    [...lines.map((l) => `${shownTags(d, l.tags).map(varietyTag).join("")}${l.html}`), ...(whole ? [whole] : [])],
+    wordingsHtml(cis, d, forms, wordHanzi, false, recs),
   );
 }
 
@@ -155,11 +166,11 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
  * other wordings (the dialect's headword …) unless `wordings` is false. `entryForms`: every form of
  * the dialect's entries, to tag base forms.
  */
-function alternateRow(cis: number[], d: number, forms: SiteForm[], entryForms: SiteForm[], wordHanzi: string, wordings = true): string {
+function alternateRow(cis: number[], d: number, forms: SiteForm[], entryForms: SiteForm[], wordHanzi: string, wordings = true, recs?: Recordings): string {
   const base = baseVariety(d, entryForms);
   const tag = (v: string) => (v || base ? varietyTag(v || base) : "");
-  const html = forms.map((f) => `<span class="form">${tag(f[2])}${pinyinHtml(f[1], d, f[2])}</span>`).join(SEP);
-  return readingRow(d, [html], wordings ? wordingsHtml(cis, d, entryForms, wordHanzi) : "");
+  const html = forms.map((f) => `<span class="form">${tag(f[2])}${readingHtml(f, d, recs)}</span>`).join(SEP);
+  return readingRow(d, [html], wordings ? wordingsHtml(cis, d, entryForms, wordHanzi, true, recs) : "");
 }
 
 const mentionedRow = (ds: number[]) => `<li class="mentioned">${ds.map(dialectName).join("、")}的詞義說明提到這個說法，原資料沒有標音。</li>`;
@@ -187,6 +198,7 @@ function wordRows(cis: number[], x: IndexWord, details: DetailEntry[][], merged?
     const heads: DetailEntry[] = [];
     const alts: SiteForm[][] = [];
     const altEntries: SiteForm[][] = [];
+    const recorded: [number, DetailEntry][] = [];
     cis.forEach((ci, k) => {
       const e = details[k]!.find((y) => y[0] === d);
       if (!e) return;
@@ -194,13 +206,15 @@ function wordRows(cis: number[], x: IndexWord, details: DetailEntry[][], merged?
       else if (e[1].some((f) => f[0] === x[1])) {
         alts.push(e[1].filter((f) => f[0] === x[1]));
         altEntries.push(e[1]);
-      }
+      } else return;
+      recorded.push([ci, e]);
     });
+    const recs = recordingsOf(recorded);
     const extra = merged?.forms.get(d) ?? [];
     const withExtra = (fs: SiteForm[][]) => addReadings(x[1], mergeForms([...fs, extra]), merged?.readings.get(d) ?? []);
-    if (heads.length) rows.push(dialectRows(cis, d, withExtra(heads.map((e) => e[1])), heads[0]![6][1], x[1]));
+    if (heads.length) rows.push(dialectRows(cis, d, withExtra(heads.map((e) => e[1])), heads[0]![6][1], x[1], recs));
     else if (alts.length || extra.length) {
-      rows.push(alternateRow(cis, d, withExtra(alts), [...altEntries.flat(), ...(merged?.entryForms.get(d) ?? [])], x[1]));
+      rows.push(alternateRow(cis, d, withExtra(alts), [...altEntries.flat(), ...(merged?.entryForms.get(d) ?? [])], x[1], true, recs));
     } else if (others) {
       const forms = cis.flatMap((_, k) => details[k]!.find((y) => y[0] === d)?.[1] ?? []);
       if (forms.length) rows.push(readingRow(d, [`<span class="fp none">—</span>`], wordingsHtml(cis, d, forms, x[1])));
@@ -357,13 +371,15 @@ function metaHtml(w: IndexWord, cis: number[]): string {
  * open first: dialect `at` (the page reached from its example), else one chosen in the filter.
  */
 function entryExamplesHtml(w: IndexWord, cis: number[], details: DetailEntry[][], at?: number): string {
-  const examples = new Map<number, [string, string, string][]>();
-  for (const detail of details) {
+  const examples = new Map<number, ExampleRow[]>();
+  details.forEach((detail, k) => {
     for (const e of detail) {
       const list = getOr(examples, e[0], () => []);
-      for (const x of e[3]) if (contains(x[0], w[1]) && !list.some((y) => y[0] === x[0])) list.push(x);
+      e[3].forEach((x, i) => {
+        if (contains(x[0], w[1]) && !list.some((y) => y[0] === x[0])) list.push([...x, exampleClip(cis[k]!, e[0], e[3].length, i)]);
+      });
     }
-  }
+  });
   const tabDialects = [...examples.keys()].sort((a, b) => a - b);
   const exDialects = tabDialects.filter((d) => examples.get(d)!.length);
   const ds = selectedDialects();

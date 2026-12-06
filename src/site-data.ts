@@ -143,8 +143,14 @@ export type SiteChars = Record<string, [number, number, string, number[]][]>;
  */
 export type SiteExample = [number, number, string, string, string?];
 
-/** [dialect index, forms, gloss, examples [text, translation, tag], pos, note, raw [headword, pinyin]] */
-export type DetailEntry = [number, SiteForm[], string, [string, string, string][], string[], string, [string, string]];
+/**
+ * [dialect index, forms, gloss, examples [text, translation, tag], pos, note, raw [headword, pinyin], recording?]
+ * - recording: the 客委會 headword recording (src/audio.ts) of an entry reading more than one way
+ *   (spokenReadings): where each reading is, [start, end, start, end …] in seconds in spokenReadings'
+ *   order; 1 when it is not split (played whole); 0 when there is none online. Left out for an entry
+ *   with one reading (the recording is that reading).
+ */
+export type DetailEntry = [number, SiteForm[], string, [string, string, string][], string[], string, [string, string], (number[] | 0 | 1)?];
 
 /** One chunk file: the entries of each concept in the chunk, in concept order. */
 export type DetailChunk = DetailEntry[][];

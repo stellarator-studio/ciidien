@@ -14,6 +14,7 @@
     "extract": "tsx scripts/extract.ts",
     "font": "tsx scripts/build-font.ts",
     "char-readings": "tsx scripts/char-readings.ts",
+    "audio-segments": "tsx scripts/audio-segments.ts",
     "site-data": "tsx scripts/build-site-data.ts",
     "dev": "npm run site-data && vite site",
     "build": "npm run site-data && vite build site && tsx scripts/build-pages.ts",

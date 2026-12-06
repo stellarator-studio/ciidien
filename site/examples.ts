@@ -10,6 +10,7 @@ import { dialectsOfBits, matchRanges, type ExampleHit } from "./example-search.t
 import type { SiteExample } from "../src/site-data.ts";
 import { esc, exampleItem, wordHref } from "./html.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
+import { playButton, type Clip } from "./audio.ts";
 
 /** `text[start, end)` escaped, the parts inside `marks` (sorted ranges) in <mark>. */
 function marked(text: string, start: number, end: number, marks: [number, number][]): string {
@@ -55,16 +56,20 @@ export function segmentedHtml(text: string, ds: Set<number>, marks: [number, num
     .join("");
 }
 
+/** An example as listed: [text, translation, tag, its 客委會 recording]. */
+export type ExampleRow = [string, string, string, Clip?];
+
 /**
- * Examples ([text, translation, tag]) of dialect `d` in a list, split into words: the hanzi `hanzi`
+ * Examples (ExampleRow) of dialect `d` in a list, split into words: the hanzi `hanzi`
  * (the word or headwords shown) marked, their words `self` not linked. A translation the same as
  * the text is left out.
  */
-export function examplesHtml(examples: [string, string, string][], d: number, hanzi: string[], self: number[], cls: string, attrs = ""): string {
+export function examplesHtml(examples: ExampleRow[], d: number, hanzi: string[], self: number[], cls: string, attrs = ""): string {
   const ds = new Set([d]);
-  const items = examples.map(([t, tr, tag]) => {
+  const items = examples.map(([t, tr, tag, clip]) => {
     const marks = hanzi.flatMap((h) => matchRanges(t, h)).sort((a, b) => a[0] - b[0]);
-    return exampleItem(segmentedHtml(t, ds, marks, self), tag, tr && tr !== t ? esc(tr) : "");
+    const play = clip ? playButton([clip], "播放例句") : "";
+    return exampleItem(segmentedHtml(t, ds, marks, self) + play, tag, tr && tr !== t ? esc(tr) : "");
   });
   return `<ul class="${cls}"${attrs}>${items.join("")}</ul>`;
 }

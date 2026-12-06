@@ -25,6 +25,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { getOr, pushTo } from "../src/collections.ts";
+import { spokenReadings } from "../src/audio.ts";
 import { charReadings } from "../src/char-readings.ts";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
 import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, sameSound, unpublishedIn, type HistoryStep } from "../src/history.ts";
@@ -95,6 +96,28 @@ const aliases = readTsv("data/id-aliases.tsv").map((r): [number, number] => [Num
 const sameWord = new Map(readTsv("data/mapping/same-word.tsv").map((r) => [Number(r.id), Number(r.same_as)]));
 
 const dIdx = new Map(DIALECTS.map((d, i) => [d.id, i]));
+
+// Where each reading is in the headword recordings (data/audio/<year>.tsv, npm run audio-segments).
+// A row whose readings no longer match the entry's (the data changed since) is played whole.
+const AUDIO = join(ROOT, "data/audio", `${year}.tsv`);
+const audioRows = new Map(
+  existsSync(AUDIO) ? parseTsv<"dialect" | "level" | "code" | "bytes" | "segments">(readFileSync(AUDIO, "utf8")).map((r) => [`${r.dialect}|${r.level}|${r.code}`, r.segments]) : [],
+);
+const audioStale: string[] = [];
+function recordingOf(e: Entry): number[] | 0 | 1 | undefined {
+  const readings = spokenReadings(e.forms);
+  if (readings.length < 2) return undefined;
+  const key = `${e.dialect}|${e.level}|${e.code}`;
+  const segs = audioRows.get(key);
+  if (segs === "missing") return 0;
+  if (!segs) return 1;
+  const parts = segs.split(";").map((x) => /^([\d.]+)-([\d.]+) (.+)$/.exec(x));
+  if (parts.length !== readings.length || parts.some((m, i) => m?.[3] !== readings[i])) {
+    audioStale.push(key);
+    return 1;
+  }
+  return parts.flatMap((m) => [Number(m![1]), Number(m![2])]);
+}
 const concepts = groupConcepts(entries);
 /** Examples as the site has them: [text, translation, tag]. */
 const siteExamples = (e: Entry): [string, string, string][] => e.examples.map((x) => [x.text, x.translation, x.tag ?? ""]);
@@ -242,15 +265,20 @@ concepts.forEach((c, ci) => {
     });
     synonymRows.push(...rows);
   }
-  const detail: DetailEntry[] = c.entries.map((e) => [
-    dIdx.get(e.dialect)!,
-    e.forms.map((f) => [f.hanzi, f.pinyin, f.variety ?? "", f.synonym ? 1 : 0]),
-    e.gloss,
-    siteExamples(e),
-    e.pos,
-    e.note,
-    [e.raw.headword, e.raw.pinyin],
-  ]);
+  const detail: DetailEntry[] = c.entries.map((e) => {
+    const d: DetailEntry = [
+      dIdx.get(e.dialect)!,
+      e.forms.map((f) => [f.hanzi, f.pinyin, f.variety ?? "", f.synonym ? 1 : 0]),
+      e.gloss,
+      siteExamples(e),
+      e.pos,
+      e.note,
+      [e.raw.headword, e.raw.pinyin],
+    ];
+    const rec = recordingOf(e);
+    if (rec !== undefined) d.push(rec);
+    return d;
+  });
   for (const e of c.entries) {
     for (const [text, translation, tag] of siteExamples(e)) {
       const tr = translation === text ? "" : translation;
@@ -556,4 +584,5 @@ for (const [y, list] of errata) writeFileSync(join(OUT, "errata", `${y}.json`), 
 chunks.forEach((chunk, n) => writeFileSync(join(OUT, "concepts", `${n}.json`), JSON.stringify(chunk)));
 historyChunks.forEach((chunk, n) => writeFileSync(join(OUT, "history", `${n}.json`), JSON.stringify(chunk)));
 for (const yl of yearLists) writeFileSync(join(OUT, "years", `${yl.year}.json`), JSON.stringify(yl));
+if (audioStale.length) console.warn(`data/audio/${year}.tsv: readings differ from the entry's, played whole (npm run audio-segments): ${audioStale.join(", ")}`);
 console.log(`site data for ${year}: ${concepts.length} concepts, ${words.length} words, ${chunks.length} detail chunks, ${oldHanzi.length} earlier hanzi, ${Object.keys(chars).length} hanzi read, ${examples.size} examples`);

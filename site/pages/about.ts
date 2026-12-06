@@ -42,6 +42,7 @@ export function renderAbout() {
       此開放資料依政府資料開放授權條款（Open Government Data License）進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。<br>
       政府資料開放授權條款：<a href="https://data.gov.tw/license">https://data.gov.tw/license</a></p>
       <p>資料集：<a href="https://data.gov.tw/dataset/176002">客家委員會各年度認證教材詞彙及音檔</a>；原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a>。</p>
+      <p>詞條頁的錄音是客家委員會的音檔，直接從<a href="https://elearning.hakka.gov.tw/hakka/cert/vocabulary">哈客網路學院</a>播放，本站不收錄。錄音依序念出詞條的所有讀音，每個讀音的播放鈕只播本站找出的那一段，可能切得不準。</p>
       <p>本站資料經程式整理（拆分欄位、解析標示符號、配對例句與翻譯、跨腔合併），內容可能與原始檔案有出入，亦不代表客家委員會立場。請以原始檔案為準。${
         idx.errataYears.length ? `本站對原始檔所做的更正列在<a href="${BASE}errata">勘誤表</a>。` : ""
       }</p>

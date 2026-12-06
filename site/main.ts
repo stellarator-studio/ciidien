@@ -18,6 +18,7 @@ import { oldAddress, onRender, parseRoute, render, setupNavigation } from "./rou
 import { $, showStatus } from "./ui.ts";
 import { setupWordTips } from "./wordtip.ts";
 import { setupViews } from "./views.ts";
+import { setupAudio } from "./audio.ts";
 
 async function renderPage() {
   const r = parseRoute();
@@ -123,6 +124,7 @@ async function boot() {
   setupFilters();
   setupToneControls();
   setupWordTips();
+  setupAudio();
   trackSearchBarHeight();
   onRender(renderPage);
   setupNavigation();
