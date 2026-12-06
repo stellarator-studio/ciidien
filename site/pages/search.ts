@@ -26,6 +26,7 @@ import { parseRoute, render, searchHash, type Route } from "../route.ts";
 import { indexBatches, Searcher, SUPPLEMENT, UNLEVELED, type Hit, type Indexed } from "../search.ts";
 import { $, app, chip, dialectChip, levelBadge, levelChip, placeGroups, posBadge, readingsHtml, wordLink } from "../ui.ts";
 import { savedShown, saveView, showView, viewShown } from "../views.ts";
+import { renderHome } from "./home.ts";
 import { showCharCard } from "./sounds.ts";
 
 /** Results drawn per batch; the next batch is drawn when the list's end scrolls into view. */
@@ -279,6 +280,7 @@ export function renderSearch(q: string, lv: Set<number>, examples: boolean) {
       <p id="status" class="status" aria-live="polite"></p>
       <nav id="search-tabs" class="page-tabs search-tabs" aria-label="搜尋範圍"></nav>
       <div id="charcard"></div>
+      <div id="home" class="home"></div>
       <ol id="results" class="results"></ol>`;
   }
   const ds = selectedDialects();
@@ -305,9 +307,11 @@ export function renderSearch(q: string, lv: Set<number>, examples: boolean) {
   if (!q.trim()) {
     status.textContent = `${idx.year} 年度客語能力認證詞彙・${idx.concepts.length} 個詞義、${idx.words.length} 個詞・目前範圍：${scope}`;
     $("#charcard").innerHTML = "";
+    renderHome($("#home"), ds, lv, scope, (w) => resultHtml({ word: w, level: 0, score: 0, via: "headword" }, ds, vm));
     drawInBatches(list, [], arriving);
     return shown();
   }
+  $("#home").innerHTML = "";
   if (examples) {
     $("#charcard").innerHTML = "";
     return void renderExampleResults(q, lv, ds, scope, arriving, shown);

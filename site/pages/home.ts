@@ -1,0 +1,105 @@
+/**
+ * The home page: the search page with nothing typed. What the site is, tips with searches to try,
+ * the words seen lately and the words of the day.
+ */
+import type { IndexWord } from "../../src/site-data.ts";
+import { extraWords, idx, levelsIn, wordsById } from "../data.ts";
+import { esc } from "../html.ts";
+import { clearRecent, DAILY_COUNTS, dailyCount, recentWords, saveDailyCount } from "../prefs.ts";
+import { searchHash } from "../route.ts";
+
+/** Searches to try: what is typed, what it shows, and whether in the examples. */
+const TRY: [string, string, boolean][] = [
+  ["食飯", "漢字", false],
+  ["fad seu", "拼音（免聲調）", false],
+  ["肚子", "華語", false],
+  ["緊…緊", "例句句型", true],
+];
+
+const TIPS = [
+  "拼音不用打聲調，音節之間空一格：<code>fad seu</code>。",
+  "例句的詞可以點：滑鼠停在詞上（手機點一下）浮出讀音和詞義，再點一次開詞條。",
+  "搜尋框旁的聲調按鈕切換調型符號或調值數字，也可標出連讀變調。",
+  "腔調、級別篩選會記住，搜尋結果和今日詞彙都照它挑；四縣、饒平還可以選地方（六堆、卓蘭…）。",
+  "例句搜尋可以找句型，「…」代表中間的 1 到 12 個字，例如「緊…緊」。",
+  "手機瀏覽器「加到主畫面」可以當 App 用，有新版時開啟就會自動更新。",
+];
+
+/** A seeded random number generator (mulberry32): the same day, the same words. */
+function seeded(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Today in the reader's time zone, as YYYY-MM-DD. */
+const today = () => new Date().toLocaleDateString("sv");
+
+/**
+ * `n` words of the day from the words on the lists of the dialects `ds` (empty: every dialect), of
+ * levels `lv` when that leaves any: drawn by a generator seeded with the date, so they are the same
+ * all day and the first of 25 are the 5 and the 1.
+ */
+export function dailyWords(n: number, ds: Set<number>, lv: Set<number>, date = today()): IndexWord[] {
+  const listed = idx.words.filter((w) => levelsIn(w, ds).length);
+  const ofLevels = listed.filter((w) => levelsIn(w, ds).some((l) => lv.has(l)));
+  const pool = lv.size && ofLevels.length ? ofLevels : listed;
+  let seed = 0;
+  for (const c of date) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) | 0;
+  const random = seeded(seed);
+  // The first n of a Fisher–Yates shuffle.
+  const out = [...pool];
+  for (let i = 0; i < Math.min(n, out.length); i++) {
+    const j = i + Math.floor(random() * (out.length - i));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out.slice(0, n);
+}
+
+function recentHtml(): string {
+  const items = recentWords()
+    .map((id) => {
+      const hz = wordsById.get(id)?.[1] ?? extraWords.get(id)?.[1];
+      return hz ? `<a href="#/w/${id}">${esc(hz)}</a>` : "";
+    })
+    .filter(Boolean);
+  if (!items.length) return "";
+  return `<section class="home-recent"><h2>最近看過<button type="button" class="clear-recent">清除</button></h2><p class="recent">${items.join("")}</p></section>`;
+}
+
+/**
+ * Draws the home page into `box`; `item` draws a word as a search result. The scope (the dialects and
+ * levels chosen) picks the words of the day.
+ */
+export function renderHome(box: HTMLElement, ds: Set<number>, lv: Set<number>, scope: string, item: (w: IndexWord) => string) {
+  const n = dailyCount();
+  const words = dailyWords(n, ds, lv);
+  const tries = TRY.map(([q, what, ex]) => `<a href="${searchHash(q, lv, ex)}"><b>${esc(q)}</b><span>${esc(what)}</span></a>`).join("");
+  const counts = DAILY_COUNTS.map((c) => `<button type="button" data-n="${c}" aria-pressed="${c === n}">${c}</button>`).join("");
+  box.innerHTML = `
+    <section class="home-intro">
+      <p>整理客家委員會 111–115 年度客語能力認證基本詞彙：四縣、海陸、大埔、饒平、詔安五腔的讀音、詞義、例句對照，和歷年詞表的異動。</p>
+    </section>
+    <section class="home-tips"><h2>小技巧</h2>
+      <p class="tries">試試看：${tries}</p>
+      <ul>${TIPS.map((t) => `<li>${t}</li>`).join("")}</ul>
+    </section>
+    ${recentHtml()}
+    <section class="home-daily">
+      <h2>今日詞彙<span class="daily-scope">${esc(scope)}</span><span class="daily-n" role="group" aria-label="每日詞數">${counts}</span></h2>
+      <ol class="results">${words.map(item).join("")}</ol>
+    </section>`;
+  box.querySelectorAll<HTMLButtonElement>(".daily-n button").forEach((b) =>
+    b.addEventListener("click", () => {
+      saveDailyCount(Number(b.dataset.n));
+      renderHome(box, ds, lv, scope, item);
+    }),
+  );
+  box.querySelector(".clear-recent")?.addEventListener("click", () => {
+    clearRecent();
+    box.querySelector(".home-recent")?.remove();
+  });
+}

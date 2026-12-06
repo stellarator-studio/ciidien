@@ -32,7 +32,7 @@ import { contains, dialectsOfBits, type ExampleHit } from "../example-search.ts"
 import { examplesHtml, examplesUsing } from "../examples.ts";
 import { expandSteps, historyHtml, placeLabel, versionOf, versionsHtml, type HistoryInput, type Version } from "../history.ts";
 import { esc, wordHash } from "../html.ts";
-import { selectedDialects } from "../prefs.ts";
+import { addRecent, selectedDialects } from "../prefs.ts";
 import { app, baseVariety, dialectChip, glossText, levelBadge, levelChip, loadForPage, pinyinHtml, posBadge, SEP, shownTags, showStatus, varietyTag } from "../ui.ts";
 import { SUPPLEMENT } from "../search.ts";
 import { showView } from "../views.ts";
@@ -455,12 +455,16 @@ export async function renderEntry(id: number, at?: number) {
     return;
   }
   const extra = extraWords.get(id);
-  if (extra) return renderExtraEntry(extra);
+  if (extra) {
+    addRecent(id);
+    return renderExtraEntry(extra);
+  }
   const w = wordsById.get(id);
   if (!w) {
     showStatus(`找不到詞條 ${esc(String(id))}。<a href="#/">回到搜尋</a>`);
     return;
   }
+  addRecent(id);
   const cis = conceptsOf(w);
   const also = w[7] ?? [];
 

@@ -2454,3 +2454,98 @@ button.cnt.outside {
     margin-left: 0.1rem;
   }
 }
+
+/* ---------------------------------------------------------------- home (site/pages/home.ts) */
+
+.home h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+  font-size: 1.15rem;
+  color: var(--fg);
+  font-weight: 700;
+  margin: 1.6rem 0 0.4rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 2px solid var(--accent);
+}
+.home-intro p {
+  margin: 0.4rem 0;
+  color: var(--muted);
+}
+.home .tries {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.home .tries a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--fg);
+  text-decoration: none;
+}
+.home .tries a span {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.home .daily-scope {
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.home .daily-n {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+.home .daily-n button,
+.home .clear-recent {
+  font: inherit;
+  font-size: 0.8rem;
+  min-width: 2.2rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--fg);
+  cursor: pointer;
+}
+.home .clear-recent {
+  margin-left: auto;
+  color: var(--muted);
+}
+.home .recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  margin: 0;
+}
+.home .recent a {
+  font-size: 1.15rem;
+  text-decoration: none;
+}
+.home-tips .tries {
+  margin: 0 0 0.4rem;
+}
+.home-tips ul {
+  margin: 0;
+  padding-left: 1.2rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.home-tips li {
+  margin: 0.2rem 0;
+}
+.home .daily-n button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
