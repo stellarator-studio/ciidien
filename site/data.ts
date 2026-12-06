@@ -4,14 +4,14 @@
  * every page asks.
  */
 import { getOr, pushTo } from "../src/collections.ts";
-import type { DetailChunk, DetailEntry, HistoryChunk, IndexWord, OldHanzi, PackedHistoryStep, SiteIndex, YearLists } from "../src/site-data.ts";
+import { SYNONYM_BIT, type DetailChunk, type DetailEntry, type HistoryChunk, type IndexWord, type OldHanzi, type PackedHistoryStep, type SiteIndex, type YearLists } from "../src/site-data.ts";
 import { makeLexicon, type LexWord, type Lexicon } from "./analyze.ts";
 import type { HistoryContext } from "./history.ts";
 import { UNLEVELED } from "./search.ts";
 
 export const LEVEL_SHORT = ["基礎", "初級", "中級", "中高", "高級"];
 export const UNLEVELED_NAME = "未分級";
-export const UNLEVELED_TITLE = "不在認證詞彙表上的其他說法：同義說法、地方說法的同義說法、詞義說明提到的說法";
+export const UNLEVELED_TITLE = "不在認證詞彙表上的其他說法：地方說法【】裡的同義說法、詞義說明提到的說法";
 export const DOWNLOAD_PAGE = "https://elearning.hakka.gov.tw/hakka/mooc/download.php";
 
 export let idx: SiteIndex;
@@ -23,6 +23,8 @@ const foldedInto = new Map<string, IndexWord>();
 export const oldHanzi = new Map<number, OldHanzi[]>();
 /** word ID → [concept, dialect, variety] where it is a local variety's headword but not the dialect's */
 export const varietyHeads = new Map<number, [number, number, number][]>();
+/** word ID → [concept, dialect, lists (bits as in SynonymRow)] where it is in （） beside a headword */
+export const synonymHeads = new Map<number, [number, number, number][]>();
 
 /** A data file's URL, with the build so a new build never reads files of an older one from the cache. */
 const dataUrl = (path: string) => `data/${path}?v=${__APP_BUILD__}`;
@@ -60,6 +62,7 @@ export async function loadIndex(): Promise<void> {
     if (!head) continue;
     for (let v = 1; 1 << v <= mask; v++) if (mask & (1 << v)) pushTo(varietyHeads, id, [ci, d, v]);
   }
+  for (const [ci, d, bits, id] of idx.synonymRows) pushTo(synonymHeads, id, [ci, d, bits]);
 }
 
 // ------------------------------------------------------------ files loaded when needed
@@ -101,33 +104,44 @@ export const historyContext = (): HistoryContext => ({
 
 // ------------------------------------------------------------ words
 
-/** On the certified word list: some dialect, or local variety, uses it as main headword. */
-export const certified = (w: IndexWord) => w[5].length > 0 || varietyHeads.has(w[0]);
+/**
+ * On the certified word list: some dialect, or local variety, uses it as main headword, or has it
+ * in （） beside the headword (屁（屁卵）).
+ */
+export const certified = (w: IndexWord) => w[5].length > 0 || varietyHeads.has(w[0]) || synonymHeads.has(w[0]);
 
 /** Concepts where the word is a headword (or, when not certified, its one concept). */
 export const conceptsOf = (w: IndexWord) => [w[2], ...(w[8] ?? []).map(([c]) => c)];
 
+/** conceptsOf, and the concepts where the word is in （） beside a headword. */
+const listedConcepts = (w: IndexWord) => [...new Set([...conceptsOf(w), ...(synonymHeads.get(w[0]) ?? []).map(([c]) => c)])];
+
 /**
  * The word's place in one concept: dialects using it as headword, dialects naming it in the gloss,
- * dialects where only a local variety uses it as headword (六堆「鴨胲仔」).
+ * dialects where only a local variety uses it as headword (六堆「鴨胲仔」), dialects having it in
+ * （） beside the headword (屁（屁卵）).
  */
-export function roleIn(x: IndexWord, ci: number): { heads: number[]; mentioned: number[]; varieties: number[] } {
+export function roleIn(x: IndexWord, ci: number): { heads: number[]; mentioned: number[]; varieties: number[]; synonyms: number[] } {
   const varieties = [...new Set((varietyHeads.get(x[0]) ?? []).filter(([c]) => c === ci).map(([, d]) => d))];
-  if (x[2] === ci) return { heads: x[5], mentioned: x[6] ?? [], varieties };
+  const synonyms = [...new Set((synonymHeads.get(x[0]) ?? []).filter(([c]) => c === ci).map(([, d]) => d))];
+  if (x[2] === ci) return { heads: x[5], mentioned: x[6] ?? [], varieties, synonyms };
   const r = x[8]?.find(([c]) => c === ci);
-  return r ? { heads: r[1], mentioned: r[2], varieties } : { heads: [], mentioned: [], varieties };
+  return r ? { heads: r[1], mentioned: r[2], varieties, synonyms } : { heads: [], mentioned: [], varieties, synonyms };
 }
 
-/** Dialects whose word list has the word in the concept, as headword of the dialect or of a local variety. */
+/**
+ * Dialects whose word list has the word in the concept: as headword of the dialect or of a local
+ * variety, or in （） beside the headword.
+ */
 export const listedIn = (x: IndexWord, ci: number) => {
   const r = roleIn(x, ci);
-  return [...new Set([...r.heads, ...r.varieties])];
+  return [...new Set([...r.heads, ...r.varieties, ...r.synonyms])];
 };
 
 /** Parts of speech of the word: those of the dialects listing it, in each of its concepts. */
 export function posOfWord(w: IndexWord): string[] {
   const out = new Set<string>();
-  for (const ci of conceptsOf(w)) {
+  for (const ci of listedConcepts(w)) {
     const pos = idx.concepts[ci]![4];
     const perDialect = Array.isArray(pos[0]);
     for (const d of listedIn(w, ci)) for (const p of (perDialect ? (pos as number[][])[d] : (pos as number[])) ?? []) out.add(idx.pos[p]!);
@@ -168,9 +182,9 @@ function mainReadingIn(w: IndexWord, ci: number, d: number): string {
 /** Gloss of the word's own concept. */
 export const glossOf = (w: IndexWord) => idx.concepts[w[2]]![3];
 
-/** Levels of every concept where the word is a headword of the dialects (empty = every dialect). */
+/** Levels of every concept where the word is on the list of the dialects (empty = every dialect). */
 export const levelsIn = (w: IndexWord, ds: Set<number>) =>
-  [...new Set(conceptsOf(w).filter((ci) => listedIn(w, ci).some((d) => ds.size === 0 || ds.has(d))).map((ci) => idx.concepts[ci]![0]))].sort(
+  [...new Set(listedConcepts(w).filter((ci) => listedIn(w, ci).some((d) => ds.size === 0 || ds.has(d))).map((ci) => idx.concepts[ci]![0]))].sort(
     (a, b) => a - b,
   );
 
@@ -240,7 +254,7 @@ export type ListRow = [number, number, number, string, string, number];
 /**
  * A year's word lists, the latest (from index.json) or an earlier one (years/<year>.json, unpacked),
  * with each entry's rows by "concept|dialect": bit 0 the dialect's base list, bit v the wordings of
- * local variety v in 【】.
+ * local variety v in 【】; with SYNONYM_BIT, the wordings in （） beside the headword of those lists.
  */
 export interface YearListsData {
   year: number;
@@ -269,6 +283,10 @@ export function latestLists(): YearListsData {
     const w = wordsById.get(id);
     if (w) addListRow(byEntry, [ci, d, bits, w[1], pinyin, id]);
   }
+  for (const [ci, d, bits, id, pinyin] of idx.synonymRows) {
+    const w = wordsById.get(id);
+    if (w) addListRow(byEntry, [ci, d, bits | SYNONYM_BIT, w[1], pinyin, id]);
+  }
   const concepts = idx.concepts.map(([l, code, cat, gloss]): [number, string, number, string] => [l, code, cat, gloss]);
   latestListsData = { year: idx.year, sources: idx.sources, categories: idx.categories, concepts, byEntry };
   return latestListsData;
@@ -291,15 +309,31 @@ export const loadPastLists = cached(async (y: number): Promise<YearListsData> =>
   return { year: data.year, sources: data.sources, categories: data.categories, concepts, byEntry };
 });
 
+/** The rows of an entry: its wordings, or the wordings in （） beside them (`synonyms`). */
+const entryRows = (p: YearListsData, ci: number, d: number, synonyms: boolean) =>
+  (p.byEntry.get(`${ci}|${d}`) ?? []).filter((r) => Boolean(r[2] & SYNONYM_BIT) === synonyms);
+
+/** The local variety whose wordings `v` (> 0) reads: itself or its fallback; 0 = the base headword. */
+function wordingsOf(p: YearListsData, ci: number, d: number, v: number): number {
+  const rows = entryRows(p, ci, d, false);
+  for (let k = v, n = 0; k && n < 5; k = idx.varieties[d]?.[k]?.fallback ?? 0, n++) if (rows.some((r) => r[2] & (1 << k))) return k;
+  return 0;
+}
+
 /** Wordings of local variety `v` (> 0), its fallback included; undefined = the base headword. */
 export function listWordings(p: YearListsData, ci: number, d: number, v: number): ListRow[] | undefined {
-  const rows = p.byEntry.get(`${ci}|${d}`) ?? [];
-  for (let k = v, n = 0; k && n < 5; k = idx.varieties[d]?.[k]?.fallback ?? 0, n++) {
-    const mine = rows.filter((r) => r[2] & (1 << k));
-    if (mine.length) return mine;
-  }
-  return undefined;
+  const k = wordingsOf(p, ci, d, v);
+  return k ? entryRows(p, ci, d, false).filter((r) => r[2] & (1 << k)) : undefined;
 }
 
 /** The row of the dialect's base list. */
-export const listBase = (p: YearListsData, ci: number, d: number) => p.byEntry.get(`${ci}|${d}`)?.find((r) => r[2] & 1);
+export const listBase = (p: YearListsData, ci: number, d: number) => entryRows(p, ci, d, false).find((r) => r[2] & 1);
+
+/**
+ * The wordings in （） beside the headword of local variety `v`'s list (0 = the base list): beside
+ * the wordings it reads (its fallback's, else the base headword).
+ */
+export function listSynonyms(p: YearListsData, ci: number, d: number, v = 0): ListRow[] {
+  const bit = 1 << (v ? wordingsOf(p, ci, d, v) : 0);
+  return entryRows(p, ci, d, true).filter((r) => r[2] & bit);
+}

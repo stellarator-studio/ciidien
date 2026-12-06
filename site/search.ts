@@ -50,13 +50,16 @@ export function readings(pinyin: string, length: number, limit = 16): string[] {
  * browser is idle instead of in one long task at start-up.
  */
 export function* indexBatches(index: SiteIndex, size = 500): Generator<Indexed[]> {
-  // Headwords of a local variety only (六堆「鴨胲仔」) are on the certified list too.
+  // Headwords of a local variety only (六堆「鴨胲仔」) are on the certified list too, and wordings in
+  // （） beside a headword (屁（屁卵）), with the level of the concepts they are in.
   const varietyHeads = new Set(index.varietyRows.filter((r) => r[5]).map((r) => r[3]));
+  const synonymConcepts = new Map<number, number[]>();
+  for (const [ci, , , id] of index.synonymRows) pushTo(synonymConcepts, id, ci);
   const old = new Map<number, [number, string][]>();
   for (const [id, hanzi, ds] of index.oldHanzi) for (const d of ds) pushTo(old, id, [d, hanzi]);
   const item = (w: IndexWord): Indexed => {
-    const certified = w[5].length > 0 || varietyHeads.has(w[0]);
-    const concepts = [w[2], ...(w[8] ?? []).map(([c]) => c)].map((c) => index.concepts[c]!);
+    const certified = w[5].length > 0 || varietyHeads.has(w[0]) || synonymConcepts.has(w[0]);
+    const concepts = [...new Set([w[2], ...(w[8] ?? []).map(([c]) => c), ...(synonymConcepts.get(w[0]) ?? [])])].map((c) => index.concepts[c]!);
     const levels = certified ? [...new Set(concepts.map(([l]) => l))] : [];
     const gloss = [...new Set(concepts.map(([, , , g]) => g))].join("\n");
     const length = hanziLength(w[1]);

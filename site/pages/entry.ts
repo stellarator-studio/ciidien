@@ -13,11 +13,14 @@ import {
   headwordOf,
   historyContext,
   idx,
+  latestLists,
   listedIn,
+  listWordings,
   loadHistory,
   oldHanzi,
   posOfWord,
   roleIn,
+  synonymHeads,
   varietyHeads,
   varietyName,
   wordsByConcept,
@@ -233,9 +236,9 @@ function alsoInGroup(ci: number, hanzi: string, detail: DetailEntry[], kept: Map
 }
 
 /**
- * Gloss of the word's concepts. The glosses of the dialects listing the word come first, with a
- * chip for each of those dialects when not all the word's dialects share it (a dialect listing it
- * only in a local variety's 【】 named with the variety). The glosses only other words have (the
+ * Gloss of the word's concepts. The glosses of the dialects listing the word come first (in （）
+ * beside the headword too), with a chip for each of those dialects when not all the word's dialects
+ * share it (a dialect listing it only in a local variety's 【】 named with the variety). The glosses only other words have (the
  * dialect's headword is another word: 詔安「快活」 for 鬆爽) follow, marked as that word's, as under
  * 也是其他詞目的說法: 「快活」的詞義, or 「浴堂」的其他說法 where the word is another wording there.
  * A word not on the word list counts the dialects using it as its own (the page says whose
@@ -252,6 +255,7 @@ function glossHtml(w: IndexWord, cis: number[], details: DetailEntry[][]): strin
       const d = e[0];
       if (r.heads.includes(d)) own.push({ g: e[2], d, labels: [dialectName(d)] });
       else if (r.varieties.includes(d)) own.push({ g: e[2], d, labels: varietyLabels(ci, d) });
+      else if (r.synonyms.includes(d)) own.push({ g: e[2], d, labels: [dialectName(d)] });
       else {
         const alt = r.mentioned.includes(d) || e[1].some((f) => f[0] === w[1]);
         if (alt && !certified(w)) {
@@ -300,6 +304,25 @@ function oldHanziHtml(id: number): string {
 /** The word looked up in 哈客網路學院's 客語辭典. */
 const hakkaDictionaryUrl = (hz: string) => `https://elearning.hakka.gov.tw/hakka/dictionary?keyword=${encodeURIComponent(hz)}`;
 
+/**
+ * Where the word is on a list in （） beside another headword, how the list writes it: 詞表寫作
+ * 「屁（屁卵）」〔四縣・海陸・饒平〕, 「跌撇（毋見撇）」〔饒平卓蘭〕.
+ */
+function synonymNoteHtml(w: IndexWord): string {
+  const written = new Map<string, string[]>();
+  const lists = latestLists();
+  for (const [ci, d, bits] of synonymHeads.get(w[0]) ?? []) {
+    for (let v = 0; 1 << v <= bits; v++) {
+      if (!(bits & (1 << v))) continue;
+      const head = v ? listWordings(lists, ci, d, v)?.[0]?.[3] : roleIn(w, ci).heads.includes(d) ? undefined : headwordOf(ci, d)?.[1];
+      if (head) pushTo(written, `${head}（${w[1]}）`, `${dialectName(d)}${v ? varietyName(d, v) : ""}`);
+    }
+  }
+  if (!written.size) return "";
+  const items = [...written].map(([text, places]) => `「${esc(text)}」${[...new Set(places)].map(dialectChip).join("")}`);
+  return `<p class="meta-note">詞表寫作${items.join("　")}</p>`;
+}
+
 /** Level, local list, category and part of speech of a certified word; whose other wording it is otherwise. */
 function metaHtml(w: IndexWord, cis: number[]): string {
   if (!certified(w)) {
@@ -315,10 +338,11 @@ function metaHtml(w: IndexWord, cis: number[]): string {
     if (cat >= 0) cats.add(categoryName(idx.categories[cat] ?? ""));
   }
   const vs = [...new Set((varietyHeads.get(w[0]) ?? []).map(([, d, v]) => `${dialectName(d)}${varietyName(d, v)}`))];
-  return `<p class="meta">${[...levels].map(levelBadge).join("")}
+  for (const [ci] of synonymHeads.get(w[0]) ?? []) levels.add(idx.concepts[ci]![0]);
+  return `<p class="meta">${[...levels].sort((a, b) => a - b).map(levelBadge).join("")}
       ${vs.map((v) => `<span class="badge variety-head" title="地方說法，列在${esc(v)}詞表">${esc(v)}</span>`).join("")}
       ${[...cats].map((c) => `<span class="badge">${esc(c)}</span>`).join("")}
-      ${posOfWord(w).map(posBadge).join("")}</p>`;
+      ${posOfWord(w).map(posBadge).join("")}</p>${synonymNoteHtml(w)}`;
 }
 
 /**

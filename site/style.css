@@ -594,7 +594,9 @@ button[aria-pressed="true"],
   font-size: 0.95rem;
 }
 
-/* 舊用字: the headword's earlier hanzi, under the tags */
+/* Under the tags: how a list writes the word in （） beside its headword (詞表寫作「屁（屁卵）」),
+   and 舊用字, the headword's earlier hanzi. */
+.meta-note,
 .old-hanzi {
   margin: 0.35rem 0 0;
   color: var(--muted);
@@ -1153,6 +1155,18 @@ a.fh {
   color: var(--muted);
 }
 
+/* Wordings in （） beside the headword (屁（屁卵）): listed with it, a little smaller. */
+.wordlist .syns {
+  margin-left: 0.2rem;
+  color: var(--muted);
+}
+.wordlist .hw.syn {
+  font-size: 1rem;
+  margin: 0 0.35rem 0 0;
+}
+.wordlist .syns .fp {
+  margin-right: 0;
+}
 .wordlist .hw.gone {
   color: var(--muted);
   font-weight: 400;

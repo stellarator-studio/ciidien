@@ -4,7 +4,6 @@ import type { SiteExample } from "../../src/site-data.ts";
 import {
   cached,
   certified,
-  conceptsOf,
   dialectName,
   fetchData,
   glossOf,
@@ -12,6 +11,7 @@ import {
   idx,
   LEVEL_SHORT,
   levelShort,
+  levelsIn,
   posOfWord,
   UNLEVELED_NAME,
   UNLEVELED_TITLE,
@@ -214,7 +214,7 @@ function filterLabel(ds: Set<number>, lv: Set<number>, vm: Map<number, Set<numbe
 
 /** A result: the word, its levels and parts of speech or how it was found, its readings and gloss. */
 function resultHtml({ word: w, via, old }: Hit, ds: Set<number>, vm: Map<number, Set<number>>): string {
-  const levels = [...new Set(conceptsOf(w).map((c) => idx.concepts[c]![0]))];
+  const levels = levelsIn(w, new Set());
   const tag =
     via === "old"
       ? `<span class="via" title="${esc(`「${w[1]}」以前的寫法`)}">舊用字「${esc(old ?? "")}」</span>`
