@@ -22,7 +22,7 @@
  * Only the latest year (of those given and data/snapshots) gets word IDs.
  * Parse issues go to .work/reports/extract-<year>.tsv for review.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { ERRATUM_KINDS, formatErrata, type Erratum } from "../src/errata.ts";
 import { extractSheet, sheetDialect, sheetLevel, type Correction, type Field, type PrivateUseHit, type PuaMap } from "../src/extract.ts";
@@ -31,6 +31,7 @@ import { compareCodes, DIALECTS, LEVELS, type DialectId, type Entry, type Issue,
 import { isPrivateUse } from "../src/notation.ts";
 import { MISSING, parsePdfItems, pdfListSheet } from "../src/raw/pdf-list.ts";
 import { readWorkbook } from "../src/raw/spreadsheet.ts";
+import { snapshotYears } from "../src/snapshots.ts";
 import { formatTsv, parseTsv } from "../src/tsv.ts";
 
 const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
@@ -237,8 +238,7 @@ function main(): void {
   const years = process.argv.slice(2).filter((a) => /^\d{3}$/.test(a));
   if (years.length === 0) years.push("115");
   /** the latest year, whose words get IDs: of those given and those in data/snapshots */
-  const snapshotYears = existsSync(join(DATA, "snapshots")) ? readdirSync(join(DATA, "snapshots")).filter((y) => /^\d{3}$/.test(y)) : [];
-  const latest = [...years, ...snapshotYears].sort().at(-1)!;
+  const latest = [...years, ...snapshotYears(join(DATA, "snapshots"))].sort().at(-1)!;
   const manifest = readTsv<ManifestRow>(join(RAW, "manifest.tsv"));
   const ids = existsSync(IDS) ? parseIds(readFileSync(IDS, "utf8")) : [];
   const aliases = existsSync(ALIASES) ? readTsv<AliasRow>(ALIASES) : [];

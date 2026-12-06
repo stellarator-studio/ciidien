@@ -20,7 +20,7 @@
  *
  * Runs in CI from committed data only (no raw files needed).
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { charReadings } from "../src/char-readings.ts";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
@@ -28,8 +28,9 @@ import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, sameSound, unp
 import { editions, editionYears, linkSnapshots, previousState } from "../src/link.ts";
 import { groupConcepts, parseIds, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
+import { readSnapshot, readSources, snapshotYears } from "../src/snapshots.ts";
 import { parseTsv } from "../src/tsv.ts";
-import { compareCodes, DIALECTS, headHanzi, LEVELS, stayed, VARIETIES, type DialectId, type Entry, type Form, type SourceFile, type Variety } from "../src/model.ts";
+import { compareCodes, DIALECTS, headHanzi, LEVELS, stayed, VARIETIES, type DialectId, type Entry, type Form, type Variety } from "../src/model.ts";
 import type {
   ChangeEntry,
   DetailChunk,
@@ -55,7 +56,7 @@ const SNAP = join(ROOT, "data/snapshots");
 const OUT = join(ROOT, "site/public/data");
 const FONT_COVERAGE = join(ROOT, "site/public/fonts/han-ext.json");
 
-const years = readdirSync(SNAP).filter((y) => /^\d{3}$/.test(y)).sort();
+const years = snapshotYears(SNAP);
 const year = years.at(-1);
 if (!year) throw new Error("no snapshots in data/snapshots");
 
@@ -67,14 +68,7 @@ if (!year) throw new Error("no snapshots in data/snapshots");
   if (lacking.length) throw new Error(`fallback font lacks ${lacking.join("")}; run npm run font (needs .work/fonts/src, see scripts/build-font.ts)`);
 }
 
-const readSnapshot = (y: string): Entry[] =>
-  DIALECTS.flatMap((d) =>
-    readFileSync(join(SNAP, y, `${d.id}.jsonl`), "utf8")
-      .split("\n")
-      .filter(Boolean)
-      .map((l) => JSON.parse(l) as Entry),
-  );
-const snapshots = new Map(years.map((y) => [Number(y), readSnapshot(y)]));
+const snapshots = new Map(years.map((y) => [Number(y), readSnapshot(SNAP, y)]));
 const entries = snapshots.get(Number(year))!;
 /** years published as one (110 + 111, 113 + 114), compared as one, under the last year */
 const editionEntries = editions(snapshots);
@@ -82,10 +76,9 @@ const yearsOf = editionYears(editionEntries);
 if (yearsOf.get(Number(year))!.length > 1) throw new Error(`the latest edition must be one year (src/model.ts EDITIONS): ${yearsOf.get(Number(year))!.join("+")}`);
 const linked = linkSnapshots(editionEntries);
 const sound = sameSound(snapshots);
-const readSources = (y: string) => JSON.parse(readFileSync(join(SNAP, y, "sources.json"), "utf8")) as SourceFile[];
-const sources = readSources(year);
+const sources = readSources(SNAP, year);
 /** fields some year's list does not publish (111 高級: translations), not changes in 異動紀錄 */
-const unpublished = unpublishedIn(new Map(years.map((y) => [Number(y), readSources(y)])));
+const unpublished = unpublishedIn(new Map(years.map((y) => [Number(y), readSources(SNAP, y)])));
 const history = buildHistory(snapshots, linked, sound, unpublished);
 const ids = new Map(parseIds(readFileSync(join(ROOT, "data/ids.tsv"), "utf8")).map((r) => [r.key, r.id]));
 const readTsv = (path: string) => parseTsv(readFileSync(join(ROOT, path), "utf8"));
@@ -363,7 +356,7 @@ const yearLists: YearLists[] = [...yearsOf].slice(0, -1).map(([y, ys]) => {
   return {
     year: y,
     years: ys,
-    sources: ys.flatMap((x) => readSources(String(x))).map((s) => [dIdx.get(s.dialect)!, s.level, s.file, s.sheet]),
+    sources: ys.flatMap((x) => readSources(SNAP, String(x))).map((s) => [dIdx.get(s.dialect)!, s.level, s.file, s.sheet]),
     categories: cats,
     concepts,
   };
