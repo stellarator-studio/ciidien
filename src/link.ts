@@ -154,10 +154,11 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
     }
   };
 
-  for (const { id } of DIALECTS) {
-    const olds = older.filter((e) => e.dialect === id);
+  const dialects = DIALECTS.map(({ id }) => {
     const news = newer.filter((e) => e.dialect === id);
-    const byPlace = new Map(news.map((e) => [place(e), e]));
+    return { olds: older.filter((e) => e.dialect === id), news, byPlace: new Map(news.map((e) => [place(e), e])) };
+  });
+  for (const { olds, news, byPlace } of dialects) {
     const byMain = new Map<string, Entry[]>();
     const byAny = new Map<string, Entry[]>();
     for (const e of news) {
@@ -189,10 +190,7 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
     const m = getOr(target, place(l.from), () => new Map<string, number>());
     m.set(place(l.to), (m.get(place(l.to)) ?? 0) + 1);
   }
-  for (const { id } of DIALECTS) {
-    const olds = older.filter((e) => e.dialect === id);
-    const news = newer.filter((e) => e.dialect === id);
-    const byPlace = new Map(news.map((e) => [place(e), e]));
+  for (const { olds, news, byPlace } of dialects) {
     pass(
       "concept",
       olds,

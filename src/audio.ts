@@ -19,7 +19,7 @@
 import type { DialectId, Form } from "./model.ts";
 import { hanziLength, pinyinAlternatives, syllableCount } from "./notation.ts";
 
-export const AUDIO_BASE = "https://elearning.hakka.gov.tw/hakka/files/cert/vocabulary";
+const AUDIO_BASE = "https://elearning.hakka.gov.tw/hakka/files/cert/vocabulary";
 
 const DIALECT_CODES: Record<DialectId, string> = { sixian: "si", hailu: "ha", dabu: "da", raoping: "rh", zhaoan: "zh" };
 const LEVEL_DIRS = ["5", "1", "2", "3", "4"];

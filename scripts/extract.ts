@@ -24,6 +24,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { getOr } from "../src/collections.ts";
 import { ERRATUM_KINDS, formatErrata, type Erratum } from "../src/errata.ts";
 import { extractSheet, sheetDialect, sheetLevel, type Correction, type Field, type PrivateUseHit, type PuaMap } from "../src/extract.ts";
 import { assignWordIds, conceptKey, formatIds, groupConcepts, parseIds } from "../src/merge.ts";
@@ -118,8 +119,7 @@ function fixCategories(entries: Entry[], issues: Issue[]): { entry: Entry; from:
   const num = (s: string) => /^\d+/.exec(s)?.[0];
   for (const e of entries) {
     if (!e.category || num(e.category) !== num(e.code)) continue;
-    const k = `${e.level}|${num(e.code)}`;
-    const m = names.get(k) ?? names.set(k, new Map()).get(k)!;
+    const m = getOr(names, `${e.level}|${num(e.code)}`, () => new Map<string, number>());
     m.set(e.category, (m.get(e.category) ?? 0) + 1);
   }
   // Names with no number (110 四縣 中級「人體與醫療」): the name the year gives the code's number

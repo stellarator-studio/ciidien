@@ -44,7 +44,7 @@ export const isPrivateUse = (ch: string) => PRIVATE_USE_CHAR.test(ch);
 
 const HAN_CHAR = new RegExp(`[\\p{Script=Han}${PRIVATE_USE}ㄤ○〇]`, "gu");
 
-export function normalizeHanzi(s: string): string {
+function normalizeHanzi(s: string): string {
   return (
     s
       .replace(/[\s 　]+/g, "")
@@ -202,7 +202,7 @@ export function pinyinGroup(s: string, expectedSynonyms = 0, wholeForms = true):
  * True when the romanisation has `n` syllables, allowing whole-form alternatives
  * joined by「 / 」(ours) or「/」(as published).
  */
-export function lengthMatches(pinyin: string, n: number): boolean {
+function lengthMatches(pinyin: string, n: number): boolean {
   if (pinyin.includes(" / ")) return pinyin.split(" / ").every((p) => lengthMatches(p, n));
   if (syllableCount(pinyin) === n) return true;
   const parts = pinyin.split("/");
@@ -239,7 +239,7 @@ export function splitPinyinParts(s: string, lengths: number[]): string[] | undef
 }
 
 /** Split at `sep` outside （）/ (): 「庰人尋、揞目庰窟」, but not 「庰雨（救雨、落雨）」. */
-export function splitTopLevel(s: string, sep: string): string[] {
+function splitTopLevel(s: string, sep: string): string[] {
   const out: string[] = [];
   let depth = 0;
   let cur = "";
@@ -476,7 +476,7 @@ function synonymReadings(bracket: string, synonyms: string[], baseP: string[]): 
  * (「luˊ lonˋ (luˊ nonˋ)」, 「(gieˊ nonˋ gauˊ)」) or the one syllable that differs, after it
  * (「ngaiˇ denˊ (nenˊ) tai gaˊ」 → 美濃 ngaiˇ nenˊ tai gaˊ).
  */
-export function southMeinong(s: string, issues: string[] = []): { south?: string; meinong?: string } {
+function southMeinong(s: string, issues: string[] = []): { south?: string; meinong?: string } {
   const text = s.trim();
   const open = text.indexOf("(");
   if (open < 0) return text ? { south: text } : {};

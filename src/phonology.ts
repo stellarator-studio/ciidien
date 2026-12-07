@@ -8,6 +8,7 @@
  * Tone marks follow the syllable: ˊ ˇ ˋ ^ +; none = the high level tone (55) or the high checked
  * tone (5). A checked syllable (入聲) ends in -b, -d or -g.
  */
+import { pushTo } from "./collections.ts";
 import { VARIETIES, type DialectId } from "./model.ts";
 
 // ------------------------------------------------------------ inventories
@@ -172,7 +173,6 @@ export const SYLLABIC_NOTE = "詔安腔「魚、五、吳」三字讀為「mˋ�
 
 // ------------------------------------------------------------ syllables
 
-export const TONE_MARKS = "ˊˇˋ^+";
 const SYLLABLE = /^([a-z]+)([ˊˇˋ^+]?)$/;
 const INITIAL_SPELLINGS = ["zh", "ch", "sh", "rh", "ng", "bb", "b", "p", "m", "f", "v", "d", "t", "n", "l", "g", "k", "h", "j", "q", "x", "z", "c", "s"];
 
@@ -377,11 +377,8 @@ export function toneOf(sys: ToneSystem, s: Pick<Syllable, "mark" | "checked">): 
 
 // ------------------------------------------------------------ 連讀變調
 
-/**
- * What a tone becomes before another: the new 調值, or undefined (no change). `next` is the
- * following syllable's tone; `s` the syllable itself (詔安 陰入 -b, -d and -ø differ).
- */
-type Rule = (tone: Tone, next: Tone, s: Syllable) => string | undefined;
+/** What a tone becomes before another (`next`): the new 調值, or undefined (no change). */
+type Rule = (tone: Tone, next: Tone) => string | undefined;
 
 const is = (tone: Tone, ...names: ToneName[]) => names.includes(tone.name);
 
@@ -429,11 +426,11 @@ export const SANDHI: Record<string, Rule> = {
     if (is(a, "陰入")) return "5";
     return undefined;
   },
-  zhaoan: (a, b, s) => {
+  zhaoan: (a, b) => {
     // 上聲 → 11，後接上聲 → 55
     if (is(a, "上聲")) return is(b, "上聲") ? "55" : "11";
     // 陰入 -b、-d → 5；-ø（g 韻尾消失）→ 55
-    if (is(a, "陰入")) return s.checked ? "5" : "55";
+    if (is(a, "陰入")) return a.checked ? "5" : "55";
     // 陽平、去聲 → 33；陽入 -b、-d → 3
     if (is(a, "陽平", "陽去")) return "33";
     if (is(a, "陽入")) return "3";
@@ -452,8 +449,30 @@ function sandhiRule(dialect: DialectId, variety: string): Rule | undefined {
 /** The places of a Form.variety (「卓蘭、平鎮」) whose 連讀變調 is known. */
 export const sandhiPlaces = (dialect: DialectId, variety: string): string[] => variety.split("、").filter((v) => sandhiRule(dialect, v));
 
+/** A change of a tone: its new 調值, the 調類 it has it before, and the 調類 it does not. */
+export interface ToneChange {
+  value: string;
+  before: ToneName[];
+  except: ToneName[];
+}
+
+/**
+ * Every change of a place's tone by its rules; none where it is always kept. 超陰平 and 超陰入 are
+ * not counted as following tones: the rules do not name them.
+ */
+export function toneChanges(dialect: DialectId, variety: string, tone: Tone): ToneChange[] {
+  const rule = sandhiRule(dialect, variety);
+  const nexts = toneSystem(dialect, variety).tones.filter((x, i, all) => !x.name.startsWith("超") && all.findIndex((y) => y.name === x.name) === i);
+  const changes = new Map<string, ToneName[]>();
+  for (const next of nexts) {
+    const v = rule?.(tone, next);
+    if (v !== undefined && v !== tone.value) pushTo(changes, v, next.name);
+  }
+  return [...changes].map(([value, before]) => ({ value, before, except: nexts.map((x) => x.name).filter((n) => !before.includes(n)) }));
+}
+
 /** 詔安 後字變調 (p. 36): the second syllable changes instead, [first, second, its new 調值]. */
-export const ZHAOAN_LATER: [string, string, string, string][] = [
+const ZHAOAN_LATER: [string, string, string, string][] = [
   ["你人", "henˋ", "nginˋ", "33"],
   ["𠊎人", "ngaiˋ", "nginˋ", "33"],
   ["佢人", "guiˋ", "nginˋ", "33"],
@@ -494,20 +513,13 @@ export function sandhi(dialect: DialectId, variety: string, syllables: string[])
         continue;
       }
     }
-    const v = rule(a, b, parsed[i]!);
+    const v = rule(a, b);
     if (v !== undefined && v !== a.value) out[i] = v;
   }
   return out;
 }
 
-// ------------------------------------------------------------ display
-
-export interface ToneDisplay {
-  /** show 調值 (numbers) instead of 調型 (marks) */
-  values: boolean;
-  /** show 連讀變調 (→ the new tone) */
-  sandhi: boolean;
-}
+// ------------------------------------------------------------ written readings
 
 /** A piece of a written reading: a syllable or what is between them (spaces, /, punctuation). */
 export type Piece = { text: string; syllable?: Syllable };

@@ -13,7 +13,7 @@
  * Readings are kept per dialect and local variety (Form.variety: 南四縣, 卓蘭 …; the base variety
  * is ""), as the list gives them: a word with no 【】 says nothing of the variety's reading.
  */
-import { pushTo } from "./collections.ts";
+import { getOr, pushTo } from "./collections.ts";
 import type { DialectId, Entry, Form } from "./model.ts";
 import { pinyinAlternatives, PRIVATE_USE } from "./notation.ts";
 
@@ -57,7 +57,7 @@ export interface CharReadingsResult {
 }
 
 /** The varieties a form is of: "卓蘭、平鎮" is both; none = the base (""). */
-export const formVarieties = (f: Form) => (f.variety ? f.variety.split("、") : [""]);
+const formVarieties = (f: Form) => (f.variety ? f.variety.split("、") : [""]);
 
 export const readingsKey = (dialect: DialectId, variety: string) => `${dialect}|${variety}`;
 
@@ -73,10 +73,9 @@ export function charReadings(entries: Entry[]): CharReadingsResult {
         continue;
       }
       for (const v of formVarieties(form)) {
-        const key = readingsKey(entry.dialect, v);
-        const table = readings.get(key) ?? readings.set(key, new Map()).get(key)!;
+        const table = getOr(readings, readingsKey(entry.dialect, v), () => new Map());
         r.chars.forEach((c, i) => {
-          const byReading = table.get(c) ?? table.set(c, new Map()).get(c)!;
+          const byReading = getOr(table, c, () => new Map());
           for (const p of r.readings[i]!) pushTo(byReading, p, { entry, form });
         });
       }

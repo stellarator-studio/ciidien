@@ -20,11 +20,11 @@ import {
 } from "../data.ts";
 import { dialectsOfBits, searchExamples, type ExampleHit } from "../example-search.ts";
 import { markedText, segmentedHtml } from "../examples.ts";
-import { BASE, esc, exampleItem, ROUTE_CHANGE } from "../html.ts";
+import { BASE, dialectChip, esc, exampleItem, ROUTE_CHANGE } from "../html.ts";
 import { chosenPlaces, dialectScope, saveDialects, saveVarieties, selectedDialects, selectedVarieties } from "../prefs.ts";
 import { here, navigate, parseRoute, render, searchHref, type Route } from "../route.ts";
 import { indexBatches, Searcher, SUPPLEMENT, UNLEVELED, type Hit, type Indexed } from "../search.ts";
-import { $, app, chip, dialectChip, levelBadge, levelChip, loadFailed, placeGroups, posBadge, readingsHtml, wordLink } from "../ui.ts";
+import { $, app, chip, levelBadge, levelChip, loadFailed, placeGroups, posBadge, readingsHtml, wordLink } from "../ui.ts";
 import { savedShown, saveView, showView, viewShown } from "../views.ts";
 import { renderHome } from "./home.ts";
 import { showCharCard } from "./sounds.ts";

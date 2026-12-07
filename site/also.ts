@@ -3,7 +3,7 @@
  * with the same meaning (data/mapping/same-word.tsv): readings there that agree with the word's
  * own readings are shown together with them; only the conflicting ones stay under the other concept.
  */
-import { pushTo } from "../src/collections.ts";
+import { getOr, pushTo } from "../src/collections.ts";
 import { hanziLength, pinyinAlternatives } from "../src/notation.ts";
 import type { DetailEntry, SiteForm } from "../src/site-data.ts";
 
@@ -44,11 +44,11 @@ export function splitAlso(hanzi: string, own: Map<number, SiteForm[]>, entries: 
         pushTo(kept, d, f);
         continue;
       }
-      if (!merged.has(d)) merged.set(d, []);
+      const joined = getOr(merged, d, () => []);
       const missing = keys.filter((_, i) => known[i]!.length === 0);
       if (missing.length) {
         const g: SiteForm = [hanzi, f[1], missing.length === keys.length ? f[2] : missing.join("、"), 0];
-        pushTo(merged, d, g);
+        joined.push(g);
         pushTo(own, d, g);
       }
       keys.forEach((v, i) => {

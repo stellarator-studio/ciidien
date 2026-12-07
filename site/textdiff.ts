@@ -25,7 +25,7 @@ export const diffChars = (a: string, b: string) => diffTokens(Array.from(a), Arr
 export const syllables = (s: string) => s.split(/(\s+|[()（）/／【】])/).filter(Boolean);
 
 /** Diff of two token sequences, or undefined when they are too long to compare. */
-export function diffTokens(x: string[], y: string[]): Op[] | undefined {
+function diffTokens(x: string[], y: string[]): Op[] | undefined {
   let p = 0;
   while (p < x.length && p < y.length && x[p] === y[p]) p++;
   let q = 0;
@@ -62,12 +62,12 @@ export function diffTokens(x: string[], y: string[]): Op[] | undefined {
 }
 
 /** The later text with what is new in `.hl`, the rest grey. */
-export function markedLater(ops: Op[]): string {
+function markedLater(ops: Op[]): string {
   return ops.map(([k, s]) => (k === 2 ? hl(s) : k === 0 ? esc(s) : "")).join("");
 }
 
 /** The earlier text with what was removed in `.del`. */
-export function markedEarlier(ops: Op[]): string {
+function markedEarlier(ops: Op[]): string {
   return ops.map(([k, s]) => (k === 1 ? del(s) : k === 0 ? esc(s) : "")).join("");
 }
 

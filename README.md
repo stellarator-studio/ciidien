@@ -77,6 +77,8 @@ npm run typecheck
   └─ npm run build       data/ → site/public/data → site/dist，再產生各詞、單字的頁面檔，和離線用的 sw.js、offline.json（各檔案的雜湊）
 ```
 
+`npm run dev` 和 `npm run build` 都會先產生 `site/public/data`；`data/`、`src/`、產生的腳本和罕用字字型的字表都沒變時（同一天內）沿用上次的結果，不重算。
+
 - `data/snapshots/<年度>/<腔>.jsonl`：各腔詞條，一行一筆，保留原始的詞條和標音欄位文字；同一年度內以「腔＋級別＋編號」唯一識別
 - `data/snapshots/<年度>/sources.json`：各腔、各級別資料取自哪個原始檔案與工作表
 - `data/snapshots/<年度>/errata.tsv`：該年度整理原始檔時的每一筆內容更正（corrections.tsv 的個別更正、依編號改的分類、取自他腔的詞性、造字對照），由 extract 產生，網站的勘誤表頁照此列出；全形半形、空白等一般整理不列

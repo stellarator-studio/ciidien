@@ -16,6 +16,7 @@
  *    readings' scores (壞 四縣 fai goes with 海陸 fai+, 大埔 faiˋ … rather than faiˋ, which shares
  *    more words with 詔安 fai alone). Readings sharing no word stay apart.
  */
+import { getOr, pushTo } from "../src/collections.ts";
 import type { DialectId } from "../src/model.ts";
 import { parseSyllable, toneOf, toneSystem } from "../src/phonology.ts";
 
@@ -79,7 +80,7 @@ export function groupReadings(rows: CharReading[], similarity: ReadingSimilarity
   // reading of the group happens to.
   const score = new Map<number, Map<number, number>>();
   const add = (a: number, b: number, x: number) => {
-    const m = score.get(a) ?? score.set(a, new Map()).get(a)!;
+    const m = getOr(score, a, () => new Map<number, number>());
     m.set(b, (m.get(b) ?? 0) + x);
   };
   for (let i = 0; i < n; i++)
@@ -113,11 +114,7 @@ export function groupReadings(rows: CharReading[], similarity: ReadingSimilarity
   }
 
   const members = new Map<number, number[]>();
-  for (let i = 0; i < n; i++) {
-    const root = find(i);
-    const list = members.get(root) ?? members.set(root, []).get(root)!;
-    list.push(i);
-  }
+  for (let i = 0; i < n; i++) pushTo(members, find(i), i);
   return [...members.values()]
     .map((is) => {
       const readings = is.map((i) => rows[i]!).sort((a, b) => a[0] - b[0] || a[1] - b[1] || b[3].length - a[3].length);
@@ -155,17 +152,15 @@ export function readingSimilarity(
   varietyName: (d: number, v: number) => string,
 ): ReadingSimilarity {
   const parsed = new Map<string, { letters: string; initial: string; final: string; tone: string } | null>();
-  const parts = ([d, v, r]: CharReading) => {
-    const k = `${d}|${v}|${r}`;
-    if (!parsed.has(k)) {
+  const parts = ([d, v, r]: CharReading) =>
+    getOr(parsed, `${d}|${v}|${r}`, () => {
       const s = parseSyllable(r);
       const t = s && toneOf(toneSystem(dialects[d]!.id, varietyName(d, v)), s);
-      const initial = s ? (INITIAL_ALIKE[s.initial] ?? s.initial) : "";
-      const final = s ? s.final.replace(/^ii/, "i") : "";
-      parsed.set(k, s && t ? { letters: initial + final, initial, final, tone: `${d}|${t.name}` } : null);
-    }
-    return parsed.get(k)!;
-  };
+      if (!t) return null;
+      const initial = INITIAL_ALIKE[s.initial] ?? s.initial;
+      const final = s.final.replace(/^ii/, "i");
+      return { letters: initial + final, initial, final, tone: `${d}|${t.name}` };
+    });
 
   // tone of a dialect → tone of another → words shared
   const pairings = new Map<string, Map<string, number>>();
@@ -181,7 +176,7 @@ export function readingSimilarity(
         const ids = new Set(b[3]);
         const s = a[3].filter((id) => ids.has(id)).length;
         if (!s) continue;
-        const m = pairings.get(pa.tone) ?? pairings.set(pa.tone, new Map()).get(pa.tone)!;
+        const m = getOr(pairings, pa.tone, () => new Map<string, number>());
         m.set(pb.tone, (m.get(pb.tone) ?? 0) + s);
         const tk = `${pa.tone}>${b[0]}`;
         totals.set(tk, (totals.get(tk) ?? 0) + s);

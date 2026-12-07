@@ -1,18 +1,14 @@
 /** 音韻 (/phonology), 單字 (/c/<hanzi>) and the 字卡 above the search results (site/sounds.ts). */
 import type { SiteChars } from "../../src/site-data.ts";
-import { cached, fetchData, idx, wordsById } from "../data.ts";
+import { cachedOnce, fetchData } from "../data.ts";
 import { esc } from "../html.ts";
 import { selectedDialects } from "../prefs.ts";
 import { parseRoute } from "../route.ts";
-import { charCardHtml, charHref, charPageHtml, PHONOLOGY_PARTS, phonologyHtml, type SoundsContext } from "../sounds.ts";
+import { charCardHtml, charHref, charPageHtml, PHONOLOGY_PARTS, phonologyHtml } from "../sounds.ts";
 import { app, loadForPage } from "../ui.ts";
 import { showView } from "../views.ts";
 
-const loadChars = cached((_: 0) => fetchData<SiteChars>("chars.json"));
-
-async function soundsContext(): Promise<SoundsContext> {
-  return { dialects: idx.dialects, varieties: idx.varieties, chars: await loadChars(0), wordHanzi: (id) => wordsById.get(id)?.[1] };
-}
+const loadChars = cachedOnce(() => fetchData<SiteChars>("chars.json"));
 
 /** One hanzi (a Han character, or one the lists write for a syllable): the 字卡 shows for it. */
 const ONE_HANZI = /^[\p{Script=Han}\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]$/u;
@@ -32,16 +28,16 @@ export async function showCharCard(q: string, ds: Set<number>) {
     box.innerHTML = "";
     return;
   }
-  let ctx: SoundsContext;
+  let chars: SiteChars;
   try {
-    ctx = await soundsContext();
+    chars = await loadChars();
   } catch {
     return;
   }
   // Still the query shown?
   const r = parseRoute();
   if (r.page !== "search" || (r.q ?? "").trim() !== q) return;
-  const cards = cs.map((c) => charCardHtml(ctx, c, ds)).filter(Boolean).slice(0, MAX_CARDS);
+  const cards = cs.map((c) => charCardHtml(chars, c, ds)).filter(Boolean).slice(0, MAX_CARDS);
   box.innerHTML = cards.length > 1 ? `<div class="charcards">${cards.join("")}</div>` : (cards[0] ?? "");
 }
 
@@ -55,9 +51,9 @@ export function charLinks(hanzi: string): string {
 export async function renderPhonology(key?: string) {
   const part = PHONOLOGY_PARTS.find((p) => p.id === key) ?? PHONOLOGY_PARTS[0];
   document.title = `${part.name}・音韻｜植碘 ciidien`;
-  const ctx = await loadForPage(soundsContext);
-  if (!ctx) return;
-  const { html, ready } = phonologyHtml(ctx, part.id);
+  const chars = await loadForPage(loadChars);
+  if (!chars) return;
+  const { html, ready } = phonologyHtml(chars, part.id);
   app().innerHTML = html;
   ready(app());
   await showView();
@@ -65,11 +61,11 @@ export async function renderPhonology(key?: string) {
 
 export async function renderChar(c: string) {
   document.title = `${c}・單字｜植碘 ciidien`;
-  const ctx = await loadForPage(soundsContext);
-  if (!ctx) return;
+  const chars = await loadForPage(loadChars);
+  if (!chars) return;
   // With one dialect chosen in the search filter, its tab opens first.
   const ds = selectedDialects();
-  const { html, ready } = charPageHtml(ctx, c, ds.size === 1 ? [...ds][0] : undefined);
+  const { html, ready } = charPageHtml(chars, c, ds.size === 1 ? [...ds][0] : undefined);
   app().innerHTML = html;
   ready(app());
   await showView();
