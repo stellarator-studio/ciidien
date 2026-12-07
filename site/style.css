@@ -2456,12 +2456,14 @@ button.tnote::after {
   color: var(--muted);
   margin: 1.2rem 0 0.4rem;
 }
-/* 連讀變調: a tab per dialect or place, on as many lines as it takes. */
+/* 連讀變調: a tab per dialect or place, three to a line: 饒平 and its two places are the second. */
 .phonology .tabs {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 27rem;
 }
 .phonology .tabs button {
-  flex: none;
+  padding-inline: 0.2rem;
   white-space: nowrap;
 }
 /* 連讀變調: a card per rule, its examples in a grid, the word small and grey over the reading. */

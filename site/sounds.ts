@@ -86,6 +86,7 @@ const BOOK = "客委會《115年基礎級暨初級詞彙》書前之〈臺灣客
 
 type Example = [string, string];
 interface SandhiRule {
+  /** 陰平（24）＋去聲（55）→ 陽平（11）＋去聲（55）: each 調類 with its 調值; a new value no 調類 has by its shape, 中平調（33）; 後字聲調 for a second syllable of several tones */
   text: string;
   examples: Example[];
 }
@@ -125,16 +126,16 @@ const SANDHI_RULES: Record<string, SandhiPart> = {
     dialect: "hailu",
     intro: "海陸客語的變調只有前字變調，沒有後字變調；只有上聲與陰入的前字變調，其餘調類均不發生變調。",
     rules: [
-      { text: "上聲（24）＋任何聲調 → 中平調（33）＋任何聲調", examples: [["管理", "gonˊ liˋ"], ["好心", "hoˊ simˋ"], ["水車", "shuiˊ chaˋ"]] },
-      { text: "陰入（5）＋任何聲調 → 陽入（2）＋任何聲調", examples: [["竹東", "zhug dungˋ"], ["鐵鎚", "tied chui"], ["叔伯", "shug bag"]] },
+      { text: "上聲（24）＋任何聲調 → 中平調（33）＋後字聲調", examples: [["管理", "gonˊ liˋ"], ["好心", "hoˊ simˋ"], ["水車", "shuiˊ chaˋ"]] },
+      { text: "陰入（5）＋任何聲調 → 陽入（2）＋後字聲調", examples: [["竹東", "zhug dungˋ"], ["鐵鎚", "tied chui"], ["叔伯", "shug bag"]] },
     ],
   },
   dabu: {
     dialect: "dabu",
     rules: [
-      { text: "陰平（33）後接陽平（113）、上聲（31）、陰入（21）時，變成上升的陰平（35）", examples: [["肩頭", "gien+ teuˇ"], ["阿嫂", "a+ so^"], ["親戚", "cin+ cid^"]] },
-      { text: "兩個陽平（113）在一起時，前字變成陰平（33）", examples: [["葡萄", "puˇ toˇ"], ["眠床", "minˇ congˇ"]] },
-      { text: "去聲（53）後有上聲、去聲、陰入、陽入時，變為高平調（55）", examples: [["電火", "tienˋ fo^"], ["細倈", "seˋ laiˋ"], ["教室", "gauˋ shid^"], ["四月", "siˋ ngiedˋ"]] },
+      { text: "陰平（33）＋陽平（113）、上聲（31）、陰入（21）→ 超陰平（35）＋後字聲調", examples: [["肩頭", "gien+ teuˇ"], ["阿嫂", "a+ so^"], ["親戚", "cin+ cid^"]] },
+      { text: "陽平（113）＋陽平（113）→ 陰平（33）＋陽平（113）", examples: [["葡萄", "puˇ toˇ"], ["眠床", "minˇ congˇ"]] },
+      { text: "去聲（53）＋上聲（31）、去聲（53）、陰入（21）、陽入（54）→ 高平調（55）＋後字聲調", examples: [["電火", "tienˋ fo^"], ["細倈", "seˋ laiˋ"], ["教室", "gauˋ shid^"], ["四月", "siˋ ngiedˋ"]] },
     ],
     unruled: [
       {
@@ -162,12 +163,12 @@ const SANDHI_RULES: Record<string, SandhiPart> = {
     dialect: "raoping",
     intro: "雙音詞的變調都是前字變調，後字維持本調。陰平、陽入＋任何聲調都不變調。（陰去併入陰上。）",
     rules: [
-      { text: "陰上＋陰平、陰上 → 由高降 53（ˋ）變中平 33（+）", examples: [["老弟", "loˋ teˇ"], ["老酒", "loˋ ziuˋ"], ["正身", "zhinˋ shinˇ"]] },
-      { text: "陰上＋陰入、陽平、陽去、陽入 → 由高降 53（ˋ）變低平 11（ˇ）", examples: [["老屋", "loˋ vugˋ"], ["老牛", "loˋ ngiu"], ["老命", "loˋ miangˊ"], ["老實", "loˋ shid"]] },
-      { text: "陽平＋陰平、陰上、陰入 → 由高平 55 變高降 53（ˋ）", examples: [["頭家", "teu gaˇ"], ["頭擺", "teu baiˋ"], ["頭七", "teu cidˋ"]] },
-      { text: "陽平＋陽平、陽去、陽入 → 由高平 55 變中平 33（+）", examples: [["頭前", "teu cien"], ["頭份", "teu funˊ"], ["頭頁", "teu rhiab"]] },
-      { text: "陽去＋任何聲調 → 由中升 24（ˊ）變中平 33（+）", examples: [["電車", "tienˊ chaˇ"], ["電筆", "tienˊ bidˋ"], ["電鑊", "tienˊ vog"]] },
-      { text: "陰入＋任何聲調 → 由低促 2（ˋ）變高促 5", examples: [["竹東", "zhugˋ dungˇ"], ["竹南", "zhugˋ nam"], ["竹葉", "zhugˋ rhiab"]] },
+      { text: "陰上（53）＋陰平（11）、陰上（53）→ 中平調（33）＋後字聲調", examples: [["老弟", "loˋ teˇ"], ["老酒", "loˋ ziuˋ"], ["正身", "zhinˋ shinˇ"]] },
+      { text: "陰上（53）＋陰入（2）、陽平（55）、陽去（24）、陽入（5）→ 陰平（11）＋後字聲調", examples: [["老屋", "loˋ vugˋ"], ["老牛", "loˋ ngiu"], ["老命", "loˋ miangˊ"], ["老實", "loˋ shid"]] },
+      { text: "陽平（55）＋陰平（11）、陰上（53）、陰入（2）→ 陰上（53）＋後字聲調", examples: [["頭家", "teu gaˇ"], ["頭擺", "teu baiˋ"], ["頭七", "teu cidˋ"]] },
+      { text: "陽平（55）＋陽平（55）、陽去（24）、陽入（5）→ 中平調（33）＋後字聲調", examples: [["頭前", "teu cien"], ["頭份", "teu funˊ"], ["頭頁", "teu rhiab"]] },
+      { text: "陽去（24）＋任何聲調 → 中平調（33）＋後字聲調", examples: [["電車", "tienˊ chaˇ"], ["電筆", "tienˊ bidˋ"], ["電鑊", "tienˊ vog"]] },
+      { text: "陰入（2）＋任何聲調 → 陽入（5）＋後字聲調", examples: [["竹東", "zhugˋ dungˇ"], ["竹南", "zhugˋ nam"], ["竹葉", "zhugˋ rhiab"]] },
     ],
   },
   zhuolan: {
@@ -176,11 +177,11 @@ const SANDHI_RULES: Record<string, SandhiPart> = {
     source: RAOPING_SANDHI_SOURCE,
     intro: "都是前字變調，後字維持本調。陰平＋任何聲調都不變調；陽入＋陰平、陰上、陰入也不變調。（陰去併入陰上。）",
     rules: [
-      { text: "陰上＋任何聲調 → 由低降 31（^）變中平 33（+）", examples: [["菜刀", "coi^ doˇ"], ["拜年", "bai^ nenˋ"], ["水粄", "fi^ ban^"], ["打鐵", "da^ tedˋ"]] },
-      { text: "陽平＋任何聲調 → 由高降 53（ˋ）變中平 33（+）", examples: [["人蔘", "nginˋ semˇ"], ["泥卵", "neˋ lon^"], ["零件", "lenˋ kien"], ["圓桌", "venˋ zogˋ"]] },
-      { text: "陽去＋任何聲調 → 由高平 55 變中平 33（+）", examples: [["外甥", "nguai senˇ"], ["後門", "heu munˋ"], ["電線", "ten sen^"], ["電視", "ten si"]] },
-      { text: "陰入＋任何聲調 → 由低促 2（ˋ）變高促 5", examples: [["七張", "cidˋ zongˇ"], ["屋脣", "vugˋ finˋ"], ["百貨", "bagˋ fo^"], ["八尺", "badˋ cagˋ"]] },
-      { text: "陽入＋陽平、陽去、陽入 → 由高促 5 變低促 2（ˋ）", examples: [["月圓", "ngied venˋ"], ["綠豆", "liug teu"], ["入學", "ngib hog"]] },
+      { text: "陰上（31）＋任何聲調 → 中平調（33）＋後字聲調", examples: [["菜刀", "coi^ doˇ"], ["拜年", "bai^ nenˋ"], ["水粄", "fi^ ban^"], ["打鐵", "da^ tedˋ"]] },
+      { text: "陽平（53）＋任何聲調 → 中平調（33）＋後字聲調", examples: [["人蔘", "nginˋ semˇ"], ["泥卵", "neˋ lon^"], ["零件", "lenˋ kien"], ["圓桌", "venˋ zogˋ"]] },
+      { text: "陽去（55）＋任何聲調 → 中平調（33）＋後字聲調", examples: [["外甥", "nguai senˇ"], ["後門", "heu munˋ"], ["電線", "ten sen^"], ["電視", "ten si"]] },
+      { text: "陰入（2）＋任何聲調 → 陽入（5）＋後字聲調", examples: [["七張", "cidˋ zongˇ"], ["屋脣", "vugˋ finˋ"], ["百貨", "bagˋ fo^"], ["八尺", "badˋ cagˋ"]] },
+      { text: "陽入（5）＋陽平（53）、陽去（55）、陽入（5）→ 陰入（2）＋後字聲調", examples: [["月圓", "ngied venˋ"], ["綠豆", "liug teu"], ["入學", "ngib hog"]] },
     ],
   },
   pingzhen: {
@@ -189,23 +190,24 @@ const SANDHI_RULES: Record<string, SandhiPart> = {
     source: RAOPING_SANDHI_SOURCE,
     intro: "都是前字變調，後字維持本調。陽入＋任何聲調都不變調；其他各調沒有列出的組合也不變調。（陰去併入陰上。）",
     rules: [
-      { text: "陰平＋陰平、陰上、陰入 → 由低平 11（ˇ）變低降 31（^）", examples: [["舂臼", "zungˇ kiuˇ"], ["甘蔗", "gamˇ za^"], ["窩壢", "voˇ lagˋ"]] },
-      { text: "陰上＋陰平、陰上、陰入 → 由低降 31（^）變中平 33（+）", examples: [["火車", "fo^ caˇ"], ["報紙", "bo^ zii^"], ["面目", "mien^ mugˋ"]] },
-      { text: "陽平＋陽平、陽去、陽入 → 由高降 53（ˋ）變低平 11（ˇ）", examples: [["皮鞋", "piˋ heˋ"], ["榕樹", "iungˋ su"], ["銅鑊", "tungˋ vog"]] },
-      { text: "陽去＋陰平以外的聲調 → 由高平 55 變中平 33（+）", examples: [["病菌", "piang kiunˋ"], ["大細", "tai se^"], ["豆腐", "teu fu"], ["睡目", "fe mugˋ"], ["動物", "tung vud"]] },
-      { text: "陰入＋任何聲調 → 由低促 2（ˋ）變高促 5", examples: [["抹刀", "madˋ doˇ"], ["竹筍", "zugˋ sun^"], ["桌腳", "zogˋ giogˋ"], ["雪白", "siedˋ pag"]] },
+      { text: "陰平（11）＋陰平（11）、陰上（31）、陰入（2）→ 陰上（31）＋後字聲調", examples: [["舂臼", "zungˇ kiuˇ"], ["甘蔗", "gamˇ za^"], ["窩壢", "voˇ lagˋ"]] },
+      { text: "陰上（31）＋陰平（11）、陰上（31）、陰入（2）→ 中平調（33）＋後字聲調", examples: [["火車", "fo^ caˇ"], ["報紙", "bo^ zii^"], ["面目", "mien^ mugˋ"]] },
+      { text: "陽平（53）＋陽平（53）、陽去（55）、陽入（5）→ 陰平（11）＋後字聲調", examples: [["皮鞋", "piˋ heˋ"], ["榕樹", "iungˋ su"], ["銅鑊", "tungˋ vog"]] },
+      { text: "陽去（55）＋陰平以外的聲調 → 中平調（33）＋後字聲調", examples: [["病菌", "piang kiunˋ"], ["大細", "tai se^"], ["豆腐", "teu fu"], ["睡目", "fe mugˋ"], ["動物", "tung vud"]] },
+      { text: "陰入（2）＋任何聲調 → 陽入（5）＋後字聲調", examples: [["抹刀", "madˋ doˇ"], ["竹筍", "zugˋ sun^"], ["桌腳", "zogˋ giogˋ"], ["雪白", "siedˋ pag"]] },
     ],
   },
   zhaoan: {
     dialect: "zhaoan",
     intro: "詞彙的最後一個字保留本調，前面的字有規則性的變調；三字組前二字變調，最後一字不變調。",
     rules: [
-      { text: "上聲（31）→ 11；後接上聲時 → 55", examples: [["起風", "ki^ fungˇ"], ["火爐", "foo^ luˋ"], ["粉筆", "fun^ bidˊ"], ["老鼠", "loo^ chi^"], ["韭菜", "giu^ coi^"]] },
-      { text: "陰入 -b、-d（24）→ 5", examples: [["北風", "bedˊ fungˇ"], ["接受", "ziabˊ shiu"], ["日頭", "ngidˊ teuˋ"]] },
-      { text: "陰入 -ø（g 韻尾消失，24）→ 55", examples: [["竹筍", "zhuˊ sun^"], ["壁角", "biaˊ gooˊ"], ["腳蹄", "giooˊ teˋ"]] },
-      { text: "陽平（53）→ 33", examples: [["蓮花", "lienˋ faˇ"], ["年底", "neenˋ de^"], ["肥肉", "puiˋ ngiuˊ"]] },
-      { text: "去聲（55）→ 33", examples: [["認真", "ngin zhinˇ"], ["重要", "chung rhioo^"], ["利便", "li pien"]] },
-      { text: "陽入 -b、-d（43）→ 3", examples: [["納稅", "nabˋ fe^"], ["食飯", "shiedˋ pon"], ["熱心", "ngiedˋ simˇ"]] },
+      { text: "上聲（31）＋上聲以外的聲調 → 陰平（11）＋後字聲調", examples: [["起風", "ki^ fungˇ"], ["火爐", "foo^ luˋ"], ["粉筆", "fun^ bidˊ"]] },
+      { text: "上聲（31）＋上聲（31）→ 去聲（55）＋上聲（31）", examples: [["老鼠", "loo^ chi^"], ["韭菜", "giu^ coi^"]] },
+      { text: "陰入 -b、-d（24）＋任何聲調 → 高促調（5）＋後字聲調", examples: [["北風", "bedˊ fungˇ"], ["接受", "ziabˊ shiu"], ["日頭", "ngidˊ teuˋ"]] },
+      { text: "陰入 -ø（g 韻尾消失，24）＋任何聲調 → 去聲（55）＋後字聲調", examples: [["竹筍", "zhuˊ sun^"], ["壁角", "biaˊ gooˊ"], ["腳蹄", "giooˊ teˋ"]] },
+      { text: "陽平（53）＋任何聲調 → 中平調（33）＋後字聲調", examples: [["蓮花", "lienˋ faˇ"], ["年底", "neenˋ de^"], ["肥肉", "puiˋ ngiuˊ"]] },
+      { text: "去聲（55）＋任何聲調 → 中平調（33）＋後字聲調", examples: [["認真", "ngin zhinˇ"], ["重要", "chung rhioo^"], ["利便", "li pien"]] },
+      { text: "陽入 -b、-d（43）＋任何聲調 → 中促調（3）＋後字聲調", examples: [["納稅", "nabˋ fe^"], ["食飯", "shiedˋ pon"], ["熱心", "ngiedˋ simˇ"]] },
       { text: "重疊詞（AA）：入聲以外，相同調類的重疊詞前字讀 55", examples: [["冷冷", "lenˇ lenˇ"], ["苦苦", "ku^ ku^"], ["紅紅", "fungˋ fungˋ"]] },
       { text: "三字組：前二字變調", examples: [["剪頭毛", "zien^ teuˋ mˇ"], ["滾水罐", "gun^ fi^ guan^"], ["田頭家", "teenˋ teuˋ gaˇ"], ["菜頭粄", "coi^ teuˋ ban^"]] },
       {
