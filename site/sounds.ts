@@ -753,9 +753,10 @@ const CARD_WORDS = 2;
 
 /**
  * The 字卡 above the search results for one hanzi: its readings in the dialects `ds` (empty =
- * all) grouped across dialects, a line each with a few of its words, linked to its page.
+ * all) grouped across dialects, a line each with a few of its words, linked to its page. `old`: the
+ * earlier hanzi it shows for (濞, for 鼻's card).
  */
-export function charCardHtml(chars: SiteChars, c: string, ds: Set<number>): string {
+export function charCardHtml(chars: SiteChars, c: string, ds: Set<number>, old = ""): string {
   const rows = readingsOf(chars, c, ds);
   if (!rows.length) return "";
   const groups = groupReadings(rows, similarityOf(chars));
@@ -770,5 +771,5 @@ export function charCardHtml(chars: SiteChars, c: string, ds: Set<number>): stri
     })
     .join("");
   const more = groups.length > CARD_GROUPS ? `<span class="cex">還有 ${groups.length - CARD_GROUPS} 種讀法</span>` : "";
-  return `<a class="charcard" href="${charHref(c)}"><span class="bigchar">${esc(c)}</span><span class="cgs">${lines}${more}</span><span class="go">各腔讀音與詞例 →</span></a>`;
+  return `<a class="charcard" href="${charHref(c)}"><span class="bigchar">${esc(c)}</span><span class="cgs">${old ? `<span class="cex">舊用字「${esc(old)}」今作「${esc(c)}」</span>` : ""}${lines}${more}</span><span class="go">各腔讀音與詞例 →</span></a>`;
 }

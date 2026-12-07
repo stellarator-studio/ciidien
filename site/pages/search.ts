@@ -6,6 +6,7 @@ import {
   dialectName,
   extraWords,
   glossOf,
+  hanziChanges,
   headwordOf,
   idx,
   LEVEL_SHORT,
@@ -21,6 +22,7 @@ import {
 import { dialectsOfBits, searchExamples, type ExampleHit } from "../example-search.ts";
 import { markedText, segmentedHtml } from "../examples.ts";
 import { BASE, dialectChip, esc, exampleItem, ROUTE_CHANGE } from "../html.ts";
+import { rewriteQuery } from "../old-hanzi.ts";
 import { chosenPlaces, dialectScope, saveDialects, saveVarieties, selectedDialects, selectedVarieties } from "../prefs.ts";
 import { here, navigate, parseRoute, render, searchHref, type Route } from "../route.ts";
 import { indexBatches, Searcher, SUPPLEMENT, UNLEVELED, type Hit, type Indexed } from "../search.ts";
@@ -44,7 +46,7 @@ function getSearcher(): Searcher {
   if (!searcher) {
     indexing ??= { batches: indexBatches(idx), items: [] };
     for (const batch of indexing.batches) indexing.items.push(...batch);
-    searcher = new Searcher(indexing.items);
+    searcher = new Searcher(indexing.items, (q) => rewriteQuery(hanziChanges(), q));
   }
   return searcher;
 }
@@ -215,10 +217,11 @@ function filterLabel(ds: Set<number>, lv: Set<number>, vm: Map<number, Set<numbe
 }
 
 /** A result: the word, its levels and parts of speech or how it was found, its readings and gloss. */
-function resultHtml({ word: w, via, old }: Hit, ds: Set<number>, vm: Map<number, Set<number>>): string {
+function resultHtml({ word: w, via, old, rewritten }: Hit, ds: Set<number>, vm: Map<number, Set<number>>): string {
   const levels = levelsIn(w, new Set());
-  const tag =
-    via === "old"
+  const tag = rewritten
+    ? `<span class="via" title="詞表現在不用查詢裡的舊用字，改用現在的字查">今作「${esc(rewritten)}」</span>`
+    : via === "old"
       ? `<span class="via" title="${esc(`「${w[1]}」以前的寫法`)}">舊用字「${esc(old ?? "")}」</span>`
       : via === "variant"
         ? `<span class="via">其他說法符合</span>`
@@ -355,10 +358,11 @@ async function renderExampleResults(q: string, lv: Set<number>, ds: Set<number>,
   }
   // Typed on, or filtered, meanwhile: that search draws the results.
   if (here() !== addr) return;
-  const hits = searchExamples(examples, q, { levelOf: (ci) => idx.concepts[ci]![0], levels: lv, dialects: ds });
+  const rewritten = rewriteQuery(hanziChanges(), q);
+  const hits = searchExamples(examples, q, { levelOf: (ci) => idx.concepts[ci]![0], levels: lv, dialects: ds }, rewritten);
   const inTranslation = hits.filter((h) => !h.inText.length).length;
   status.textContent = hits.length
-    ? `例句 ${hits.length} 句（${scope}）${inTranslation ? `，其中 ${inTranslation} 句是華語翻譯符合` : ""}`
+    ? `例句 ${hits.length} 句（${scope}）${rewritten.length ? `，舊用字也以今作${rewritten.map((r) => `「${r}」`).join("")}查` : ""}${inTranslation ? `，其中 ${inTranslation} 句是華語翻譯符合` : ""}`
     : `例句中查無「${q.trim()}」（${scope}）`;
   drawInBatches(list, hits.map((h) => () => exampleHitHtml(h)), arriving);
   shown();

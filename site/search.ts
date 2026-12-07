@@ -31,6 +31,8 @@ export interface Hit {
   via: "headword" | "variant" | "old" | "pinyin" | "gloss";
   /** for `old`: the earlier hanzi that matched */
   old?: string;
+  /** found by the query as written now (Searcher's `rewrite`): 鼻公 for 濞公 */
+  rewritten?: string;
 }
 
 /**
@@ -148,11 +150,17 @@ const queryKey = (q: string) => {
  * Search as the user types. Every rule matches a substring of the query's key (headword, other
  * wording, earlier hanzi, gloss or toneless reading containing it), so when the key only grows,
  * with the same filters, the new hits are among the previous ones and only those are searched again.
+ *
+ * After them, what the query finds as written now (`rewrite`, site/old-hanzi.ts) and not as typed,
+ * by hanzi only: its gloss is Mandarin, whose hanzi did not change. These are searched for in full.
  */
 export class Searcher {
   private last?: { key: string; filters: string; matched: Indexed[] };
 
-  constructor(private readonly items: Indexed[]) {}
+  constructor(
+    private readonly items: Indexed[],
+    private readonly rewrite: (q: string) => string[] = () => [],
+  ) {}
 
   search(query: string, levels: Set<number>, dialects: Set<number>): { hits: Hit[]; total: number } {
     const key = queryKey(query);
@@ -161,6 +169,15 @@ export class Searcher {
     const pool = prev && prev.filters === filters && key.startsWith(prev.key) ? prev.matched : this.items;
     const res = searchAll(pool, query, levels, dialects);
     this.last = query.trim() ? { key, filters, matched: res.matched } : undefined;
-    return res;
+    const seen = new Set(res.hits.map((h) => h.word[0]));
+    const more: Hit[] = [];
+    for (const rewritten of this.rewrite(query)) {
+      for (const h of searchAll(this.items, rewritten, levels, dialects).hits) {
+        if (h.via === "gloss" || seen.has(h.word[0])) continue;
+        seen.add(h.word[0]);
+        more.push({ ...h, rewritten });
+      }
+    }
+    return { hits: [...res.hits, ...more], total: res.total + more.length };
   }
 }

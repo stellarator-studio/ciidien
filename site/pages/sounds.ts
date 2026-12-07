@@ -1,7 +1,8 @@
 /** 音韻 (/phonology), 單字 (/c/<hanzi>) and the 字卡 above the search results (site/sounds.ts). */
 import type { SiteChars } from "../../src/site-data.ts";
-import { cachedOnce, fetchData } from "../data.ts";
+import { cachedOnce, fetchData, hanziChanges } from "../data.ts";
 import { esc } from "../html.ts";
+import { presentHanzi } from "../old-hanzi.ts";
 import { selectedDialects } from "../prefs.ts";
 import { parseRoute } from "../route.ts";
 import { charCardHtml, charHref, charPageHtml, PHONOLOGY_PARTS, phonologyHtml } from "../sounds.ts";
@@ -16,9 +17,13 @@ const ONE_HANZI = /^[\p{Script=Han}\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000
 /** Most 字卡 shown for one query: its first hanzi the lists read, each once. */
 const MAX_CARDS = 8;
 
+/** Most present hanzi whose 字卡 show for one earlier hanzi (唂: 汩 and 淈). */
+const MAX_NOW = 2;
+
 /**
  * The 字卡 above the results: one for each hanzi of the query the lists read (「天光」: 天 and 光),
- * in order, each once. Several side by side, scrolled sideways on phones.
+ * in order, each once; for an earlier hanzi they no longer read, those of what is written now
+ * (濞: 鼻, 舊用字 濞). Several side by side, scrolled sideways on phones.
  */
 export async function showCharCard(q: string, ds: Set<number>) {
   const box = document.querySelector<HTMLElement>("#charcard");
@@ -37,7 +42,12 @@ export async function showCharCard(q: string, ds: Set<number>) {
   // Still the query shown?
   const r = parseRoute();
   if (r.page !== "search" || (r.q ?? "").trim() !== q) return;
-  const cards = cs.map((c) => charCardHtml(chars, c, ds)).filter(Boolean).slice(0, MAX_CARDS);
+  const shown = new Map<string, string>();
+  for (const c of cs) {
+    if (chars[c]) shown.set(c, "");
+    else for (const n of presentHanzi(hanziChanges(), c).slice(0, MAX_NOW)) if (!shown.has(n.hanzi)) shown.set(n.hanzi, c);
+  }
+  const cards = [...shown].map(([c, old]) => charCardHtml(chars, c, ds, old)).filter(Boolean).slice(0, MAX_CARDS);
   box.innerHTML = cards.length > 1 ? `<div class="charcards">${cards.join("")}</div>` : (cards[0] ?? "");
 }
 

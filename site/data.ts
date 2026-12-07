@@ -8,6 +8,7 @@ import { SYNONYM_BIT, type DetailChunk, type ExtraWord, type DetailEntry, type H
 import { makeLexicon, type LexWord, type Lexicon } from "./analyze.ts";
 import type { HistoryContext } from "./history.ts";
 import { BASE } from "./html.ts";
+import { oldHanziTable, type OldHanziTable } from "./old-hanzi.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 
 export const LEVEL_SHORT = ["基礎", "初級", "中級", "中高", "高級"];
@@ -26,6 +27,9 @@ export const extraWords = new Map<number, ExtraWord>();
 const foldedInto = new Map<string, IndexWord>();
 /** word ID → its earlier hanzi (SiteIndex.oldHanzi) */
 export const oldHanzi = new Map<number, OldHanzi[]>();
+let hanziTable: OldHanziTable | undefined;
+/** Earlier hanzi one by one (濞 → 鼻): built when first asked for. */
+export const hanziChanges = () => (hanziTable ??= oldHanziTable(idx));
 /** word ID → [concept, dialect, variety] where it is a local variety's headword but not the dialect's */
 export const varietyHeads = new Map<number, [number, number, number][]>();
 /** word ID → [concept, dialect, lists (bits as in SynonymRow)] where it is in （） beside a headword */
