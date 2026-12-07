@@ -9,8 +9,10 @@ entries (pdf/ods/xlsx/...) are downloaded; audio is listed but not fetched.
 Lists the site no longer has (107, 108, 109 中級 and 中高級) come from the Wayback Machine's copies
 of its earlier download page, https://elearning.hakka.gov.tw/hakka/download-files: one file each,
 named in scripts/archived-files.tsv (year, name to save as, time of the copy, original address).
-107 饒平 and 108 海陸 初級 are PDFs: no spreadsheet of the first was archived, and the second's is the
-question bank put up by mistake. 107 詔安 初級 was not archived at all.
+107 饒平 and 108 海陸 初級 are PDFs: that page never listed a spreadsheet of the first (copies of
+2022-11 to 2026-05), and the second's is the question bank put up by mistake. It never listed 107
+詔安 初級 in any format. www.hakka.gov.tw (downloadSpace, serno=39479) has one dated 1070130, but that
+is an earlier edition, revised before the 107 lists, so it is left out.
 
 Output (relative to <repo>/.work/raw/):
   _source/pages/download-p<N>.html      page snapshots
