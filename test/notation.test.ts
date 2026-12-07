@@ -112,6 +112,27 @@ describe("parseForms — patterns found in the 115 data", () => {
       expect(parseForms("sixian", "椊等（塞等）", "zud denˋ (sedˋ denˋ)【(sedˋ nenˋ)】").forms[2]).toEqual({ hanzi: "塞等", pinyin: "sedˋ nenˋ", variety: "美濃", synonym: true });
     });
 
+    it("【a (b)】: b is the synonym's 南四縣 reading when it is closer to the synonym's than the headword's", () => {
+      expect(parseForms("sixian", "康健（健康）", "kongˊ kien (kien kongˊ)【kongˊ kian (kian kongˊ)】").forms.slice(2)).toEqual([
+        { hanzi: "康健", pinyin: "kongˊ kian", variety: "南四縣" },
+        { hanzi: "健康", pinyin: "kian kongˊ", variety: "南四縣", synonym: true },
+      ]);
+      expect(parseForms("sixian", "雞卵糕（卵糕）", "gieˊ lonˋ gauˊ (lonˋ gauˊ)【geˊ lonˋ gauˊ (geˊ nonˋ gauˊ)】").forms.slice(2)).toEqual([
+        { hanzi: "雞卵糕", pinyin: "geˊ lonˋ gauˊ", variety: "南四縣" },
+        { hanzi: "雞卵糕", pinyin: "geˊ nonˋ gauˊ", variety: "美濃" },
+      ]);
+    });
+
+    it("～ in a synonym stands for the headword (107, 108)", () => {
+      expect(parseForms("hailu", "短命(～子)", "donˊ miang+ (～ziiˊ)")).toEqual({
+        forms: [
+          { hanzi: "短命", pinyin: "donˊ miang+" },
+          { hanzi: "短命子", pinyin: "donˊ miang+ ziiˊ", synonym: true },
+        ],
+        issues: [],
+      });
+    });
+
     it("【a (b)】: 南四縣 a, 美濃 b", () => {
       expect(parseForms("sixian", "滷卵", "lo lonˋ【luˊ lonˋ (luˊ nonˋ)】").forms).toEqual([
         { hanzi: "滷卵", pinyin: "lo lonˋ" },

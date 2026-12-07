@@ -19,10 +19,25 @@ const entry = (headword: string, pinyin: string): Entry => ({
 });
 
 describe("changedFields", () => {
-  it("does not count the source's spacing as a change", () => {
-    expect(changedFields(entry("緊張", "ginˋ  zongˊ"), entry("緊張", "ginˋ zongˊ"))).toEqual([]);
-    expect(changedFields(entry("血", "hang fiedˋ (hiedˋ)"), entry("血", "hang fiedˋ(hiedˋ)"))).toEqual([]);
+  it("counts spacing only as 格式 (6)", () => {
+    expect(changedFields(entry("緊張", "ginˋ  zongˊ"), entry("緊張", "ginˋ zongˊ"))).toEqual([[1, 6]]);
+    expect(changedFields(entry("血", "hang fiedˋ (hiedˋ)"), entry("血", "hang fiedˋ(hiedˋ)"))).toEqual([[1, 6]]);
     expect(changedFields(entry("緊張", "ginˋ zongˊ"), entry("緊張", "ginˋ zong"))).toEqual([[1, 0]]);
+  });
+
+  it("counts punctuation only as 格式 (6)", () => {
+    expect(changedFields(entry("屋簷(簷脣)", "a"), entry("屋簷（簷脣）", "a"))).toEqual([[0, 6]]);
+    expect(changedFields(entry("袋（衫袋）", "a"), entry("袋（衫袋、褲袋）", "a"))).toEqual([[0, 0]]);
+    expect(changedFields(entry("係無", "a"), entry("係無?", "a"))).toEqual([[0, 6]]);
+    expect(changedFields(entry("袋", "a/b"), entry("袋", "a、b"))).toEqual([[1, 0]]);
+    expect(changedFields(entry("...年生", "...b"), entry("…年生", "…b"))).toEqual([
+      [0, 6],
+      [1, 6],
+    ]);
+    const gloss = (g: string): Entry => ({ ...entry("封", "fungˊ"), gloss: g });
+    expect(changedFields(gloss("封(量詞)。"), gloss("封（量詞）"))).toEqual([[2, 6]]);
+    expect(changedFields(gloss("袋子、口袋"), gloss("袋子；口袋"))).toEqual([[2, 6]]);
+    expect(changedFields(gloss("漲10%"), gloss("漲10"))).toEqual([[2, 0]]);
   });
 
   const withEx = (headword: string, pinyin: string, ...texts: string[]): Entry => ({
@@ -65,7 +80,8 @@ describe("changedFields", () => {
       [3, 0],
     ]);
     // a character added, punctuation changed
-    expect(changedFields(withEx("好", "hoˋ", "異好。"), withEx("好", "hoˋ", "異好，"))).toEqual([[3, 0]]);
+    expect(changedFields(withEx("好", "hoˋ", "異好。"), withEx("好", "hoˋ", "異好，"))).toEqual([[3, 6]]);
+    expect(changedFields(withEx("好", "hoˋ", "異好。當好。"), withEx("好", "hoˋ", "異好。", "當好。"))[0]).toEqual([3, 6]);
     expect(changedFields(withEx("好", "hoˋ", "好。"), withEx("好", "hoˋ", "盡好。"))).toEqual([[3, 0]]);
   });
 

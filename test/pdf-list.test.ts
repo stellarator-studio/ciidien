@@ -59,6 +59,12 @@ describe("pdfListSheet", () => {
     expect(rows[1]![5]).toBe("頭很痛，要去看醫生。\n頭洗乾淨。");
   });
 
+  it("measures the leading in heights of the type (107, 108 are set smaller)", () => {
+    const small = (x: number, y: number, str: string) => item(2, x, y, str, 11.2);
+    const row = pdfListSheet([item(1, 100, 650, "一、人體與醫療"), small(60, 500, "1-1"), small(100, 505, "醫"), small(100, 490, "iˊ"), small(220, 505, "醫治"), small(220, 488.7, "例：病愛去"), small(220, 475.3, "病院醫。"), small(220, 459, "緊醫緊好。")], "初級詞彙").sheet.rows[1]!;
+    expect(row[4]).toBe("病愛去病院醫。\n緊醫緊好。");
+  });
+
   it("reports text with no code", () => {
     expect(problems).toEqual(["p2: no code: 無編號"]);
   });

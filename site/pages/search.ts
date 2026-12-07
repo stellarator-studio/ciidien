@@ -24,7 +24,7 @@ import { BASE, esc, exampleItem, ROUTE_CHANGE } from "../html.ts";
 import { chosenPlaces, dialectScope, saveDialects, saveVarieties, selectedDialects, selectedVarieties } from "../prefs.ts";
 import { here, navigate, parseRoute, render, searchHref, type Route } from "../route.ts";
 import { indexBatches, Searcher, SUPPLEMENT, UNLEVELED, type Hit, type Indexed } from "../search.ts";
-import { $, app, chip, dialectChip, levelBadge, levelChip, placeGroups, posBadge, readingsHtml, wordLink } from "../ui.ts";
+import { $, app, chip, dialectChip, levelBadge, levelChip, loadFailed, placeGroups, posBadge, readingsHtml, wordLink } from "../ui.ts";
 import { savedShown, saveView, showView, viewShown } from "../views.ts";
 import { renderHome } from "./home.ts";
 import { showCharCard } from "./sounds.ts";
@@ -350,7 +350,7 @@ async function renderExampleResults(q: string, lv: Set<number>, ds: Set<number>,
     status.textContent = "例句載入中…";
     examples = await loading;
   } catch {
-    if (here() === addr) status.textContent = "例句載入失敗，請重新整理。";
+    if (here() === addr) status.textContent = loadFailed("例句");
     return;
   }
   // Typed on, or filtered, meanwhile: that search draws the results.

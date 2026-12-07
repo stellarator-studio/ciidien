@@ -3,7 +3,7 @@
  * the words seen lately and the words of the day.
  */
 import type { IndexWord } from "../../src/site-data.ts";
-import { extraWords, idx, levelsIn, wordsById } from "../data.ts";
+import { extraWords, idx, levelsIn, wordsById, yearRange } from "../data.ts";
 import { BASE, esc } from "../html.ts";
 import { clearRecent, DAILY_COUNTS, dailyCount, recentWords, saveDailyCount } from "../prefs.ts";
 import { searchHref } from "../route.ts";
@@ -23,6 +23,7 @@ const TIPS = [
   "腔調、級別篩選會記住，搜尋結果和今日詞彙都照它挑；四縣、饒平還可以選地方（六堆、卓蘭…）。",
   "例句搜尋可以找句型，「…」代表中間的 1 到 12 個字，例如「緊…緊」。",
   "手機瀏覽器「加到主畫面」可以當 App 用，有新版時開啟就會自動更新。",
+  `沒有網路也能查：先到<a href="${BASE}about">「關於」頁</a>下載全部資料。`,
 ];
 
 /** A seeded random number generator (mulberry32): the same day, the same words. */
@@ -81,7 +82,7 @@ export function renderHome(box: HTMLElement, ds: Set<number>, lv: Set<number>, s
   const counts = DAILY_COUNTS.map((c) => `<button type="button" data-n="${c}" aria-pressed="${c === n}">${c}</button>`).join("");
   box.innerHTML = `
     <section class="home-intro">
-      <p>整理客家委員會 111–115 年度客語能力認證基本詞彙：四縣、海陸、大埔、饒平、詔安五腔的讀音、詞義、例句對照，和歷年詞表的異動。</p>
+      <p>整理客家委員會 ${esc(yearRange())} 年度客語能力認證基本詞彙：四縣、海陸、大埔、饒平、詔安五腔的讀音、詞義、例句對照，和歷年詞表的異動。</p>
     </section>
     <section class="home-tips"><h2>小技巧</h2>
       <p class="tries">試試看：${tries}</p>

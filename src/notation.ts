@@ -48,7 +48,7 @@ export function normalizeHanzi(s: string): string {
   return (
     s
       .replace(/[\s 　]+/g, "")
-      // Half-width and small brackets for synonyms, 「/」 between local wordings (109, 110).
+      // Half-width and small brackets for synonyms, 「/」 between local wordings (107–110).
       .replace(/[(﹙]/g, "（")
       .replace(/[)﹚]/g, "）")
       .replace(/\//g, "／")
@@ -270,8 +270,8 @@ export interface ParseOptions {
 
 export function parseForms(dialect: DialectId, headwordRaw: string, pinyinRaw: string, opts: ParseOptions = {}): ParsedForms {
   const issues: string[] = [];
-  const hz = splitBracket(normalizeHanzi(headwordRaw));
-  const pys = splitBrackets(normalizePinyin(pinyinRaw));
+  const hz = splitBracket(expandTilde(normalizeHanzi(headwordRaw), ""));
+  const pys = splitBrackets(expandTilde(normalizePinyin(pinyinRaw), " "));
   const py: Bracketed = { main: pys.main, bracket: pys.brackets[0], trailing: pys.trailing };
   if (hz.trailing) issues.push(`headword: text after 】: ${hz.trailing}`);
   if (py.trailing) issues.push(`pinyin: text after 】: ${py.trailing}`);
@@ -360,6 +360,12 @@ export function parseForms(dialect: DialectId, headwordRaw: string, pinyinRaw: s
   return { forms: dedupe(forms), issues };
 }
 
+/** 「～」 in a synonym stands for the headword (107, 108): 短命(～子) donˊ miang+ (～ziiˊ) → 短命子 donˊ miang+ ziiˊ. */
+function expandTilde(s: string, sep: string): string {
+  const head = /^[^（(【]+/.exec(s)?.[0].trim() ?? "";
+  return s.replace(/([（(、])\s*[～~]\s*/g, (_, before: string) => before + head + sep);
+}
+
 /**
  * A synonym of a pattern (「…」 in the headword) that has no 「…」 of its own stands for the pattern's
  * last part: 「毋單淨…又過（還）」 is 毋單淨…還, 「…項（町）」 is …町. The reading likewise.
@@ -392,6 +398,7 @@ function alsoRead(base: string, alt: string): string {
  *   魚脯仔【細魚乾仔】   … 【ngˇ puˋ eˋ】【se ngˇ gonˊ eˋ】          the last 【】 reads the 南四縣 wording
  *   長間（長透）【（登常、經常）】 … 【congˇ gianˊ】【(denˊ songˇ、ginˊ songˇ)】  … or only its 美濃 synonyms
  *   裌仔【（掛裌仔）】   … 【gabˋ eˋ (gua gabˋ eˋ)】                 no 南四縣 wording: the reading is the base form's
+ *   康健（健康）         … 【kongˊ kian (kian kongˊ)】               107–112: not 美濃, but the synonyms' 南四縣 readings
  *
  * Each reading of the base forms goes to the form with the same syllable count whose northern
  * reading is closest; forms without one are read as in the north.
@@ -423,6 +430,8 @@ function addSouthernForms(main: Group, mainP: Group, hzBracket: string | undefin
     }
   }
 
+  const perForm = hzBracket === undefined && rest.length === 1 ? synonymReadings(rest[0]!, main.synonyms, baseP) : undefined;
+  if (perForm) rest = perForm;
   for (const b of rest) {
     const items = /、(?![^()]*\))/.test(b) ? b.split("、").map((x) => x.trim()) : [b];
     for (const item of items) readings.push(southMeinong(item, issues));
@@ -446,6 +455,20 @@ function addSouthernForms(main: Group, mainP: Group, hzBracket: string | undefin
   const baseForms = (m: Map<number, string>, variety: string) =>
     [...m].sort((a, b) => a[0] - b[0]).map(([i, pinyin]): Form => (i === 0 ? { hanzi: base[i]!, pinyin, variety } : { hanzi: base[i]!, pinyin, variety, synonym: true }));
   forms.push(...baseForms(south, "南四縣"), ...ownSouth, ...baseForms(meinong, "美濃"), ...ownMeinong);
+}
+
+/**
+ * 【a (b、c)】 of a form with two synonyms, where b and c read the synonyms: as many as there are
+ * synonyms, each as long as its synonym and closer to its northern reading (baseP[1…]) than to the
+ * headword's (baseP[0]). Returns one reading per form, or undefined when the parentheses are 美濃's.
+ */
+function synonymReadings(bracket: string, synonyms: string[], baseP: string[]): string[] | undefined {
+  const g = splitGroup(bracket, "(", ")");
+  if (!synonyms.length || !g.head || g.trailing || g.synonyms.length !== synonyms.length) return undefined;
+  const reads = g.synonyms.every(
+    (p, i) => lengthMatches(p, hanziLength(synonyms[i]!)) && editDistance(p, baseP[i + 1]!) < editDistance(p, baseP[0]!),
+  );
+  return reads ? [g.head, ...g.synonyms] : undefined;
 }
 
 /**

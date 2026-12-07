@@ -13,6 +13,10 @@ export const app = () => $("#app");
 /** A message in place of the page. */
 export const showStatus = (html: string) => void (app().innerHTML = `<p class="status">${html}</p>`);
 
+/** Why `what` could not be loaded, and what to do. */
+export const loadFailed = (what = "資料") =>
+  navigator.onLine ? `${what}載入失敗，請重新整理。` : `目前沒有網路，這台裝置也還沒有存這裡要用的${what}。連上網路後，可以在「關於」頁下載全部資料供離線使用。`;
+
 /**
  * What a page needs, loaded with 「載入中…」 in the page's place meanwhile (not over a page file's
  * summary, `#app[data-ssg]`, scripts/build-pages.ts); undefined when it
@@ -25,7 +29,7 @@ export async function loadForPage<T>(load: () => Promise<T>, what = "資料"): P
     const v = await load();
     return here() === at ? v : undefined;
   } catch {
-    if (here() === at) showStatus(`${what}載入失敗，請重新整理。`);
+    if (here() === at) showStatus(loadFailed(what));
     return undefined;
   }
 }

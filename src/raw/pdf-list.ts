@@ -1,5 +1,5 @@
 /**
- * A word list published only as PDF (110 初級) → a sheet like the spreadsheets', for extractSheet.
+ * A word list published only as PDF (110 初級; 107 饒平 and 108 海陸 初級) → a sheet like the spreadsheets', for extractSheet.
  *
  * Input is the PDF's text items with their positions (PDF points, y upwards), read elsewhere.
  * Each page is a table: the code at the left edge (x ≈ 60), the headword and its romanisation in
@@ -107,11 +107,11 @@ interface Row {
 }
 
 /**
- * Leading of a wrapped line in the right column (15pt); the lines of another example or translation
- * are set 17.8pt apart, with no 「例：」「譯：」 of their own after the first (大埔「例：佢忍毋核，拉尿咧！」
+ * Leading of a wrapped line in the right column, in heights of its type: 1.2 (110: 15pt; 107, 108:
+ * 13.4pt); the lines of another example or translation are set 1.45 apart (17.8pt; 16.3pt), with no 「例：」「譯：」 of their own after the first (大埔「例：佢忍毋核，拉尿咧！」
  * then 「昨暗晡食忒多茶，所以拉尿咧！」).
  */
-const WRAP_LEADING = 16.5;
+const WRAP_LEADING = 1.35;
 
 function entryRow(code: string, items: PdfTextItem[]): Row {
   let headword = "";
@@ -140,7 +140,7 @@ function entryRow(code: string, items: PdfTextItem[]): Row {
   let current: string[] | undefined;
   let lastY: number | undefined;
   for (const l of toLines(items.filter((i) => i.x >= RIGHT))) {
-    const wraps = lastY !== undefined && lastY - l.y < WRAP_LEADING;
+    const wraps = lastY !== undefined && lastY - l.y < WRAP_LEADING * Math.max(...l.items.map((i) => i.h));
     for (const part of lineText(l, "body").split(/(?=(?:例|譯)：)/)) {
       const t = part.trim();
       if (!t) continue;

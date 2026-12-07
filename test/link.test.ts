@@ -39,6 +39,19 @@ describe("linkYears", () => {
     expect(r.added.map((e) => e.forms[0]!.hanzi)).toEqual(["飯糝"]);
   });
 
+  it("follows codes moved by one, not the neighbour now at the old code", () => {
+    const r = linkYears(
+      [a("hailu", 2, "16-20", ["份"], "份(量詞)", "fun"), a("hailu", 2, "16-21", ["架"], "架(量詞)", "ga"), a("hailu", 2, "8-66", ["水槽"], "水槽", "cho"), a("hailu", 2, "4-80", ["接近"], "接近", "ziab")],
+      [b("hailu", 2, "16-21", ["份"], "份（量詞）", "fun"), b("hailu", 2, "16-22", ["架"], "架（量詞）", "ga"), b("hailu", 2, "8-66", ["水道水"], "自來水", "to"), b("hailu", 2, "8-67", ["水槽"], "水槽", "cho"), b("hailu", 2, "4-80", ["偎去"], "接近", "va")],
+    );
+    expect(r.links.map(show).sort()).toEqual([
+      "2/16-20 份 → 2/16-21 份 moved (same word)",
+      "2/16-21 架 → 2/16-22 架 moved (same word)",
+      "2/4-80 接近 → 2/4-80 偎去 renamed (same code)",
+      "2/8-66 水槽 → 2/8-67 水槽 moved (same word)",
+    ]);
+  });
+
   it("follows an old word that became another wording read the same, though the meaning was reworded", () => {
     const r = linkYears(
       [a("zhaoan", 3, "6-24", ["漕大雨"], "傾盆大雨，亦可說「龍搞水」。", "coo tai bbu^")],

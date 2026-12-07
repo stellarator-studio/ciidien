@@ -1,0 +1,104 @@
+[
+ {
+  "dialect": "sixian",
+  "level": 1,
+  "file": "107年度客語能力認證初級詞彙(四縣腔).ods",
+  "sheet": "初級詞彙",
+  "zipUrl": "https://web.archive.org/web/20250428093234id_/https://elearning.hakka.gov.tw/hakka/files/downloads/43.ods"
+ },
+ {
+  "dialect": "hailu",
+  "level": 1,
+  "file": "107年度客語能力認證初級詞彙(海陸腔).ods",
+  "sheet": "初級詞彙",
+  "zipUrl": "https://web.archive.org/web/20250428083000id_/https://elearning.hakka.gov.tw/hakka/files/downloads/46.ods"
+ },
+ {
+  "dialect": "dabu",
+  "level": 1,
+  "file": "107年度客語能力認證初級詞彙(大埔腔).ods",
+  "sheet": "初級詞彙",
+  "zipUrl": "https://web.archive.org/web/20250414035217id_/https://elearning.hakka.gov.tw/hakka/files/downloads/49.ods"
+ },
+ {
+  "dialect": "raoping",
+  "level": 1,
+  "file": "107年度客語能力認證初級詞彙(饒平腔)PDF.pdf",
+  "sheet": "",
+  "zipUrl": "https://web.archive.org/web/20240813053252id_/https://elearning.hakka.gov.tw/hakka/files/downloads/51.pdf",
+  "unpublished": [
+   "pos",
+   "note"
+  ]
+ },
+ {
+  "dialect": "sixian",
+  "level": 2,
+  "file": "107年度客語能力認證中級詞彙(四縣腔).ods",
+  "sheet": "四縣",
+  "zipUrl": "https://web.archive.org/web/20250420060907id_/https://elearning.hakka.gov.tw/hakka/files/downloads/202.ods"
+ },
+ {
+  "dialect": "hailu",
+  "level": 2,
+  "file": "107年度客語能力認證中級詞彙(海陸腔).ods",
+  "sheet": "工作表1",
+  "zipUrl": "https://web.archive.org/web/20250420074717id_/https://elearning.hakka.gov.tw/hakka/files/downloads/207.ods"
+ },
+ {
+  "dialect": "dabu",
+  "level": 2,
+  "file": "107年度客語能力認證中級詞彙(大埔腔).ods",
+  "sheet": "錄音修改",
+  "zipUrl": "https://web.archive.org/web/20250420073833id_/https://elearning.hakka.gov.tw/hakka/files/downloads/212.ods"
+ },
+ {
+  "dialect": "raoping",
+  "level": 2,
+  "file": "107年度客語能力認證中級詞彙(饒平腔).ods",
+  "sheet": "工作表1",
+  "zipUrl": "https://web.archive.org/web/20250420074216id_/https://elearning.hakka.gov.tw/hakka/files/downloads/217.ods"
+ },
+ {
+  "dialect": "zhaoan",
+  "level": 2,
+  "file": "107年度客語能力認證中級詞彙(詔安腔).ods",
+  "sheet": "工作表1",
+  "zipUrl": "https://web.archive.org/web/20260308040627id_/https://elearning.hakka.gov.tw/hakka/files/downloads/222.ods"
+ },
+ {
+  "dialect": "sixian",
+  "level": 3,
+  "file": "107年度客語能力認證中高級詞彙(四縣腔).ods",
+  "sheet": "合併",
+  "zipUrl": "https://web.archive.org/web/20250420060750id_/https://elearning.hakka.gov.tw/hakka/files/downloads/203.ods"
+ },
+ {
+  "dialect": "hailu",
+  "level": 3,
+  "file": "107年度客語能力認證中高級詞彙(海陸腔).ods",
+  "sheet": "工作表1",
+  "zipUrl": "https://web.archive.org/web/20250420072105id_/https://elearning.hakka.gov.tw/hakka/files/downloads/208.ods"
+ },
+ {
+  "dialect": "dabu",
+  "level": 3,
+  "file": "107年度客語能力認證中高級詞彙(大埔腔).ods",
+  "sheet": "中高級大埔",
+  "zipUrl": "https://web.archive.org/web/20250420062339id_/https://elearning.hakka.gov.tw/hakka/files/downloads/213.ods"
+ },
+ {
+  "dialect": "raoping",
+  "level": 3,
+  "file": "107年度客語能力認證中高級詞彙(饒平腔).ods",
+  "sheet": "整理",
+  "zipUrl": "https://web.archive.org/web/20260808033023id_/https://elearning.hakka.gov.tw/hakka/files/downloads/218.ods"
+ },
+ {
+  "dialect": "zhaoan",
+  "level": 3,
+  "file": "107年度客語能力認證中高級詞彙(詔安腔).ods",
+  "sheet": "工作表1",
+  "zipUrl": "https://web.archive.org/web/20260519154912id_/https://elearning.hakka.gov.tw/hakka/files/downloads/223.ods"
+ }
+]

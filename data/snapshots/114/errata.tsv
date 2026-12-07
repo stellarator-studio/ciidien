@@ -2,6 +2,7 @@ kind	dialect	level	code	headword	field	from	to	reason
 cell	sixian	0	1-23	肚屎【肚笥】	pinyin	duˋ siiˋ	duˋ siiˋ【duˋ siiˋ】	六堆「肚笥」未標音；照「肚屎」讀音
 cell	sixian	1	1-16	大肚屎【大肚笥】	pinyin	tai duˋ siiˋ	tai duˋ siiˋ【tai duˋ siiˋ】	六堆「大肚笥」未標音；照「大肚屎」讀音
 cell	hailu	1	8-13	吠	pos1	名詞	動詞	詞性誤植；詞義「（狗的）叫」，他腔 8-13 皆為動詞
+cell	zhaoan	1	11-18	橋	pinyin	kioˋ	kiooˋ	「橋」的 kiooˋ 少一個 o；112、115 作 kiooˋ
 cell	raoping	2	18-57	學寮	examples	學尞	學寮	例句「學尞」為詞目「學寮」之誤
 cell	raoping	3	1-83	蜒著	examples	灼傷皮膚，例如：「分蟲仔蜒著」。	灼傷皮膚，如「分蟲仔蜒著」。	「例如：」後的引號句是詞義中的短語；改為他腔的「，如「…」」寫法
 cell	dabu	3	4-154	攝	examples	包起或捲起，\n例如	包起或捲起。\n例如	詞義結尾為逗號；饒平 4-154 為句號

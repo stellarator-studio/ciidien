@@ -1,24 +1,13 @@
 /** 關於 (/about): sources, licences and the version. */
-import { DOWNLOAD_PAGE, idx, pastYears } from "../data.ts";
+import { DOWNLOAD_PAGE, idx, pastYears, yearRange } from "../data.ts";
 import { BASE, esc } from "../html.ts";
+import { renderOffline } from "../offline.ts";
 import { app } from "../ui.ts";
 import { showView } from "../views.ts";
 import { RECORDINGS_SHOWN } from "../audio.ts";
 
 /** 「v0.1.2（abc1234）」 */
 export const versionText = () => `v${__APP_VERSION__}${__APP_COMMIT__ ? `（${__APP_COMMIT__}）` : ""}`;
-
-/** Years of the data on the site: 「115」, 「113–115」 or 「111、113–115」. */
-function yearRange(): string {
-  const ys = [...pastYears(), idx.year];
-  const runs: number[][] = [];
-  for (const y of ys) {
-    const last = runs.at(-1);
-    if (last && y === last.at(-1)! + 1) last.push(y);
-    else runs.push([y]);
-  }
-  return runs.map((r) => (r.length > 1 ? `${r[0]}–${r.at(-1)}` : `${r[0]}`)).join("、");
-}
 
 export function renderAbout() {
   document.title = "關於｜植碘 ciidien";
@@ -38,11 +27,15 @@ export function renderAbout() {
         <dt>新竹</dt><dd>饒平腔有卓蘭、平鎮的說法時，標示原本的新竹說法</dd>
         <dt>a/b</dt><dd>同一詞彙各地不同的讀音</dd>
       </dl>
+      <h2>離線使用</h2>
+      <p>開過本站之後，沒有網路也能開啟本站、搜尋詞彙，看過的詞條也會留著。下載全部資料後，所有詞條、例句、詞表、單字、音韻和歷年異動都能離線使用；本站更新時會自動換成新的資料，只下載改過的檔案。</p>
+      <p>iPhone、iPad 請先把本站加到主畫面，從主畫面開啟後再下載；只在 Safari 開的話，一段時間沒有使用，系統可能會清掉資料。</p>
+      <div id="offline"></div>
       <h2>資料來源與授權</h2>
       <p class="attribution">客家委員會　${esc(yearRange())} 年度客語能力認證基本詞彙<br>
       此開放資料依政府資料開放授權條款（Open Government Data License）進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。<br>
       政府資料開放授權條款：<a href="https://data.gov.tw/license">https://data.gov.tw/license</a></p>
-      <p>資料集：<a href="https://data.gov.tw/dataset/176002">客家委員會各年度認證教材詞彙及音檔</a>；原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a>。</p>
+      <p>資料集：<a href="https://data.gov.tw/dataset/176002">客家委員會各年度認證教材詞彙及音檔</a>；原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a>。哈客網路學院已經沒有的檔案（107、108 年度，和 109 年度的中級、中高級）取自 <a href="https://web.archive.org/">Wayback Machine</a> 保存的舊檔；107 年度詔安腔初級的檔案沒有找到。</p>
 ${RECORDINGS_SHOWN ? `      <p>詞條頁的錄音是客家委員會的音檔，直接從<a href="https://elearning.hakka.gov.tw/hakka/cert/vocabulary">哈客網路學院</a>播放，本站不收錄。錄音依序念出詞條的所有讀音，每個讀音的播放鈕只播本站找出的那一段，可能切得不準。</p>` : ""}
       <p>本站資料經程式整理（拆分欄位、解析標示符號、配對例句與翻譯、跨腔合併），內容可能與原始檔案有出入，亦不代表客家委員會立場。請以原始檔案為準。${
         idx.errataYears.length ? `本站對原始檔所做的更正列在<a href="${BASE}errata">勘誤表</a>。` : ""
@@ -56,5 +49,6 @@ ${RECORDINGS_SHOWN ? `      <p>詞條頁的錄音是客家委員會的音檔，�
       <p>${esc(versionText())}・資料建置日期 ${esc(idx.built)}<br>
       原始碼：<a href="https://github.com/stellarator-studio/ciidien">GitHub</a></p>
     </article>`;
+  void renderOffline(app().querySelector<HTMLElement>("#offline")!);
   void showView();
 }

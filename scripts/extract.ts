@@ -1,6 +1,6 @@
 /**
  * raw spreadsheets (.work/raw) → data/
- * A list published only as PDF (110 初級) is read from its text items, cached beside it as
+ * A list published only as PDF (110 初級, 107 饒平 and 108 海陸 初級) is read from its text items, cached beside it as
  * `<pdf>.items.tsv` by .work/scratch/pdf-items.mjs (src/raw/pdf-list.ts).
  *
  *   data/snapshots/<year>/<dialect>.jsonl   one entry per line, per dialect
@@ -147,11 +147,14 @@ function fixCategories(entries: Entry[], issues: Issue[]): { entry: Entry; from:
 }
 
 /**
- * Lists whose part-of-speech column is unreliable in the source: 110, 112, 114 and 115 詔安 中高級 differ
- * from the other four dialects in 273–319 of the concepts they agree on (公務員、砂耙「動詞」, 窟「短語」),
+ * Lists whose part-of-speech column is unreliable in the source: 107–110, 112, 114 and 115 詔安 中高級
+ * differ from the other four dialects in 262–319 of the concepts they agree on (公務員、砂耙「動詞」, 窟「短語」),
  * in runs of rows rather than a plain shift; the same rows every year.
  */
 const POS_FROM_OTHER_DIALECTS: { year: number; dialect: DialectId; level: Level }[] = [
+  { year: 107, dialect: "zhaoan", level: 3 },
+  { year: 108, dialect: "zhaoan", level: 3 },
+  { year: 109, dialect: "zhaoan", level: 3 },
   { year: 110, dialect: "zhaoan", level: 3 },
   { year: 112, dialect: "zhaoan", level: 3 },
   { year: 114, dialect: "zhaoan", level: 3 },

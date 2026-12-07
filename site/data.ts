@@ -256,6 +256,17 @@ export const listYear = (y: number, l: number) => editionSnapshots(y).find(([, l
 export const changeYears = () => idx.editions.slice(1).map((e) => e.at(-1)!);
 /** Earlier years with word lists, oldest first. */
 export const pastYears = () => idx.snapshots.map(([y]) => y).filter((y) => y < idx.year);
+/** Years of the data on the site: 「115」, 「113–115」 or 「111、113–115」. */
+export function yearRange(): string {
+  const ys = [...pastYears(), idx.year];
+  const runs: number[][] = [];
+  for (const y of ys) {
+    const last = runs.at(-1);
+    if (last && y === last.at(-1)! + 1) last.push(y);
+    else runs.push([y]);
+  }
+  return runs.map((r) => (r.length > 1 ? `${r[0]}–${r.at(-1)}` : `${r[0]}`)).join("、");
+}
 
 // ------------------------------------------------------------ word lists
 

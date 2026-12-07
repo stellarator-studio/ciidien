@@ -4,7 +4,9 @@
  *
  * Rules, tried in order; each pass only looks at earlier entries no previous pass linked:
  *   1. same place      same level, code and main hanzi (the old 初級's codes are not the new ones)
- *   2. same code       same level and code, other hanzi, meaning or reading alike (濞 → 鼻)
+ *   2. same code       same level and code, other hanzi, meaning or reading alike (濞 → 鼻); more alike
+ *                      when they share no hanzi, and when the old hanzi is free elsewhere (109 moved many
+ *                      codes by one: 架 16-21 → 16-22, not 份 16-21)
  *   3. same word       same main hanzi elsewhere (level or code changed), meaning or reading alike
  *   4. alternate       the old main hanzi is one of the new entry's other wordings （）【】, or the
  *                      other way round (搉門 → 𢼛門（搉門）, 饒（饒赦） → 饒赦（饒）); meaning
@@ -84,6 +86,20 @@ const glossSim = (a: Entry, b: Entry) => textSimilarity(a.gloss, b.gloss);
 const alike = (a: Entry, b: Entry) => sameReading(a, b) || glossSim(a, b) >= 0.4;
 
 /**
+ * Alike, for two entries with the same code. Those with no hanzi in common must be read the same or
+ * very alike in meaning (接近 → 偎去「接近」, not 零嗒「零食」 → 食品「食品」); 「（量詞）」, which every measure
+ * word has, is no likeness. An entry whose hanzi are free elsewhere (`movedOn`) must mean the same here.
+ */
+function alikeInPlace(a: Entry, b: Entry, movedOn: boolean): boolean {
+  const meaning = (e: Entry) => e.gloss.replace(/量詞?(?=[，,）)])/g, "");
+  const sim = textSimilarity(meaning(a), meaning(b));
+  if (movedOn) return sim >= 0.8;
+  const hs = new Set([...allHanzi(a)].flatMap((h) => [...h]));
+  const shared = [...allHanzi(b)].some((h) => [...h].some((c) => c !== "仔" && c !== "…" && c !== "." && hs.has(c)));
+  return sameReading(a, b) || sim >= (shared ? 0.4 : 0.6);
+}
+
+/**
  * One entry's main wording is among the other's other wordings, read the same in both
  * (漕大雨 coo tai bbu^ → 拚大雨（漕大雨 coo tai bbu^）).
  */
@@ -154,7 +170,10 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
     const mainIsAnyOf = (a: Entry) => [...allHanzi(a)].flatMap((h) => byMain.get(h) ?? []).sort((x, y) => order.get(x)! - order.get(y)!);
 
     pass("same place", olds, atPlace, (a, b) => headHanzi(a) === headHanzi(b));
-    pass("same code", olds, atPlace, alike);
+    // Not into a list published for the first time (108 詔安 初級): its words are other entries.
+    const levels = new Set(olds.map((e) => e.level));
+    const movedOn = (a: Entry) => (byMain.get(headHanzi(a)) ?? []).some((b) => levels.has(b.level) && !linkedTo.has(b) && alike(a, b));
+    pass("same code", olds, atPlace, (a, b) => alikeInPlace(a, b, movedOn(a)));
     pass("same word", olds, (a) => byMain.get(headHanzi(a)) ?? [], alike);
     pass(
       "alternate",

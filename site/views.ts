@@ -12,6 +12,26 @@ interface View {
   y: number;
   open: number[];
   shown?: number;
+  /** in a list whose items are laid out as they come in view: the one at the top, and its place */
+  at?: [number, number];
+}
+
+/** Items whose heights are estimates until seen (content-visibility in style.css): y alone would miss. */
+const lateItems = () => [...app().querySelectorAll(".wordlist.changes > li")];
+
+/** The late item under the header, if the page is in such a list. */
+function itemAtTop(): [number, number] | undefined {
+  const el = document.elementFromPoint(window.innerWidth / 2, $("header.site").offsetHeight + 60)?.closest(".wordlist.changes > li");
+  return el ? [lateItems().indexOf(el), Math.round(el.getBoundingClientRect().top)] : undefined;
+}
+
+/** Bring the item back to its place, again once those around it have their heights. */
+function backToItem([i, top]: [number, number], times = 3) {
+  const el = lateItems()[i];
+  if (!el) return;
+  const move = () => window.scrollBy(0, el.getBoundingClientRect().top - top);
+  move();
+  if (times > 1) requestAnimationFrame(() => el.isConnected && backToItem([i, top], times - 1));
 }
 
 /** The address whose page is drawn and whose view may be saved; undefined while the next is drawn. */
@@ -24,6 +44,8 @@ export function saveView() {
   const open = [...app().querySelectorAll("details")].flatMap((d, i) => (d.open ? [i] : []));
   const shown = app().querySelectorAll("#results > li").length;
   const view: View = { y: Math.round(window.scrollY), open, ...(shown ? { shown } : {}) };
+  const at = itemAtTop();
+  if (at) view.at = at;
   try {
     history.replaceState({ ...(history.state as object | null), view }, "");
   } catch {
@@ -57,6 +79,7 @@ export async function showView(ready?: (opened: HTMLDetailsElement[]) => unknown
     if (here() !== addr) return;
   }
   window.scrollTo(0, v?.y ?? 0);
+  if (v?.at) backToItem(v.at);
   viewShown();
 }
 
