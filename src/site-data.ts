@@ -77,11 +77,12 @@ export type ExtraWord = [number, string, number[]];
 export const SYNONYM_BIT = 1 << 7;
 
 /**
- * A headword's earlier hanzi (詞目更改用字: some hanzi swapped one for one, read the same, 濞 → 鼻):
- * [word ID of the latest headword, earlier hanzi, dialect indices, years written so]. Found by
+ * A word's earlier hanzi (更改用字: some hanzi swapped one for one, read the same, 濞 → 鼻), a
+ * headword's or another wording's: [word ID of the latest, earlier hanzi, dialect indices, the
+ * latest year a list changed it]. Found by
  * search; listed on the word's page, not a word of its own.
  */
-export type OldHanzi = [number, string, number[], number[]];
+export type OldHanzi = [number, string, number[], number];
 
 /**
  * One year's lists: [year, levels published, lists missing [level, dialect index][] (a level some
@@ -120,7 +121,7 @@ export interface SiteIndex {
   snapshots: Snapshot[];
   /** years published as one and compared as one (src/link.ts editions), oldest first: [[110, 111], [112], …] */
   editions: number[][];
-  /** headwords written with other hanzi in earlier years (OldHanzi), by word ID */
+  /** words written with other hanzi in earlier years (OldHanzi), by word ID */
   oldHanzi: OldHanzi[];
 }
 

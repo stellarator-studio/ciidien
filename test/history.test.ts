@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { conceptHistory, coveredBefore, type HistoryContext, type HistoryInput, type Version } from "../site/history.ts";
-import { changedFields, hanziSwaps, sameSound } from "../src/history.ts";
+import { changedFields, hanziSwaps, rewrittenForms, sameSound } from "../src/history.ts";
 import type { Entry } from "../src/model.ts";
 import type { SiteHistoryStep, Snapshot } from "../src/site-data.ts";
 
@@ -171,5 +171,24 @@ describe("conceptHistory", () => {
     const high: SiteHistoryStep = [-1, 108, 4, "3-72", 0, [], ["頂香火", "x"]];
     expect(merge([[step("11-64")], [high]])).toEqual([["合併：108 年度・中高級 11-64（四縣）、高級 3-72（海陸）（無更動）", ["合併", "換級別"]]]);
     expect(merge([[step("11-63")], [high]])[0]![1]).toEqual(["合併", "換級別"]);
+  });
+});
+
+describe("rewrittenForms", () => {
+  const of = (...forms: Entry["forms"]): Entry => ({ ...entry(forms[0]!.hanzi, forms[0]!.pinyin), forms });
+
+  it("a wording read the same with hanzi swapped, whatever else changed", () => {
+    const now = of({ hanzi: "冷著", pinyin: "langˊ doˋ" }, { hanzi: "凍著", pinyin: "dung doˋ" });
+    expect(rewrittenForms(of({ hanzi: "寒著", pinyin: "honˇ doˋ" }, { hanzi: "凍着", pinyin: "dung doˋ" }), now)).toEqual([["凍着", "凍著"]]);
+    // Read otherwise, tones included; or kept.
+    expect(rewrittenForms(of({ hanzi: "凍着", pinyin: "dungˊ doˋ" }), now)).toEqual([]);
+    expect(rewrittenForms(of({ hanzi: "凍著", pinyin: "dung doˋ" }), now)).toEqual([]);
+    // One of its readings is enough, ˆ being ^.
+    expect(rewrittenForms(of({ hanzi: "打渾", pinyin: "da\u02C6 von" }), of({ hanzi: "打完", pinyin: "da^ von/van" }))).toEqual([["打渾", "打完"]]);
+  });
+
+  it("in every place that had it", () => {
+    const was = of({ hanzi: "佢兜", pinyin: "gi deuˇ" }, { hanzi: "佢兜", pinyin: "giˋ denˇ", variety: "卓蘭" });
+    expect(rewrittenForms(was, of({ hanzi: "佢兜人", pinyin: "gi deuˇ ngin" }, { hanzi: "佢等", pinyin: "giˋ denˇ", variety: "卓蘭" }))).toEqual([]);
   });
 });

@@ -24,7 +24,7 @@ export const wordsByConcept = new Map<number, IndexWord[]>();
 export const extraWords = new Map<number, ExtraWord>();
 /** "concept index|hanzi" → certified word of another concept that an other wording was folded into */
 const foldedInto = new Map<string, IndexWord>();
-/** word ID → its headwords' earlier hanzi (SiteIndex.oldHanzi) */
+/** word ID → its earlier hanzi (SiteIndex.oldHanzi) */
 export const oldHanzi = new Map<number, OldHanzi[]>();
 /** word ID → [concept, dialect, variety] where it is a local variety's headword but not the dialect's */
 export const varietyHeads = new Map<number, [number, number, number][]>();
@@ -239,7 +239,7 @@ export function lexiconFor(ds: Set<number>): Lexicon {
       const level = levelIn(w, ds);
       return level === undefined ? [] : [{ id: w[0], hanzi: w[1], level }];
     });
-    // Earlier hanzi of headwords (濞 for 鼻), in the dialects that wrote them so: the word as it is now.
+    // Earlier hanzi of words (濞 for 鼻), in the dialects that wrote them so: the word as it is now.
     for (const [id, hanzi, olds] of idx.oldHanzi) {
       const w = wordsById.get(id);
       const mine = ds.size ? olds.filter((d) => ds.has(d)) : olds;

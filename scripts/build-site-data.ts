@@ -32,7 +32,7 @@ import { spokenReadings } from "../src/audio.ts";
 import { charReadings } from "../src/char-readings.ts";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
 import { fingerprint } from "../src/fingerprint.ts";
-import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, sameSound, unpublishedIn, type HistoryStep } from "../src/history.ts";
+import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, rewrittenForms, sameSound, unpublishedIn, type HistoryStep } from "../src/history.ts";
 import { editions, editionYears, linkSnapshots, previousState } from "../src/link.ts";
 import { groupConcepts, parseIds, splitByWord, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
@@ -382,34 +382,38 @@ const latestWord = (e: Entry, hanzi: string): number => {
   }
   return 0;
 };
-// Earlier hanzi of the latest headwords: the main hanzi of the entries each continues through
+// Earlier hanzi of the latest words: the main hanzi of the entries each headword continues through
 // 更改用字 only (hanzi swapped one for one, the reading kept), not through a headword written anew
-// or a merge. Hanzi the concept still has as a word of its own are left out.
+// or a merge; and any earlier wording the latest entry writes with other hanzi, read the same
+// (rewrittenForms), whatever else changed. Hanzi the concept still has as a word of its own are left out.
 const oldHanziOf = new Map<string, OldHanzi>();
 for (const [e, steps] of history) {
   const { c } = conceptOfEntry.get(e)!;
-  const id = ids.get(wordKey(c.key, headHanzi(e)));
-  if (id === undefined || !wordById.has(finalTarget(id))) continue;
   const current = new Set(c.words.map((w) => w.hanzi));
+  /** `old` was written by step `i`; the year it changed is that of the version after it, when that has it no longer. */
+  const add = (old: string, now: string, i: number) => {
+    const key = ids.get(wordKey(c.key, now));
+    const id = key === undefined ? undefined : finalTarget(key);
+    if (id === undefined || !wordById.has(id) || current.has(old)) return;
+    const row = getOr(oldHanziOf, `${id}|${old}`, (): OldHanzi => [id, old, [], 0]);
+    const d = dIdx.get(e.dialect)!;
+    if (!row[2].includes(d)) row[2].push(d);
+    const { parent } = steps[i]!;
+    const later = parent < 0 ? e : steps[parent]!.entry;
+    if (!later.forms.some((f) => f.hanzi === old)) row[3] = Math.max(row[3], later.year);
+  };
   const swappedOnly: boolean[] = [];
   steps.forEach((s, i) => {
     const later = s.parent < 0 ? e : steps[s.parent]!.entry;
     const old = headHanzi(s.entry);
     const swapped = s.changes.some(([f, k]) => f === 0 && k === 4);
     swappedOnly[i] = !s.merged && (old === headHanzi(later) || swapped) && (s.parent < 0 || swappedOnly[s.parent]!);
-    if (!swappedOnly[i] || current.has(old)) return;
-    const key = `${finalTarget(id)}|${old}`;
-    const row = getOr(oldHanziOf, key, (): OldHanzi => [finalTarget(id), old, [], []]);
-    const d = dIdx.get(e.dialect)!;
-    if (!row[2].includes(d)) row[2].push(d);
-    if (!row[3].includes(s.entry.year)) row[3].push(s.entry.year);
+    if (swappedOnly[i]) add(old, headHanzi(e), i);
+    for (const [was, now] of rewrittenForms(s.entry, e)) if (!swappedOnly[i] || was !== old) add(was, now, i);
   });
 }
 const oldHanzi = [...oldHanziOf.values()].sort((a, b) => a[0] - b[0]);
-for (const [, , ds, ys] of oldHanzi) {
-  ds.sort((a, b) => a - b);
-  ys.sort((a, b) => a - b);
-}
+for (const [, , ds] of oldHanzi) ds.sort((a, b) => a - b);
 
 const yearLists: YearLists[] = [...yearsOf].slice(0, -1).map(([y, ys]) => {
   const cs = groupConcepts(editionEntries.get(y)!);

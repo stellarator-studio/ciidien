@@ -312,17 +312,12 @@ function glossHtml(w: IndexWord, cis: number[], details: DetailEntry[][]): strin
   return `<ul class="glosses">${[...ownGlosses.map(ownItem), ...otherGlosses.map(otherItem)].join("")}</ul>`;
 }
 
-/**
- * The headword's earlier hanzi (詞目更改用字), with the dialects and the years that wrote it so:
- * 「舊用字：濞（四縣、海陸，112、114 年度）」. Searching them finds this word.
- */
+/** The word's earlier hanzi (更改用字), each with the latest year a list changed it: 「舊用字：濞（115 年度改）」. Searching them finds this word. */
 function oldHanziHtml(id: number): string {
   const rows = oldHanzi.get(id);
   if (!rows?.length) return "";
-  const items = rows.map(
-    ([, hanzi, ds, ys]) => `<span class="old-hz">${esc(hanzi)}</span>（${ds.map((d) => esc(dialectName(d))).join("、")}，${ys.join("、")} 年度）`,
-  );
-  return `<p class="old-hanzi" title="以前的詞表寫法不同、讀音相同（詞目更改用字）；不另立詞條">舊用字：${items.join("；")}</p>`;
+  const items = rows.map(([, hanzi, , year]) => `<span class="old-hz">${esc(hanzi)}</span>（${year} 年度改）`);
+  return `<p class="old-hanzi" title="以前的詞表寫法不同、讀音相同（更改用字）；不另立詞條">舊用字：${items.join("、")}</p>`;
 }
 
 /** A link looking the word up in 哈客網路學院's 客語辭典. */
