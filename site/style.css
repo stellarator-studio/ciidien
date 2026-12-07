@@ -577,6 +577,14 @@ button[aria-selected="true"],
 .word-group h3 a {
   text-decoration: none;
 }
+/* 各腔對照 by meaning: the gloss, with the levels listing it. */
+.word-group h3.meaning {
+  font-size: 1rem;
+}
+.word-group h3.meaning .badge {
+  margin-left: 0.4rem;
+  font-weight: 400;
+}
 
 .readings > li,
 .per-dialect > li {

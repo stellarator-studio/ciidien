@@ -32,6 +32,7 @@ import { contains, dialectsOfBits, type ExampleHit } from "../example-search.ts"
 import { examplesHtml, examplesUsing, type ExampleRow } from "../examples.ts";
 import { expandSteps, historyHtml, placeLabel, versionOf, versionsHtml, type HistoryInput, type Version } from "../history.ts";
 import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
+import { byMeaning, wordsDiffer } from "../meanings.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
 import { app, baseVariety, levelBadge, levelChip, loadForPage, pinyinHtml, posBadge, selectTab, SEP, shownTags, showStatus, varietyTag, wordLink } from "../ui.ts";
 import { SUPPLEMENT } from "../search.ts";
@@ -111,6 +112,9 @@ function wordingsHtml(cis: number[], d: number, forms: SiteForm[], wordHanzi: st
   return items.map((x, i) => `<span class="form">${x}${i < items.length - 1 ? SEP : ""}</span>`).join("");
 }
 
+/** Two lists of wordings (wordingsHtml) as one. */
+const joinWordings = (a: string, b: string) => (a && b ? `${a.replace(/<\/span>$/, `${SEP}</span>`)}${b}` : a || b);
+
 /** A form's reading, with a ▶ playing it from the 客委會 recordings `recs` when they have it. */
 function readingHtml(f: SiteForm, d: number, recs?: Recordings, variety = f[2]): string {
   return `${pinyinHtml(f[1], d, variety)}${playButton(clipsOf(recs, f[0], f[1]), `播放「${f[0]}」${f[1]}`)}`;
@@ -129,9 +133,9 @@ const readingRow = (d: number, lines: string[], wordings: string) =>
 /**
  * Readings of the word in one dialect, one line per group of varieties reading it alike (the
  * dialect's base first: 饒平 新竹 tagged once varieties show), and the dialect's other wordings
- * beside them.
+ * beside them; `more`: forms of its other entries with the same meaning (咬: 四縣 囓 too).
  */
-function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: string, wordHanzi: string, recs?: Recordings): string {
+function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: string, wordHanzi: string, recs?: Recordings, more: SiteForm[] = []): string {
   const base = baseVariety(d, forms);
   // The base's readings: its main forms (another hanzi only for a variant the word folds in) and
   // any synonym written as the word.
@@ -152,7 +156,10 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
   return readingRow(
     d,
     [...lines.map((l) => `${shownTags(d, l.tags).map(varietyTag).join("")}${l.html}`), ...(whole ? [whole] : [])],
-    wordingsHtml(cis, d, forms, wordHanzi, false, recs),
+    joinWordings(
+      wordingsHtml(cis, d, forms, wordHanzi, false, recs),
+      wordingsHtml(cis, d, more.filter((f) => !forms.some((g) => g[0] === f[0])), wordHanzi),
+    ),
   );
 }
 
@@ -185,7 +192,8 @@ interface Merged {
 /**
  * Rows of one word over the concepts shown, one per dialect: headword dialects in full, other
  * wordings, gloss mentions; plus the readings `merged` from other concepts. `others`: the dialects
- * not having the word there too, with only what they say instead (發閼: 四縣 發譴, 詔安 起性地).
+ * not having the word there too, with only what they say instead (發閼: 四縣 發譴, 詔安 起性地), and
+ * the headwords of a dialect's other entries beside the word.
  */
 function wordRows(cis: number[], x: IndexWord, details: DetailEntry[][], merged?: Merged, others = false): string {
   const rows: string[] = [];
@@ -193,6 +201,8 @@ function wordRows(cis: number[], x: IndexWord, details: DetailEntry[][], merged?
     const heads: DetailEntry[] = [];
     const alts: SiteForm[][] = [];
     const altEntries: SiteForm[][] = [];
+    /** forms of the entries without the word */
+    const rest: SiteForm[] = [];
     const recorded: [number, DetailEntry][] = [];
     cis.forEach((ci, k) => {
       const e = details[k]!.find((y) => y[0] === d);
@@ -201,19 +211,19 @@ function wordRows(cis: number[], x: IndexWord, details: DetailEntry[][], merged?
       else if (e[1].some((f) => f[0] === x[1])) {
         alts.push(e[1].filter((f) => f[0] === x[1]));
         altEntries.push(e[1]);
-      } else return;
+      } else {
+        if (others) rest.push(...e[1]);
+        return;
+      }
       recorded.push([ci, e]);
     });
     const recs = recordingsOf(recorded);
     const extra = merged?.forms.get(d) ?? [];
     const withExtra = (fs: SiteForm[][]) => addReadings(x[1], mergeForms([...fs, extra]), merged?.readings.get(d) ?? []);
-    if (heads.length) rows.push(dialectRows(cis, d, withExtra(heads.map((e) => e[1])), heads[0]![6][1], x[1], recs));
+    if (heads.length) rows.push(dialectRows(cis, d, withExtra(heads.map((e) => e[1])), heads[0]![6][1], x[1], recs, others ? [...altEntries.flat(), ...rest] : []));
     else if (alts.length || extra.length) {
-      rows.push(alternateRow(cis, d, withExtra(alts), [...altEntries.flat(), ...(merged?.entryForms.get(d) ?? [])], x[1], true, recs));
-    } else if (others) {
-      const forms = cis.flatMap((_, k) => details[k]!.find((y) => y[0] === d)?.[1] ?? []);
-      if (forms.length) rows.push(readingRow(d, [`<span class="fp none">—</span>`], wordingsHtml(cis, d, forms, x[1])));
-    }
+      rows.push(alternateRow(cis, d, withExtra(alts), [...altEntries.flat(), ...rest, ...(merged?.entryForms.get(d) ?? [])], x[1], true, recs));
+    } else if (rest.length) rows.push(readingRow(d, [`<span class="fp none">—</span>`], wordingsHtml(cis, d, rest, x[1])));
   });
   const mentioned = [...new Set([...cis.flatMap((ci) => roleIn(x, ci).mentioned), ...(merged?.mentioned ?? [])])].sort((a, b) => a - b);
   if (mentioned.length) rows.push(mentionedRow(mentioned));
@@ -500,10 +510,10 @@ export async function renderEntry(id: number, at?: number) {
     const detailOf = new Map(cis.map((ci, k) => [ci, details[k]!]));
     const more = [...new Set(words.flatMap(conceptsOf))].filter((ci) => !detailOf.has(ci));
     (await Promise.all(more.map(conceptDetail))).forEach((d, i) => detailOf.set(more[i]!, d));
-    return { details, alsoDetails, histories, words, detailOf };
+    return { details, alsoDetails, histories, words, alsoHeads, detailOf };
   });
   if (!loaded) return;
-  const { details, alsoDetails, histories, words, detailOf } = loaded;
+  const { details, alsoDetails, histories, words, alsoHeads, detailOf } = loaded;
 
   // Where the word is also another wording of other concepts, readings that agree with its own join its rows.
   const own = new Map<number, SiteForm[]>();
@@ -529,17 +539,31 @@ export async function renderEntry(id: number, at?: number) {
   const ownMentioned = new Set(cis.flatMap((ci) => roleIn(w, ci).mentioned));
   merged.mentioned = merged.mentioned.filter((d) => !own.has(d) && !ownMentioned.has(d));
 
-  const groups = words
-    .map((x, i) => {
-      const xs = conceptsOf(x);
-      const head = words.length > 1 ? `<h3>${i > 0 ? `<a href="${BASE}w/${x[0]}">${esc(x[1])}</a>` : esc(x[1])}</h3>` : "";
-      const rows = wordRows(xs, x, xs.map((c) => detailOf.get(c)!), i === 0 ? merged : undefined, i === 0);
-      // The 其他說法 column only where some dialect has other wordings.
-      const two = /class="wdcol">(?!<\/div>)/.test(rows);
-      const cols = two ? `<li class="cols"><span class="dn"></span><span class="rdcol">發音</span><span class="wdcol">其他說法</span></li>` : "";
-      return `<div class="word-group${i === 0 ? " current" : ""}">${head}<ul class="readings${two ? " two" : ""}">${cols}${rows}</ul></div>`;
-    })
-    .join("");
+  const group = (head: string, rows: string, current: boolean) => {
+    // The 其他說法 column only where some dialect has other wordings.
+    const two = /class="wdcol">(?!<\/div>)/.test(rows);
+    const cols = two ? `<li class="cols"><span class="dn"></span><span class="rdcol">發音</span><span class="wdcol">其他說法</span></li>` : "";
+    return `<div class="word-group${current ? " current" : ""}">${head}<ul class="readings${two ? " two" : ""}">${cols}${rows}</ul></div>`;
+  };
+  const wordGroup = (x: IndexWord, i: number) => {
+    const xs = conceptsOf(x);
+    const head = words.length > 1 ? `<h3>${i > 0 ? `<a href="${BASE}w/${x[0]}">${esc(x[1])}</a>` : esc(x[1])}</h3>` : "";
+    return group(head, wordRows(xs, x, xs.map((c) => detailOf.get(c)!), i === 0 ? merged : undefined, i === 0), i === 0);
+  };
+  // By meaning where a dialect says its concepts with different words (site/meanings.ts), the
+  // concepts where the word is another wording among them (so not their headwords' own tables).
+  const glossOf = (ci: number) => idx.concepts[ci]![3];
+  const detailsOf = new Map([...cis.map((ci, k) => [ci, details[k]!] as const), ...also.map((ci, i) => [ci, alsoDetails[i]!] as const)]);
+  const split = wordsDiffer(byMeaning(cis, glossOf).map((g) => g.flatMap((ci) => detailsOf.get(ci)!)));
+  const meaningGroup = (g: number[]) => {
+    const levels = [...new Set(g.map((ci) => idx.concepts[ci]![0]))].sort((a, b) => a - b);
+    const mentioned = g.filter((ci) => also.includes(ci)).flatMap((ci) => mentionedIn(detailsOf.get(ci)!, w[1]));
+    const rows = wordRows(g, w, g.map((ci) => detailsOf.get(ci)!), { forms: new Map(), readings: new Map(), entryForms: new Map(), mentioned }, true);
+    return group(`<h3 class="meaning">${linesHtml(glossOf(g[0]!))}${levels.map(levelBadge).join("")}</h3>`, rows, true);
+  };
+  const groups = split
+    ? [...byMeaning([...cis, ...also], glossOf).map(meaningGroup), ...words.map((x, i) => (i && !alsoHeads.includes(x) ? wordGroup(x, i) : ""))].join("")
+    : words.map(wordGroup).join("");
   const alsoHtml = also.length
     ? `<h3 class="also-head">也是其他詞目的說法</h3><ul class="also-list">${also.map((c, i) => alsoInGroup(c, w[1], alsoDetails[i]!, alsoKept[i]!)).join("")}</ul>`
     : "";
