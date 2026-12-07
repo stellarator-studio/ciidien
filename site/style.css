@@ -394,7 +394,7 @@ body[data-page="search"] .searchbar[data-open] .filters,
 }
 
 button[aria-pressed="true"],
-.tabs button[aria-selected="true"],
+button[aria-selected="true"],
 .chips a[aria-current="page"] {
   background: var(--accent);
   border-color: var(--accent);
@@ -1053,7 +1053,7 @@ a.fh {
 .chip-group .cg-btns > :last-child {
   border-radius: 0 999px 999px 0;
 }
-.chip-group .cg-btns > :is([aria-current="page"], [aria-pressed="true"]) {
+.chip-group .cg-btns > :is([aria-current="page"], [aria-pressed="true"], [aria-selected="true"]) {
   position: relative;
 }
 .cg-name {
@@ -1067,19 +1067,21 @@ a.fh {
    width; the other chip rows (年度, 級別) tighter. */
 @media (max-width: 40rem) {
   .filters .dialects.places,
+  .dialects.places[role="tablist"],
   .chips.places {
     flex-wrap: nowrap;
     gap: 0.25rem;
   }
-  :is(.filters .dialects.places, .chips.places) > *,
-  :is(.filters .dialects.places, .chips.places) .cg-btns > * {
+  :is(.filters .dialects.places, .dialects.places[role="tablist"], .chips.places) > *,
+  :is(.filters .dialects.places, .dialects.places[role="tablist"], .chips.places) .cg-btns > * {
     flex: 1 1 0;
     min-width: 0;
   }
-  :is(.filters .dialects.places, .chips.places) > .chip-group {
+  :is(.filters .dialects.places, .dialects.places[role="tablist"], .chips.places) > .chip-group {
     flex-grow: 3;
   }
   .filters .dialects.places button,
+  .dialects.places[role="tablist"] button,
   .chips.places a {
     font-size: 0.8rem;
     padding: 0.25rem 0;
@@ -2426,15 +2428,47 @@ button.tnote::after {
   color: var(--muted);
   margin: 1.2rem 0 0.4rem;
 }
-/* 連讀變調: a tab per dialect or place, three to a line: 饒平 and its two places are the second. */
-.phonology .tabs {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  max-width: 27rem;
+/* 連讀變調 as a state diagram (site/sandhi-graph.ts); px are its own units, 360 across. */
+.sandhi-graph {
+  display: block;
+  width: 100%;
+  max-width: 30rem;
+  margin: 0.8rem auto;
 }
-.phonology .tabs button {
-  padding-inline: 0.2rem;
-  white-space: nowrap;
+.sandhi-graph text {
+  font-size: 12px;
+  text-anchor: middle;
+  fill: var(--fg);
+}
+.sg-node circle {
+  fill: var(--card);
+  stroke: var(--muted);
+  stroke-width: 1.2;
+}
+.sg-node.new circle {
+  fill: none;
+  stroke-dasharray: 4 3;
+}
+.sandhi-graph .sg-value {
+  font-size: 11px;
+  fill: var(--muted);
+}
+.sg-arrow {
+  stroke: var(--accent);
+  stroke-width: 1.6;
+}
+.sandhi-graph marker {
+  fill: var(--accent);
+}
+.sandhi-graph .sg-label {
+  font-size: 11px;
+  fill: var(--accent);
+}
+.sandhi-graph .sg-label.right {
+  text-anchor: start;
+}
+.sandhi-graph .sg-label.left {
+  text-anchor: end;
 }
 /* 連讀變調: a card per rule, its examples in a grid, the word small and grey over the reading. */
 .rules {

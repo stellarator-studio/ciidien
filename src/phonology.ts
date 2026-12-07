@@ -8,6 +8,7 @@
  * Tone marks follow the syllable: ˊ ˇ ˋ ^ +; none = the high level tone (55) or the high checked
  * tone (5). A checked syllable (入聲) ends in -b, -d or -g.
  */
+import { pushTo } from "./collections.ts";
 import { VARIETIES, type DialectId } from "./model.ts";
 
 // ------------------------------------------------------------ inventories
@@ -447,6 +448,28 @@ function sandhiRule(dialect: DialectId, variety: string): Rule | undefined {
 
 /** The places of a Form.variety (「卓蘭、平鎮」) whose 連讀變調 is known. */
 export const sandhiPlaces = (dialect: DialectId, variety: string): string[] => variety.split("、").filter((v) => sandhiRule(dialect, v));
+
+/** A change of a tone: its new 調值, the 調類 it has it before, and the 調類 it does not. */
+export interface ToneChange {
+  value: string;
+  before: ToneName[];
+  except: ToneName[];
+}
+
+/**
+ * Every change of a place's tone by its rules; none where it is always kept. 超陰平 and 超陰入 are
+ * not counted as following tones: the rules do not name them.
+ */
+export function toneChanges(dialect: DialectId, variety: string, tone: Tone): ToneChange[] {
+  const rule = sandhiRule(dialect, variety);
+  const nexts = toneSystem(dialect, variety).tones.filter((x, i, all) => !x.name.startsWith("超") && all.findIndex((y) => y.name === x.name) === i);
+  const changes = new Map<string, ToneName[]>();
+  for (const next of nexts) {
+    const v = rule?.(tone, next);
+    if (v !== undefined && v !== tone.value) pushTo(changes, v, next.name);
+  }
+  return [...changes].map(([value, before]) => ({ value, before, except: nexts.map((x) => x.name).filter((n) => !before.includes(n)) }));
+}
 
 /** 詔安 後字變調 (p. 36): the second syllable changes instead, [first, second, its new 調值]. */
 const ZHAOAN_LATER: [string, string, string, string][] = [

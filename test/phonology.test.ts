@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { finalRow, hasSound, initialRow, parseSyllable, pieces, sandhi, sandhiOfPieces, sandhiPlaces, toneOf, toneSystem } from "../src/phonology.ts";
+import { finalRow, hasSound, initialRow, parseSyllable, pieces, sandhi, sandhiOfPieces, sandhiPlaces, toneChanges, toneOf, toneSystem } from "../src/phonology.ts";
 
 const syl = (s: string) => parseSyllable(s)!;
 
@@ -112,6 +112,16 @@ describe("sandhi (客語變調規則)", () => {
     expect(sandhiPlaces("sixian", "苗栗、六堆")).toEqual(["苗栗"]);
     expect(sandhiPlaces("sixian", "南四縣")).toEqual([]);
     expect(run("sixian", "xinˊ samˊ", "美濃")).toEqual([no, no]);
+  });
+
+  it("sums up a tone's changes, with the tones they are before", () => {
+    const changes = (d: Parameters<typeof sandhi>[0], mark: string, v = "") => toneChanges(d, v, toneOf(toneSystem(d, v), { mark, checked: false })!);
+    expect(changes("sixian", "ˊ")).toEqual([{ value: "11", before: ["陰平", "去聲", "陽入"], except: ["陽平", "上聲", "陰入"] }]);
+    expect(changes("sixian", "ˋ")).toEqual([]);
+    expect(changes("hailu", "ˊ")).toMatchObject([{ value: "33", except: [] }]);
+    expect(changes("raoping", "", "平鎮")).toMatchObject([{ value: "33", except: ["陰平"] }]);
+    expect(changes("zhaoan", "^").map((c) => [c.value, c.except.length])).toEqual([["11", 1], ["55", 5]]);
+    expect(changes("sixian", "ˊ", "六堆")).toEqual([]);
   });
 
   it("詔安: 前字變調, AA, 後字變調", () => {

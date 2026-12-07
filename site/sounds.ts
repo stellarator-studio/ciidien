@@ -2,8 +2,10 @@
  * 音韻 (/phonology): initials, finals (syllabic consonants with them) and tones as the 115 lists
  * explain them (src/phonology.ts), in tables like the 詞表 overview: a column for each dialect and
  * place, the number of hanzi of the lists read so in each (opened under the row), and the sounds
- * the lists read where the book does not give them marked; how the tones of two places correspond;
- * then the 連讀變調 rules with the book's examples. 單字 (/c/<hanzi>): every reading of a hanzi in the lists, grouped across dialects
+ * the lists read where the book does not give them marked; 連讀變調: each place's changes as a
+ * diagram (site/sandhi-graph.ts), and the rules with the book's examples; then how the tones of two
+ * places correspond.
+ * 單字 (/c/<hanzi>): every reading of a hanzi in the lists, grouped across dialects
  * (site/char-groups.ts), with the words read so. 字卡: those groups in short, above the search
  * results for one hanzi.
  */
@@ -35,7 +37,8 @@ import { groupReadings, readingSimilarity, type CharGroup, type CharReading, typ
 import { dialectName, idx, varietyName, wordsById } from "./data.ts";
 import { BASE, esc, wordHref } from "./html.ts";
 import { pinyinSpan, toneValueHtml } from "./pinyin.ts";
-import { placeClass, placeColumns, placeGroups, placeHeads, selectTab, SEP } from "./ui.ts";
+import { sandhiGraphSvg } from "./sandhi-graph.ts";
+import { chipGroup, placeClass, placeColumns, placeGroups, placeHeads, selectTab, SEP } from "./ui.ts";
 
 /** A column of the tables: a dialect, or one of its places (苗栗 六堆 美濃, 新竹 卓蘭 平鎮). */
 interface Place {
@@ -110,7 +113,7 @@ const SANDHI_RULES: Record<string, SandhiPart> = {
     dialect: "hailu",
     intro: "海陸客語的變調只有前字變調，沒有後字變調；只有上聲與陰入的前字變調，其餘調類均不發生變調。",
     rules: [
-      { text: "上聲（24）＋任何聲調 → 中平調（33）＋後字聲調", examples: [["管理", "gonˊ liˋ"], ["好心", "hoˊ simˋ"], ["水車", "shuiˊ chaˋ"]] },
+      { text: "上聲（24）＋任何聲調 → 陽去（33）＋後字聲調", examples: [["管理", "gonˊ liˋ"], ["好心", "hoˊ simˋ"], ["水車", "shuiˊ chaˋ"]] },
       { text: "陰入（5）＋任何聲調 → 陽入（2）＋後字聲調", examples: [["竹東", "zhug dungˋ"], ["鐵鎚", "tied chui"], ["叔伯", "shug bag"]] },
     ],
   },
@@ -145,11 +148,11 @@ const SANDHI_RULES: Record<string, SandhiPart> = {
   },
   raoping: {
     dialect: "raoping",
-    intro: "雙音詞的變調都是前字變調，後字維持本調。陰平、陽入＋任何聲調都不變調。（陰去併入陰上。）",
+    intro: "雙音詞的變調都是前字變調，後字維持本調。陰平、陽入＋任何聲調都不變調。（陰去併入上聲。）",
     rules: [
-      { text: "陰上（53）＋陰平（11）、陰上（53）→ 中平調（33）＋後字聲調", examples: [["老弟", "loˋ teˇ"], ["老酒", "loˋ ziuˋ"], ["正身", "zhinˋ shinˇ"]] },
-      { text: "陰上（53）＋陰入（2）、陽平（55）、陽去（24）、陽入（5）→ 陰平（11）＋後字聲調", examples: [["老屋", "loˋ vugˋ"], ["老牛", "loˋ ngiu"], ["老命", "loˋ miangˊ"], ["老實", "loˋ shid"]] },
-      { text: "陽平（55）＋陰平（11）、陰上（53）、陰入（2）→ 陰上（53）＋後字聲調", examples: [["頭家", "teu gaˇ"], ["頭擺", "teu baiˋ"], ["頭七", "teu cidˋ"]] },
+      { text: "上聲（53）＋陰平（11）、上聲（53）→ 中平調（33）＋後字聲調", examples: [["老弟", "loˋ teˇ"], ["老酒", "loˋ ziuˋ"], ["正身", "zhinˋ shinˇ"]] },
+      { text: "上聲（53）＋陰入（2）、陽平（55）、陽去（24）、陽入（5）→ 陰平（11）＋後字聲調", examples: [["老屋", "loˋ vugˋ"], ["老牛", "loˋ ngiu"], ["老命", "loˋ miangˊ"], ["老實", "loˋ shid"]] },
+      { text: "陽平（55）＋陰平（11）、上聲（53）、陰入（2）→ 上聲（53）＋後字聲調", examples: [["頭家", "teu gaˇ"], ["頭擺", "teu baiˋ"], ["頭七", "teu cidˋ"]] },
       { text: "陽平（55）＋陽平（55）、陽去（24）、陽入（5）→ 中平調（33）＋後字聲調", examples: [["頭前", "teu cien"], ["頭份", "teu funˊ"], ["頭頁", "teu rhiab"]] },
       { text: "陽去（24）＋任何聲調 → 中平調（33）＋後字聲調", examples: [["電車", "tienˊ chaˇ"], ["電筆", "tienˊ bidˋ"], ["電鑊", "tienˊ vog"]] },
       { text: "陰入（2）＋任何聲調 → 陽入（5）＋後字聲調", examples: [["竹東", "zhugˋ dungˇ"], ["竹南", "zhugˋ nam"], ["竹葉", "zhugˋ rhiab"]] },
@@ -159,9 +162,9 @@ const SANDHI_RULES: Record<string, SandhiPart> = {
     dialect: "raoping",
     variety: "卓蘭",
     source: RAOPING_SANDHI_SOURCE,
-    intro: "都是前字變調，後字維持本調。陰平＋任何聲調都不變調；陽入＋陰平、陰上、陰入也不變調。（陰去併入陰上。）",
+    intro: "都是前字變調，後字維持本調。陰平＋任何聲調都不變調；陽入＋陰平、上聲、陰入也不變調。（陰去併入上聲。）",
     rules: [
-      { text: "陰上（31）＋任何聲調 → 中平調（33）＋後字聲調", examples: [["菜刀", "coi^ doˇ"], ["拜年", "bai^ nenˋ"], ["水粄", "fi^ ban^"], ["打鐵", "da^ tedˋ"]] },
+      { text: "上聲（31）＋任何聲調 → 中平調（33）＋後字聲調", examples: [["菜刀", "coi^ doˇ"], ["拜年", "bai^ nenˋ"], ["水粄", "fi^ ban^"], ["打鐵", "da^ tedˋ"]] },
       { text: "陽平（53）＋任何聲調 → 中平調（33）＋後字聲調", examples: [["人蔘", "nginˋ semˇ"], ["泥卵", "neˋ lon^"], ["零件", "lenˋ kien"], ["圓桌", "venˋ zogˋ"]] },
       { text: "陽去（55）＋任何聲調 → 中平調（33）＋後字聲調", examples: [["外甥", "nguai senˇ"], ["後門", "heu munˋ"], ["電線", "ten sen^"], ["電視", "ten si"]] },
       { text: "陰入（2）＋任何聲調 → 陽入（5）＋後字聲調", examples: [["七張", "cidˋ zongˇ"], ["屋脣", "vugˋ finˋ"], ["百貨", "bagˋ fo^"], ["八尺", "badˋ cagˋ"]] },
@@ -172,10 +175,10 @@ const SANDHI_RULES: Record<string, SandhiPart> = {
     dialect: "raoping",
     variety: "平鎮",
     source: RAOPING_SANDHI_SOURCE,
-    intro: "都是前字變調，後字維持本調。陽入＋任何聲調都不變調；其他各調沒有列出的組合也不變調。（陰去併入陰上。）",
+    intro: "都是前字變調，後字維持本調。陽入＋任何聲調都不變調；其他各調沒有列出的組合也不變調。（陰去併入上聲。）",
     rules: [
-      { text: "陰平（11）＋陰平（11）、陰上（31）、陰入（2）→ 陰上（31）＋後字聲調", examples: [["舂臼", "zungˇ kiuˇ"], ["甘蔗", "gamˇ za^"], ["窩壢", "voˇ lagˋ"]] },
-      { text: "陰上（31）＋陰平（11）、陰上（31）、陰入（2）→ 中平調（33）＋後字聲調", examples: [["火車", "fo^ caˇ"], ["報紙", "bo^ zii^"], ["面目", "mien^ mugˋ"]] },
+      { text: "陰平（11）＋陰平（11）、上聲（31）、陰入（2）→ 上聲（31）＋後字聲調", examples: [["舂臼", "zungˇ kiuˇ"], ["甘蔗", "gamˇ za^"], ["窩壢", "voˇ lagˋ"]] },
+      { text: "上聲（31）＋陰平（11）、上聲（31）、陰入（2）→ 中平調（33）＋後字聲調", examples: [["火車", "fo^ caˇ"], ["報紙", "bo^ zii^"], ["面目", "mien^ mugˋ"]] },
       { text: "陽平（53）＋陽平（53）、陽去（55）、陽入（5）→ 陰平（11）＋後字聲調", examples: [["皮鞋", "piˋ heˋ"], ["榕樹", "iungˋ su"], ["銅鑊", "tungˋ vog"]] },
       { text: "陽去（55）＋陰平以外的聲調 → 中平調（33）＋後字聲調", examples: [["病菌", "piang kiunˋ"], ["大細", "tai se^"], ["豆腐", "teu fu"], ["睡目", "fe mugˋ"], ["動物", "tung vud"]] },
       { text: "陰入（2）＋任何聲調 → 陽入（5）＋後字聲調", examples: [["抹刀", "madˋ doˇ"], ["竹筍", "zugˋ sun^"], ["桌腳", "zogˋ giogˋ"], ["雪白", "siedˋ pag"]] },
@@ -186,11 +189,11 @@ const SANDHI_RULES: Record<string, SandhiPart> = {
     intro: "詞彙的最後一個字保留本調，前面的字有規則性的變調；三字組前二字變調，最後一字不變調。",
     rules: [
       { text: "上聲（31）＋上聲以外的聲調 → 陰平（11）＋後字聲調", examples: [["起風", "ki^ fungˇ"], ["火爐", "foo^ luˋ"], ["粉筆", "fun^ bidˊ"]] },
-      { text: "上聲（31）＋上聲（31）→ 去聲（55）＋上聲（31）", examples: [["老鼠", "loo^ chi^"], ["韭菜", "giu^ coi^"]] },
+      { text: "上聲（31）＋上聲（31）→ 陽去（55）＋上聲（31）", examples: [["老鼠", "loo^ chi^"], ["韭菜", "giu^ coi^"]] },
       { text: "陰入 -b、-d（24）＋任何聲調 → 高促調（5）＋後字聲調", examples: [["北風", "bedˊ fungˇ"], ["接受", "ziabˊ shiu"], ["日頭", "ngidˊ teuˋ"]] },
-      { text: "陰入 -ø（g 韻尾消失，24）＋任何聲調 → 去聲（55）＋後字聲調", examples: [["竹筍", "zhuˊ sun^"], ["壁角", "biaˊ gooˊ"], ["腳蹄", "giooˊ teˋ"]] },
+      { text: "陰入 -ø（g 韻尾消失，24）＋任何聲調 → 陽去（55）＋後字聲調", examples: [["竹筍", "zhuˊ sun^"], ["壁角", "biaˊ gooˊ"], ["腳蹄", "giooˊ teˋ"]] },
       { text: "陽平（53）＋任何聲調 → 中平調（33）＋後字聲調", examples: [["蓮花", "lienˋ faˇ"], ["年底", "neenˋ de^"], ["肥肉", "puiˋ ngiuˊ"]] },
-      { text: "去聲（55）＋任何聲調 → 中平調（33）＋後字聲調", examples: [["認真", "ngin zhinˇ"], ["重要", "chung rhioo^"], ["利便", "li pien"]] },
+      { text: "陽去（55）＋任何聲調 → 中平調（33）＋後字聲調", examples: [["認真", "ngin zhinˇ"], ["重要", "chung rhioo^"], ["利便", "li pien"]] },
       { text: "陽入 -b、-d（43）＋任何聲調 → 中促調（3）＋後字聲調", examples: [["納稅", "nabˋ fe^"], ["食飯", "shiedˋ pon"], ["熱心", "ngiedˋ simˇ"]] },
       { text: "重疊詞（AA）：入聲以外，相同調類的重疊詞前字讀 55", examples: [["冷冷", "lenˇ lenˇ"], ["苦苦", "ku^ ku^"], ["紅紅", "fungˋ fungˋ"]] },
       { text: "三字組：前二字變調", examples: [["剪頭毛", "zien^ teuˋ mˇ"], ["滾水罐", "gun^ fi^ guan^"], ["田頭家", "teenˋ teuˋ gaˇ"], ["菜頭粄", "coi^ teuˋ ban^"]] },
@@ -406,7 +409,7 @@ function toneNotes(places: Place[]): string {
   return notesHtml(items);
 }
 
-/** The rules of each dialect or place they are known for, a tab each. */
+/** The diagram and rules of each dialect or place they are known for, under its button: 饒平's places a group, as the other place buttons. */
 function sandhiRules(): string {
   const ids = Object.keys(SANDHI_RULES);
   const ex = (r: SandhiPart, [h, p]: Example) => `<div class="sx"><span class="sxh">${esc(h)}</span>${pinyinSpan(p, r.dialect, r.variety)}</div>`;
@@ -414,22 +417,33 @@ function sandhiRules(): string {
   const rule = (text: string, examples: string[]) => `<li><p class="rule">${esc(text)}</p><div class="rex">${examples.join("")}</div></li>`;
   const panel = (id: string, i: number) => {
     const r = SANDHI_RULES[id]!;
+    const name = `${idx.dialects.find((x) => x.id === r.dialect)!.name}${r.variety ?? ""}`;
     const unruled = (r.unruled ?? []).map((u) =>
       rule(
         u.text,
         u.examples.map(([h, a, b]) => `<div class="sx"><span class="sxh">${esc(h)}</span><span class="fp">${esc(a)}<span class="to">→</span>${esc(b)}</span></div>`),
       ),
     );
-    return `<div data-panel="${id}"${i ? " hidden" : ""}>${r.intro ? `<p class="note">${esc(r.intro)}</p>` : ""}${ruleList(
+    return `<div data-panel="${id}"${i ? " hidden" : ""}>${sandhiGraphSvg(id, name, r.dialect, r.variety)}${r.intro ? `<p class="note">${esc(r.intro)}</p>` : ""}${ruleList(
       r.rules.map((x) => rule(x.text, x.examples.map((e) => ex(r, e)))),
     )}${unruled.length ? `<h3>網站不計算的變調</h3>${ruleList(unruled)}` : ""}${
       r.source ? `<p class="note">資料來源：<a href="${esc(r.source.url)}">${esc(r.source.text)}</a></p>` : ""
     }</div>`;
   };
-  const name = (r: SandhiPart) => (r.variety ? `${idx.dialects.find((x) => x.id === r.dialect)!.name}（${r.variety}）` : toneSystem(r.dialect).name);
-  return `<div class="tabs" role="tablist">${ids
-    .map((id, i) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${i === 0}">${esc(name(SANDHI_RULES[id]!))}</button>`)
-    .join("")}</div>${ids.map(panel).join("")}`;
+  const button = (id: string, name: string, title = "") =>
+    `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === ids[0]}"${title ? ` title="${esc(title)}"` : ""}>${esc(name)}</button>`;
+  const buttons = idx.dialects.map((x, d) => {
+    const mine = ids.filter((id) => SANDHI_RULES[id]!.dialect === x.id);
+    if (mine.length < 2) return mine.map((id) => button(id, x.name)).join("");
+    return chipGroup(
+      x.name,
+      mine.map((id) => {
+        const place = SANDHI_RULES[id]!.variety ?? varietyName(d, 0);
+        return button(id, place, `${x.name}・${place}`);
+      }),
+    );
+  });
+  return `<div class="dialects places" role="tablist" aria-label="連讀變調規則">${buttons.join("")}</div>${ids.map(panel).join("")}`;
 }
 
 /** The 音韻 page's parts, a tab each: /phonology/<part>. */
@@ -440,7 +454,7 @@ export const PHONOLOGY_PARTS = [
 ] as const;
 export type PhonologyPart = (typeof PHONOLOGY_PARTS)[number]["id"];
 
-/** The 音韻 page's part `part` (聲調 has 聲調對應 and 連讀變調 too), under its tabs. */
+/** The 音韻 page's part `part` (聲調 has 連讀變調 and 聲調對應 too), under its tabs. */
 export function phonologyHtml(chars: SiteChars, part: PhonologyPart): { html: string; ready: (root: HTMLElement) => void } {
   const { places, ix } = soundIndex(chars);
   const placePicker = (side: string, label: string) =>
@@ -474,15 +488,16 @@ export function phonologyHtml(chars: SiteChars, part: PhonologyPart): { html: st
         <p class="note">v 表舒聲韻音節，vd 表入聲韻音節（-b、-d、-g 結尾）；高平調（55）及高促調（5）的調型省略不標。大埔、詔安入聲調值下加底線，表調值之短促。<span class="tnote demo" aria-hidden="true">i</span> 是這個聲調的備註，點選顯示。</p>
         ${toneNotes(places)}
       </section>
+      <section><h2>連讀變調</h2>
+        <p class="note">「聲調」選單（搜尋框旁）開啟「變調」後，全站的讀音依這些規則標出前字變調（→ 變調後）。六堆、美濃書中沒有規則，不計算；卓蘭、平鎮書中也沒有，另依教育部《臺灣客語辭典》的文章，只用在詞表【】中另外標音的讀音，兩地讀音相同而變調不同時分別標出。看的是同一個說法裡相連的音節；斜線、標點隔開的不算相連。</p>
+        <p class="note">圖中箭頭從本調指向變調後的聲調，箭頭上是後字的聲調；沒有箭頭出去的聲調，和箭頭上沒有列出的後字，都不變調。虛線圈是這一腔單字調沒有的調值。每個字只依本調變一次，不會沿著箭頭再變下去。</p>
+        ${sandhiRules()}
+      </section>
       <section class="tcorr"><h2>聲調對應</h2>
         <p class="note">兩地讀同一個詞的字，依兩邊的聲調計數：列是「從」那地的聲調，欄是「對到」那地的聲調，數字是字數，底色越深表示在這一列佔的比例越高。比例很低的對應多半是文白異讀、又讀或原表筆誤。點數字在下方列出那些字。地方只算詞表【】中另外標音的字。</p>
         ${placePicker("from", "從")}
         ${placePicker("to", "對到")}
         <div class="tc-table"></div>
-      </section>
-      <section><h2>連讀變調</h2>
-        <p class="note">「聲調」選單（搜尋框旁）開啟「變調」後，全站的讀音依這些規則標出前字變調（→ 變調後）。六堆、美濃書中沒有規則，不計算；卓蘭、平鎮書中也沒有，另依教育部《臺灣客語辭典》的文章，只用在詞表【】中另外標音的讀音，兩地讀音相同而變調不同時分別標出。看的是同一個說法裡相連的音節；斜線、標點隔開的不算相連。</p>
-        ${sandhiRules()}
       </section>`;
   const html = `
     <article class="lists phonology">
