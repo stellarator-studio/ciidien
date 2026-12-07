@@ -5,7 +5,7 @@
  * choice redraws them in place.
  */
 import { pushTo } from "../src/collections.ts";
-import type { DialectId } from "../src/model.ts";
+import { DIALECTS, VARIETIES, type DialectId } from "../src/model.ts";
 import { pieces, sandhiOfPieces, sandhiPlaces, toneOf, toneSystem, type Piece, type ToneSystem } from "../src/phonology.ts";
 import { BASE, esc, ROUTE_CHANGE } from "./html.ts";
 
@@ -38,19 +38,27 @@ function markOf(sys: ToneSystem, value: string, checked: boolean): string {
   return t ? t.mark : value === "33" ? "+" : value;
 }
 
+/** The tag of places (卓蘭・平鎮) reading alike, with where they are. */
+function placeTag(dialect: DialectId, names: string[]): string {
+  const regions = names.map((n) => VARIETIES[dialect]?.find((v) => v.name === n)?.region ?? n);
+  return `<span class="variety" title="${esc(`${DIALECTS.find((d) => d.id === dialect)!.name}腔${regions.join("、")}地區`)}">${esc(names.join("・"))}</span>`;
+}
+
 /**
  * A reading's HTML (no wrapper) in dialect `dialect`, variety `variety` ("" = the base). Of several
- * places (「卓蘭、平鎮」) whose 連讀變調 differs, the reading of each after its name.
+ * places (「卓蘭、平鎮」) whose 連讀變調 differs, the reading of each after its tag (`split`): the tag
+ * of them all before the reading is then hidden (style.css).
  */
-function pinyinInner(p: string, dialect: DialectId, variety: string): string {
-  if (!display.values && !display.sandhi) return esc(p);
+function pinyinInner(p: string, dialect: DialectId, variety: string): { html: string; split: boolean } {
+  const whole = (html: string) => ({ html, split: false });
+  if (!display.values && !display.sandhi) return whole(esc(p));
   const ps = pieces(p);
   const places = display.sandhi ? sandhiPlaces(dialect, variety) : [];
-  if (places.length < 2) return readingIn(ps, dialect, places[0] ?? variety);
+  if (places.length < 2) return whole(readingIn(ps, dialect, places[0] ?? variety));
   const said = new Map<string, string[]>();
   for (const v of places) pushTo(said, readingIn(ps, dialect, v), v);
-  if (said.size === 1) return [...said.keys()][0]!;
-  return [...said].map(([html, vs]) => `<span class="pl"><span class="pln">${esc(vs.join("・"))}</span>${html}</span>`).join(" ");
+  if (said.size === 1) return whole([...said.keys()][0]!);
+  return { html: [...said].map(([html, vs]) => `<span class="pl">${placeTag(dialect, vs)}${html}</span>`).join(" "), split: true };
 }
 
 /** A reading's pieces as one place reads them. */
@@ -72,13 +80,17 @@ function readingIn(ps: Piece[], dialect: DialectId, variety: string): string {
 }
 
 /** A reading in a `.fp` span that follows the display choice. */
-export const pinyinSpan = (p: string, dialect: DialectId, variety = "", cls = "fp") =>
-  `<span class="${cls}" data-p="${esc(p)}" data-dl="${dialect}"${variety ? ` data-v="${esc(variety)}"` : ""}>${pinyinInner(p, dialect, variety)}</span>`;
+export function pinyinSpan(p: string, dialect: DialectId, variety = "", cls = "fp"): string {
+  const { html, split } = pinyinInner(p, dialect, variety);
+  return `<span class="${cls}${split ? " split" : ""}" data-p="${esc(p)}" data-dl="${dialect}"${variety ? ` data-v="${esc(variety)}"` : ""}>${html}</span>`;
+}
 
 /** Redraw every reading (after a new choice). */
 function refreshPinyin() {
   document.querySelectorAll<HTMLElement>("[data-p][data-dl]").forEach((x) => {
-    x.innerHTML = pinyinInner(x.dataset.p!, x.dataset.dl as DialectId, x.dataset.v ?? "");
+    const { html, split } = pinyinInner(x.dataset.p!, x.dataset.dl as DialectId, x.dataset.v ?? "");
+    x.innerHTML = html;
+    x.classList.toggle("split", split);
   });
 }
 

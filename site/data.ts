@@ -30,6 +30,8 @@ export const oldHanzi = new Map<number, OldHanzi[]>();
 export const varietyHeads = new Map<number, [number, number, number][]>();
 /** word ID → [concept, dialect, lists (bits as in SynonymRow)] where it is in （） beside a headword */
 export const synonymHeads = new Map<number, [number, number, number][]>();
+/** "word ID|dialect|pinyin" → lists reading it so (bits as in SynonymRow), of the rows of varietyRows and synonymRows */
+const readingLists = new Map<string, number>();
 
 /** A data file's URL, with the build so a new build never reads files of an older one from the cache. */
 const dataUrl = (path: string) => `${BASE}data/${path}?v=${__APP_BUILD__}`;
@@ -75,6 +77,10 @@ export async function loadIndex(): Promise<void> {
     for (let v = 1; 1 << v <= mask; v++) if (mask & (1 << v)) pushTo(varietyHeads, id, [ci, d, v]);
   }
   for (const [ci, d, bits, id] of idx.synonymRows) pushTo(synonymHeads, id, [ci, d, bits]);
+  for (const [, d, bits, id, pinyin] of [...idx.varietyRows, ...idx.synonymRows]) {
+    const k = `${id}|${d}|${pinyin}`;
+    readingLists.set(k, (readingLists.get(k) ?? 0) | bits);
+  }
 }
 
 // ------------------------------------------------------------ files loaded when needed
@@ -184,6 +190,17 @@ export const readingIn = (w: IndexWord, d: number) => w[3].find(([x]) => x === d
 
 /** Main reading of each dialect of a word (readingIn), in the order of its readings. */
 export const mainReadings = (w: IndexWord): [number, string][] => [...new Set(w[3].map(([d]) => d))].map((d) => [d, readingIn(w, d)]);
+
+/**
+ * Whose reading the main reading `p` of the word in dialect `d` is, as Form.variety: the local
+ * varieties when only they read the word so (饒平「倒大雨」 do^ tai vu^: 平鎮), "" = the base.
+ */
+export function readingPlaces(w: IndexWord, d: number, p: string): string {
+  if (conceptsOf(w).some((ci) => roleIn(w, ci).heads.includes(d) && mainReadingIn(w, ci, d) === p)) return "";
+  const lists = readingLists.get(`${w[0]}|${d}|${p}`) ?? 0;
+  if (lists & 1) return "";
+  return (idx.varieties[d] ?? []).filter((_, v) => lists & (1 << v)).map((v) => v.name).join("、");
+}
 
 /**
  * Main reading of the word in dialect `d` in concept `ci`: for a concept merged in from elsewhere

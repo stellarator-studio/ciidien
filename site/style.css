@@ -1904,15 +1904,14 @@ sup.sd.num {
   font-size: 0.68em;
 }
 
-/* Places reading alike but for the 連讀變調: each reading after the place's name. */
+/* Places reading alike but for the 連讀變調: each reading after the place's tag, and not the tag of
+   them all before it (饒平 [卓蘭] … [平鎮] …), unless another reading after that tag is all theirs. */
 .pl {
   display: inline-block;
   margin-right: 0.4em;
 }
-.pln {
-  font-size: 0.7em;
-  color: var(--muted);
-  margin-right: 0.3em;
+.variety:has(+ .split):not(:has(~ [data-p]:not(.split))) {
+  display: none;
 }
 
 /* The 聲調 menu: a pill beside the search box (like 篩選), its choices in a dropdown. Phones

@@ -1,7 +1,7 @@
 /** HTML pieces and DOM helpers the pages share. */
 import { getOr } from "../src/collections.ts";
 import type { IndexWord, SiteForm } from "../src/site-data.ts";
-import { dialectId, dialectName, headwordOf, idx, latestLists, levelName, levelShort, listWordings, mainReadings, SUPPLEMENT_TITLE, UNLEVELED_TITLE, varietyName } from "./data.ts";
+import { dialectId, dialectName, headwordOf, idx, latestLists, levelName, levelShort, listWordings, mainReadings, readingPlaces, SUPPLEMENT_TITLE, UNLEVELED_TITLE, varietyName } from "./data.ts";
 import { BASE, esc } from "./html.ts";
 import { pinyinSpan } from "./pinyin.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
@@ -148,7 +148,8 @@ export function baseVariety(d: number, forms: SiteForm[]): string {
 export const pinyinHtml = (p: string, d: number, variety = "") => (p ? pinyinSpan(p, dialectId(d), variety) : `<span class="fp none">原資料未標音</span>`);
 
 /**
- * The main readings of a word in the dialects `ds` (empty = all), each after the dialect's name.
+ * The main readings of a word in the dialects `ds` (empty = all), each after the dialect's name,
+ * and the local varieties' when only they read it so (饒平 [平鎮] 倒大雨).
  * With local varieties chosen (`vm`, the search page) a dialect's headword gives what those
  * varieties say instead, tagged where it differs from the base: 四縣 [六堆] 鴨胲仔 for 電球仔.
  */
@@ -156,7 +157,8 @@ export const readingsHtml = (w: IndexWord, ds: Set<number>, vm?: Map<number, Set
   mainReadings(w)
     .filter(([d]) => ds.size === 0 || ds.has(d))
     .map(([d, p]) => {
-      const plain = `<span class="rd"><span class="dn">${esc(dialectName(d))}</span>${pinyinSpan(p, dialectId(d), "", "rp")}</span>`;
+      const local = readingPlaces(w, d, p);
+      const plain = `<span class="rd"><span class="dn">${esc(dialectName(d))}</span>${local ? varietyTag(local) : ""}${pinyinSpan(p, dialectId(d), local, "rp")}</span>`;
       const vs = vm?.get(d);
       if (!vs || headwordOf(w[2], d)?.[0] !== w[0]) return plain;
       // Each chosen variety's wordings (its fallback's, else the base headword), the same ones together.
