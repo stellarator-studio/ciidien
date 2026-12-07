@@ -4,8 +4,8 @@
  */
 import { getOr, pushTo } from "./collections.ts";
 import { linkSnapshots } from "./link.ts";
-import { categoryName, headHanzi, type Entry, type SourceFile, type UnpublishedField } from "./model.ts";
-import { pinyinAlternatives, PRIVATE_USE } from "./notation.ts";
+import { categoryName, headHanzi, type Entry, type Form, type SourceFile, type UnpublishedField } from "./model.ts";
+import { hanziLength, pinyinAlternatives, PRIVATE_USE } from "./notation.ts";
 
 /** Fields compared between an entry and the earlier one it continues (index = field number on the site). */
 export const HISTORY_FIELDS = ["headword", "pinyin", "gloss", "examples", "translations", "pos", "category", "note"] as const;
@@ -98,6 +98,31 @@ export function hanziSwaps(a: string, b: string): [string, string][] | undefined
     out.push([x[i]!, y[i]!]);
   }
   return out.length ? out : undefined;
+}
+
+/** A wording's readings as compared between years: ˆ is the tone mark ^, as in `typography`. */
+const readingsOf = (f: Form) => pinyinAlternatives(f.pinyin.replace(/\u02C6/g, "^"), hanziLength(f.hanzi));
+
+/**
+ * The wordings of `earlier` that `later` writes with other hanzi (更改用字): some hanzi swapped one
+ * for one and a reading kept, tones included (凍着 doˋ → 凍著 doˋ; 橘醬 → 桔醬), whatever else changed
+ * in the headword, unlike kind 4 of `changedFields`. So in every place that had it: 饒平's 佢兜 is not
+ * 佢等, though 107 gives it 佢等's reading at 卓蘭. A wording `later` still has is none.
+ */
+export function rewrittenForms(earlier: Entry, later: Entry): [string, string][] {
+  const kept = new Set(later.forms.map((f) => f.hanzi));
+  const out: [string, string][] = [];
+  for (const old of new Set(earlier.forms.map((f) => f.hanzi))) {
+    if (kept.has(old)) continue;
+    const places = earlier.forms.filter((f) => f.hanzi === old).map((f) => new Set(readingsOf(f).filter(Boolean)));
+    const now = [...kept].find((h) => {
+      if (!hanziSwaps(old, h)) return false;
+      const rs = later.forms.filter((f) => f.hanzi === h).flatMap(readingsOf);
+      return places.every((p) => rs.some((r) => p.has(r)));
+    });
+    if (now) out.push([old, now]);
+  }
+  return out;
 }
 
 /**

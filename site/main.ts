@@ -10,6 +10,7 @@ import { renderAnalyze } from "./pages/analyze.ts";
 import { renderChanges } from "./pages/changes.ts";
 import { renderEntry } from "./pages/entry.ts";
 import { renderErrata } from "./pages/errata.ts";
+import { renderHanzi } from "./pages/hanzi.ts";
 import { renderList, renderLists } from "./pages/lists.ts";
 import { buildIndexWhenIdle, renderSearch, setupFilters, setupSearchBox, syncSearchBox } from "./pages/search.ts";
 import { renderChar, renderPhonology } from "./pages/sounds.ts";
@@ -32,6 +33,7 @@ async function renderPage() {
   if (r.page === "analyze") return renderAnalyze();
   if (r.page === "errata") return renderErrata(r.year);
   if (r.page === "changes") return renderChanges(r.year, r.level ?? -1, r.dialect ?? -1);
+  if (r.page === "hanzi") return renderHanzi(r.key);
   if (r.page === "phonology") return renderPhonology(r.key);
   if (r.page === "char") return renderChar(r.key ?? "");
   document.title = "植碘 ciidien・客語認證詞彙查詢";

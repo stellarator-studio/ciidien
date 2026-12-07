@@ -11,6 +11,7 @@
  *   years/<year>.json     word lists of each earlier edition, linked to the words they continue as
  *   changes/<year>.json   異動紀錄 of every edition with an earlier one (src/link.ts editions, under
  *                         its last year): its changed concepts and the earlier entries it does not continue
+ *   hanzi.json            歷年用字: the hanzi each edition's words swapped for others
  *
  * Retired word IDs (data/id-aliases.tsv) go into the index so old links still work.
  * Words listed in data/mapping/same-word.tsv (other wordings, or certified headwords of another
@@ -32,9 +33,9 @@ import { spokenReadings } from "../src/audio.ts";
 import { charReadings } from "../src/char-readings.ts";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
 import { fingerprint } from "../src/fingerprint.ts";
-import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, sameSound, unpublishedIn, type HistoryStep } from "../src/history.ts";
+import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, hanziSwaps, rewrittenForms, sameSound, unpublishedIn, type HistoryStep } from "../src/history.ts";
 import { editions, editionYears, linkSnapshots, previousState } from "../src/link.ts";
-import { groupConcepts, parseIds, wordKey } from "../src/merge.ts";
+import { groupConcepts, parseIds, splitByWord, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
 import { readSnapshot, readSources, snapshotYears } from "../src/snapshots.ts";
 import { parseTsv } from "../src/tsv.ts";
@@ -46,6 +47,7 @@ import type {
   HistoryChunk,
   IndexConcept,
   IndexWord,
+  HanziYear,
   OldHanzi,
   PackedHistoryStep,
   PackedYearRow,
@@ -382,34 +384,66 @@ const latestWord = (e: Entry, hanzi: string): number => {
   }
   return 0;
 };
-// Earlier hanzi of the latest headwords: the main hanzi of the entries each continues through
+// Earlier hanzi of the latest words: the main hanzi of the entries each headword continues through
 // 更改用字 only (hanzi swapped one for one, the reading kept), not through a headword written anew
-// or a merge. Hanzi the concept still has as a word of its own are left out.
+// or a merge; and any earlier wording the latest entry writes with other hanzi, read the same
+// (rewrittenForms), whatever else changed. Hanzi the concept still has as a word of its own are left out.
 const oldHanziOf = new Map<string, OldHanzi>();
 for (const [e, steps] of history) {
   const { c } = conceptOfEntry.get(e)!;
-  const id = ids.get(wordKey(c.key, headHanzi(e)));
-  if (id === undefined || !wordById.has(finalTarget(id))) continue;
   const current = new Set(c.words.map((w) => w.hanzi));
+  /** `old` was written by step `i`; the year it changed is that of the version after it, when that has it no longer. */
+  const add = (old: string, now: string, i: number) => {
+    const key = ids.get(wordKey(c.key, now));
+    const id = key === undefined ? undefined : finalTarget(key);
+    if (id === undefined || !wordById.has(id) || current.has(old)) return;
+    const row = getOr(oldHanziOf, `${id}|${old}`, (): OldHanzi => [id, old, [], 0]);
+    const d = dIdx.get(e.dialect)!;
+    if (!row[2].includes(d)) row[2].push(d);
+    const { parent } = steps[i]!;
+    const later = parent < 0 ? e : steps[parent]!.entry;
+    if (!later.forms.some((f) => f.hanzi === old)) row[3] = Math.max(row[3], later.year);
+  };
   const swappedOnly: boolean[] = [];
   steps.forEach((s, i) => {
     const later = s.parent < 0 ? e : steps[s.parent]!.entry;
     const old = headHanzi(s.entry);
     const swapped = s.changes.some(([f, k]) => f === 0 && k === 4);
     swappedOnly[i] = !s.merged && (old === headHanzi(later) || swapped) && (s.parent < 0 || swappedOnly[s.parent]!);
-    if (!swappedOnly[i] || current.has(old)) return;
-    const key = `${finalTarget(id)}|${old}`;
-    const row = getOr(oldHanziOf, key, (): OldHanzi => [finalTarget(id), old, [], []]);
-    const d = dIdx.get(e.dialect)!;
-    if (!row[2].includes(d)) row[2].push(d);
-    if (!row[3].includes(s.entry.year)) row[3].push(s.entry.year);
+    if (swappedOnly[i]) add(old, headHanzi(e), i);
+    for (const [was, now] of rewrittenForms(s.entry, e)) if (!swappedOnly[i] || was !== old) add(was, now, i);
   });
 }
 const oldHanzi = [...oldHanziOf.values()].sort((a, b) => a[0] - b[0]);
-for (const [, , ds, ys] of oldHanzi) {
-  ds.sort((a, b) => a - b);
-  ys.sort((a, b) => a - b);
-}
+for (const [, , ds] of oldHanzi) ds.sort((a, b) => a - b);
+
+// 歷年用字: the hanzi each edition's words and wordings swapped against the lists before it, whether
+// or not the latest lists still have the word, the most words first.
+const hanziYears: HanziYear[] = [...linked].flatMap(([y, links]) => {
+  /** "old hanzi + new hanzi" → "earlier|later wording" → its row */
+  const swaps = new Map<string, Map<string, HanziYear[3][number]>>();
+  for (const l of links) {
+    const forms = new Map(rewrittenForms(l.from, l.to));
+    const [was, now] = [headHanzi(l.from), headHanzi(l.to)];
+    if (changedFields(l.from, l.to, sound, unpublished).some(([f, k]) => f === 0 && k === 4) && was !== now) forms.set(was, now);
+    const d = dIdx.get(l.to.dialect)!;
+    for (const [a, b] of forms) {
+      for (const [p, q] of hanziSwaps(a, b) ?? []) {
+        const row = getOr(getOr(swaps, p + q, () => new Map()), `${a}|${b}`, (): HanziYear[3][number] => [0, a, b, []]);
+        row[0] ||= latestWord(l.to, b);
+        if (!row[3].includes(d)) row[3].push(d);
+      }
+    }
+  }
+  return [...swaps]
+    .map(([k, rows]): HanziYear => {
+      const [p, q] = [...k] as [string, string];
+      const words = [...rows.values()];
+      for (const w of words) w[3].sort((a, b) => a - b);
+      return [y, p, q, words];
+    })
+    .sort((a, b) => b[3].length - a[3].length || a[1].localeCompare(b[1]));
+});
 
 const yearLists: YearLists[] = [...yearsOf].slice(0, -1).map(([y, ys]) => {
   const cs = groupConcepts(editionEntries.get(y)!);
@@ -464,12 +498,18 @@ const yearLists: YearLists[] = [...yearsOf].slice(0, -1).map(([y, ys]) => {
 
 // 異動紀錄 of every edition with an earlier one (years published as one, under the last year). A concept goes in when one of its entries is new
 // (its level was published before), moved, merged or edited: what makes a record with a change on
-// the site; then all its entries go in, as the record lists every dialect.
+// the site; then all its entries go in, as the record lists every dialect. Different words at one
+// code are apart (splitByWord).
 /** "level|dialect" of the lists each year published */
 const publishedLists = new Map([...editionEntries].map(([y, es]) => [y, new Set(es.map((e) => `${e.level}|${e.dialect}`))]));
 /** earlier entry → the year that continues it */
 const takenIn = new Map<Entry, number>();
 for (const [y, links] of linked) for (const l of links) takenIn.set(l.from, y);
+/** The latest concept an entry continues in (is in), if any. */
+const latestConcept = (e: Entry) => {
+  const l = e.year === Number(year) ? e : latestOf.get(e);
+  return l && conceptOfEntry.get(l)!.ci;
+};
 const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
   const steps = new Map<Entry, HistoryStep[]>();
   for (const l of links) {
@@ -482,14 +522,17 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
     if (!ss.length) return coveredBefore(e);
     return ss.length > 1 || ss.some((s) => s.merged || !stayed(s.entry, e) || s.changes.some(([, k]) => k !== 5));
   };
+  // Entries from different codes were merged, though each stayed (from the old 初級).
+  const merged = (es: Entry[]) => new Set(es.flatMap((e) => (steps.get(e) ?? []).map((s) => `${s.entry.level}|${s.entry.code}`))).size > 1;
   const concepts = groupConcepts(editionEntries.get(y)!)
-    .filter((c) => c.entries.some(changed))
-    .map((c): YearChanges["concepts"][number] => [
-      c.entries[0]!.year,
-      c.level,
-      c.code,
-      c.entries[0]!.category,
-      c.entries.map((e): ChangeEntry => {
+    .flatMap((c) => splitByWord(c.entries, latestConcept))
+    .filter((es) => es.some(changed) || merged(es))
+    .map((es): YearChanges["concepts"][number] => [
+      es[0]!.year,
+      es[0]!.level,
+      es[0]!.code,
+      es[0]!.category,
+      es.map((e): ChangeEntry => {
         // The record shows the text of what changed only (not in a merge, nor a field a list does
         // not publish): the rest is left empty, most of the file otherwise.
         const ss = steps.get(e) ?? [];
@@ -519,11 +562,21 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
   }
   const removed = [...gone.values()]
     .sort(([a], [b]) => a!.level - b!.level || compareCodes(a!.code, b!.code))
-    .map((es): YearChanges["removed"][number] => {
-    const [e] = es as [Entry];
-    const there = snapshots.get(e.year)!.filter((x) => x.level === e.level && x.code === e.code);
-    return [e.year, e.level, e.code, there[0]!.gloss, es.map((x) => [dIdx.get(x.dialect)!, headHanzi(x)]), there.map((x) => dIdx.get(x.dialect)!)];
-  });
+    .flatMap((es) => {
+      const [e] = es as [Entry];
+      const there = splitByWord(snapshots.get(e.year)!.filter((x) => x.level === e.level && x.code === e.code), latestConcept);
+      return there
+        .map((all) => [all.filter((x) => es.includes(x)), all] as const)
+        .filter(([mine]) => mine.length)
+        .map(([mine, all]): YearChanges["removed"][number] => [
+          e.year,
+          e.level,
+          e.code,
+          all[0]!.gloss,
+          mine.map((x) => [dIdx.get(x.dialect)!, headHanzi(x)]),
+          all.map((x) => dIdx.get(x.dialect)!),
+        ]);
+    });
   return { year: y, years: yearsOf.get(y)!, concepts, removed };
 });
 
@@ -605,6 +658,7 @@ mkdirSync(join(OUT, "changes"), { recursive: true });
 for (const c of yearChanges) writeFileSync(join(OUT, "changes", `${c.year}.json`), JSON.stringify(c));
 writeFileSync(join(OUT, "index.json"), JSON.stringify(index));
 writeFileSync(join(OUT, "chars.json"), JSON.stringify(chars));
+writeFileSync(join(OUT, "hanzi.json"), JSON.stringify(hanziYears));
 writeFileSync(join(OUT, "examples.json"), JSON.stringify([...examples.values()]));
 for (const [y, list] of errata) writeFileSync(join(OUT, "errata", `${y}.json`), JSON.stringify(list));
 chunks.forEach((chunk, n) => writeFileSync(join(OUT, "concepts", `${n}.json`), JSON.stringify(chunk)));

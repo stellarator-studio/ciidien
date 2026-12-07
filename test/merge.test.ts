@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignWordIds, formatIds, groupConcepts, parseIds } from "../src/merge.ts";
+import { assignWordIds, formatIds, groupConcepts, parseIds, splitByWord } from "../src/merge.ts";
 import { compareCodes, type DialectId, type Entry, type Level } from "../src/model.ts";
 
 function entry(dialect: DialectId, level: Level, code: string, hanzi: string, pinyin = "x"): Entry {
@@ -56,6 +56,21 @@ describe("groupConcepts", () => {
 
   it("orders codes numerically", () => {
     expect(["10-2", "2-10", "2-9", "2-9-ha"].sort(compareCodes)).toEqual(["2-9", "2-9-ha", "2-10", "10-2"]);
+  });
+});
+
+describe("splitByWord", () => {
+  const e = (dialect: DialectId, hanzi: string, gloss: string): Entry => ({ ...entry(dialect, 2, "5-33", hanzi), gloss });
+  const none = () => undefined;
+  const heads = (groups: Entry[][]) => groups.map((g) => g.map((x) => `${x.dialect} ${x.forms[0]!.hanzi}`));
+  it("puts different words at one code apart", () => {
+    const place = [e("sixian", "生命", "生命"), e("raoping", "蚊仔", "蚊子"), e("raoping", "生命", "生命"), e("zhaoan", "性命", "生命")];
+    expect(heads(splitByWord(place, none))).toEqual([["sixian 生命", "raoping 生命", "zhaoan 性命"], ["raoping 蚊仔"]]);
+  });
+  it("keeps entries together that went on to one later concept, though neither hanzi nor gloss is alike", () => {
+    const place = [e("sixian", "古琢", "滑稽貌"), e("zhaoan", "笑詼", "好笑的樣子，引人發笑")];
+    expect(splitByWord(place, none)).toHaveLength(2);
+    expect(splitByWord(place, () => 7)).toHaveLength(1);
   });
 });
 

@@ -34,11 +34,11 @@ import {
 } from "../src/phonology.ts";
 import type { SiteChars } from "../src/site-data.ts";
 import { groupReadings, readingSimilarity, type CharGroup, type CharReading, type ReadingSimilarity } from "./char-groups.ts";
-import { dialectName, idx, varietyName, wordsById } from "./data.ts";
+import { dialectName, hanziChanges, idx, varietyName, wordsById } from "./data.ts";
 import { BASE, esc, wordHref } from "./html.ts";
 import { pinyinSpan, toneValueHtml } from "./pinyin.ts";
 import { sandhiGraphSvg } from "./sandhi-graph.ts";
-import { chipGroup, placeClass, placeColumns, placeGroups, placeHeads, selectTab, SEP } from "./ui.ts";
+import { chipGroup, oldHanziItem, placeClass, placeColumns, placeGroups, placeHeads, selectTab, SEP } from "./ui.ts";
 
 /** A column of the tables: a dialect, or one of its places (苗栗 六堆 美濃, 新竹 卓蘭 平鎮). */
 interface Place {
@@ -714,6 +714,12 @@ function dialectPanel(c: string, groups: CharGroup[], d: number): string {
     .join("")}</ul>`;
 }
 
+/** The hanzi written before where `c` is now, each with the latest year a list changed it: 「舊用字：濞（115 年度改）」. */
+function oldHanziHtml(c: string): string {
+  const olds = hanziChanges().before.get(c) ?? [];
+  return olds.length ? `<p class="old-hanzi">舊用字：${olds.map((x) => oldHanziItem(x.hanzi, x.year, c)).join("、")}</p>` : "";
+}
+
 /** Each tab of `root` shows its panel when pressed. */
 function setupTabs(root: HTMLElement) {
   root.querySelectorAll<HTMLElement>("[data-tab]").forEach((b) => b.addEventListener("click", () => selectTab(root, b.dataset.tab!)));
@@ -727,7 +733,7 @@ export function charPageHtml(chars: SiteChars, c: string, prefer?: number): { ht
   const rows = readingsOf(chars, c);
   if (!rows.length)
     return {
-      html: `<article class="entry charpage"><h1 class="bigchar">${esc(c)}</h1><p class="status">115 年度詞表的詞裡沒有這個字的讀音。<a href="${BASE}?q=${encodeURIComponent(c)}">搜尋含「${esc(c)}」的詞</a></p></article>`,
+      html: `<article class="entry charpage"><a class="back" href="${BASE}" data-back>← 返回</a><header><h1 class="bigchar">${esc(c)}</h1></header><p class="status">${idx.year} 年度詞表的詞裡沒有這個字的讀音。<a href="${BASE}?q=${encodeURIComponent(c)}">搜尋含「${esc(c)}」的詞</a></p></article>`,
       ready: () => {},
     };
   const groups = groupReadings(rows, similarityOf(chars));
@@ -738,8 +744,7 @@ export function charPageHtml(chars: SiteChars, c: string, prefer?: number): { ht
   const html = `
     <article class="entry charpage">
       <a class="back" href="${BASE}" data-back>← 返回</a>
-      <header><h1 class="bigchar">${esc(c)}</h1></header>
-      <p class="status">115 年度詞表裡這個字的讀音：逐詞對齊漢字與音節而得。讀同一批詞的各腔讀音排成一組，就是這個字各腔對應的讀法；組依詞數排列。地方（六堆、美濃、卓蘭、平鎮）只在讀法和基準不同時列出。</p>
+      <header><h1 class="bigchar">${esc(c)}</h1>${oldHanziHtml(c)}</header>
       <div class="tabs" role="tablist">${tab("all", "全部")}${dialects.map((d) => tab(String(d), dialectName(d))).join("")}</div>
       ${panel("all", allPanel(c, groups))}
       ${dialects.map((d) => panel(String(d), dialectPanel(c, groups, d))).join("")}
@@ -753,9 +758,10 @@ const CARD_WORDS = 2;
 
 /**
  * The 字卡 above the search results for one hanzi: its readings in the dialects `ds` (empty =
- * all) grouped across dialects, a line each with a few of its words, linked to its page.
+ * all) grouped across dialects, a line each with a few of its words, linked to its page. `old`: the
+ * earlier hanzi it shows for (濞, for 鼻's card).
  */
-export function charCardHtml(chars: SiteChars, c: string, ds: Set<number>): string {
+export function charCardHtml(chars: SiteChars, c: string, ds: Set<number>, old = ""): string {
   const rows = readingsOf(chars, c, ds);
   if (!rows.length) return "";
   const groups = groupReadings(rows, similarityOf(chars));
@@ -770,5 +776,5 @@ export function charCardHtml(chars: SiteChars, c: string, ds: Set<number>): stri
     })
     .join("");
   const more = groups.length > CARD_GROUPS ? `<span class="cex">還有 ${groups.length - CARD_GROUPS} 種讀法</span>` : "";
-  return `<a class="charcard" href="${charHref(c)}"><span class="bigchar">${esc(c)}</span><span class="cgs">${lines}${more}</span><span class="go">各腔讀音與詞例 →</span></a>`;
+  return `<a class="charcard" href="${charHref(c)}"><span class="bigchar">${esc(c)}</span><span class="cgs">${old ? `<span class="cex">舊用字「${esc(old)}」今作「${esc(c)}」</span>` : ""}${lines}${more}</span><span class="go">各腔讀音與詞例 →</span></a>`;
 }

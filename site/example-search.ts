@@ -49,6 +49,17 @@ export interface ExampleHit {
   inTranslation: [number, number][];
 }
 
+/** The ranges of several searches of one text as one list: in order, those overlapping joined. */
+function joinRanges(rs: [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const [a, b] of rs.sort((x, y) => x[0] - y[0])) {
+    const last = out.at(-1);
+    if (last && a < last[1]) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
+
 export interface ExampleFilter {
   /** level of a concept */
   levelOf: (ci: number) => number;
@@ -59,18 +70,20 @@ export interface ExampleFilter {
 
 /**
  * Examples having the query, those with it in the Hakka text first, then those with it only in the
- * translation; each part by level, then in concept order.
+ * translation; each part by level, then in concept order. `rewritten`: the query as written now
+ * (site/old-hanzi.ts), looked for in the Hakka text too (頓着 finds 頓著).
  */
-export function searchExamples(examples: SiteExample[], query: string, f: ExampleFilter): ExampleHit[] {
+export function searchExamples(examples: SiteExample[], query: string, f: ExampleFilter, rewritten: string[] = []): ExampleHit[] {
   const q = normalizeQuery(query);
   if (!q) return [];
+  const qs = [q, ...rewritten.map(normalizeQuery)];
   const dialectMask = [...f.dialects].reduce((m, d) => m | (1 << d), 0);
   const inText: ExampleHit[] = [];
   const inTranslation: ExampleHit[] = [];
   for (const x of examples) {
     if (dialectMask && !(x[1] & dialectMask)) continue;
     if (f.levels.size && !f.levels.has(f.levelOf(x[0]))) continue;
-    const t = matchRanges(x[2], q);
+    const t = qs.length > 1 ? joinRanges(qs.flatMap((s) => matchRanges(x[2], s))) : matchRanges(x[2], q);
     const tr = matchRanges(x[3], q);
     if (t.length) inText.push({ example: x, inText: t, inTranslation: tr });
     else if (tr.length) inTranslation.push({ example: x, inText: t, inTranslation: tr });

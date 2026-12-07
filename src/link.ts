@@ -100,16 +100,13 @@ function alikeInPlace(a: Entry, b: Entry, movedOn: boolean): boolean {
 }
 
 /**
- * One entry's main wording is among the other's other wordings, read the same in both
+ * `a`'s main wording is among `b`'s other wordings, read the same in both
  * (漕大雨 coo tai bbu^ → 拚大雨（漕大雨 coo tai bbu^）).
  */
-function sharedWordingReadsAlike(a: Entry, b: Entry): boolean {
+function wordingKept(a: Entry, b: Entry): boolean {
   const norm = (p: string) => p.replace(/\s+/g, " ").trim();
-  const kept = (x: Entry, y: Entry) => {
-    const main = x.forms[0];
-    return !!main && norm(main.pinyin) !== "" && y.forms.slice(1).some((f) => f.hanzi === main.hanzi && norm(f.pinyin) === norm(main.pinyin));
-  };
-  return kept(a, b) || kept(b, a);
+  const main = a.forms[0];
+  return !!main && norm(main.pinyin) !== "" && b.forms.slice(1).some((f) => f.hanzi === main.hanzi && norm(f.pinyin) === norm(main.pinyin));
 }
 
 export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
@@ -136,16 +133,17 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
       .filter((a) => !linkedFrom.has(a))
       .map((a) => ({ a, cs: candidates(a).filter((b) => ok(a, b)) }))
       .filter((p) => p.cs.length);
-    const score = (a: Entry, b: Entry) => (linkedTo.has(b) ? 0 : 4) + (a.level === b.level ? 2 : 0) + (sameReading(a, b) ? 1 : 0) + glossSim(a, b);
+    const score = (a: Entry, b: Entry) => (linkedTo.has(b) ? 0 : 4) + (sameLevel(a, b) ? 2 : 0) + (sameReading(a, b) ? 1 : 0) + glossSim(a, b);
     for (const free of [true, false]) {
       for (const { a, cs } of plans) {
         if (linkedFrom.has(a)) continue;
         // Merging into an entry another one continues needs the meaning, not just the sound, or
-        // the old wording kept with its reading (起胮 + 起𱱿 → 起胮（起𱱿）).
+        // the old wording kept with its reading (起胮 + 起𱱿 → 起胮（起𱱿）); not an entry with the other
+        // only among its wordings (叼【叮（咬）】「叮咬」 is not 咬「咬」), unless its gloss names the old one.
         const mergeable = (b: Entry) =>
           glossSim(a, b) >= 0.5 ||
           (rule === "same word" && sameReading(a, b) && glossSim(a, b) >= 0.3) ||
-          (rule === "alternate" && sharedWordingReadsAlike(a, b));
+          (rule === "alternate" && (wordingKept(a, b) || (wordingKept(b, a) && !!b.mentions?.includes(headHanzi(a)))));
         const pool = cs.filter((b) => linkedTo.has(b) !== free && (free || mergeable(b)));
         if (!pool.length) continue;
         const best = pool.reduce((x, y) => (score(a, y) > score(a, x) ? y : x));
@@ -180,7 +178,7 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
       "alternate",
       olds,
       (a) => [...(byAny.get(headHanzi(a)) ?? []), ...mainIsAnyOf(a)],
-      (a, b) => alike(a, b) || sharedWordingReadsAlike(a, b),
+      (a, b) => alike(a, b) || wordingKept(a, b) || wordingKept(b, a),
     );
   }
 

@@ -7,9 +7,9 @@ import { BASE, ROUTE_CHANGE } from "./html.ts";
 import { UNLEVELED } from "./search.ts";
 
 export interface Route {
-  page: "search" | "entry" | "about" | "lists" | "list" | "analyze" | "errata" | "changes" | "phonology" | "char";
+  page: "search" | "entry" | "about" | "lists" | "list" | "analyze" | "errata" | "changes" | "hanzi" | "phonology" | "char";
   id?: number;
-  /** char page: the hanzi; phonology page: its part (initials, finals, tones) */
+  /** char page: the hanzi; hanzi page: the hanzi whose changes it lists (undefined = all); phonology page: its part (initials, finals, tones) */
   key?: string;
   /** errata page: year (undefined = the latest with errata); lists and changes pages: year (undefined = the latest) */
   year?: number;
@@ -84,6 +84,7 @@ function parseAddress(): Route {
     const num = (k: string) => (params.has(k) && /^\d$/.test(params.get(k)!) ? Number(params.get(k)) : -1);
     return { page: "changes", year: changes, level: num("lv"), dialect: num("d") };
   }
+  if (path === "/hanzi") return { page: "hanzi", key: params.get("c") || undefined };
   const errata = yearPage(path, "errata");
   if (errata !== null) return { page: "errata", year: errata };
   const m = path.match(/^\/list(?:\/(\d{3}))?\/(\d|n)\/(\d)(?:\/(\d))?$/);
@@ -108,6 +109,8 @@ const yearHref = (name: string, y: number) => `${BASE}${name}${y === idx.year ? 
 export const listHref = (l: number, d: number, v = 0, year = idx.year) =>
   `${BASE}list/${year === idx.year ? "" : `${year}/`}${lvParam(l)}/${d}${v ? `/${v}` : ""}`;
 export const listsHref = (y: number) => yearHref("lists", y);
+/** 歷年用字: all, or of the hanzi `c` and those related to it. */
+export const hanziHref = (c?: string) => `${BASE}hanzi${c ? `?c=${encodeURIComponent(c)}` : ""}`;
 export const errataHref = (y: number) => yearHref("errata", y);
 export const changesHref = (y: number, lv = -1, d = -1) => {
   const q = new URLSearchParams();

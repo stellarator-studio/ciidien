@@ -135,7 +135,7 @@ describe("earlier hanzi", () => {
     errataYears: [],
     snapshots: [],
     editions: [],
-    oldHanzi: [[1, "濞水", [0], [112, 114]]],
+    oldHanzi: [[1, "濞水", [0], 115]],
   } as SiteIndex;
   const items = buildIndex(index);
 

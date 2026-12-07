@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { coveredBefore } from "../site/history.ts";
-import { changedFields, hanziSwaps, sameSound } from "../src/history.ts";
+import { conceptHistory, coveredBefore, type HistoryContext, type HistoryInput, type Version } from "../site/history.ts";
+import { changedFields, hanziSwaps, rewrittenForms, sameSound } from "../src/history.ts";
 import type { Entry } from "../src/model.ts";
-import type { Snapshot } from "../src/site-data.ts";
+import type { SiteHistoryStep, Snapshot } from "../src/site-data.ts";
 
 const entry = (headword: string, pinyin: string): Entry => ({
   year: 115,
@@ -125,5 +125,70 @@ describe("coveredBefore", () => {
     expect(coveredBefore(snaps, 114, 0, 2)).toBe(false);
     expect(coveredBefore(snaps, 114, 4, 2)).toBe(true);
     expect(coveredBefore(snaps, 112, 0, 0)).toBe(false);
+  });
+});
+
+describe("conceptHistory", () => {
+  const ctx: HistoryContext = {
+    year: 109,
+    levelName: (l) => ["基礎級", "初級", "中級", "中高級", "高級"][l]!,
+    dialectName: (d) => ["四縣", "海陸", "大埔", "饒平", "詔安"][d]!,
+    snapshots: [[108, [3]], [109, [3]]],
+    editions: [[108], [109]],
+  };
+  const version = (d: number): Version => ({ d, raw: ["頂香火", "x"], gloss: "", examples: [], pos: [], note: "" });
+  const step = (code: string, merged = 0): SiteHistoryStep => [-1, 108, 3, code, merged, [], ["頂香火", "x"]];
+  const input = (steps: SiteHistoryStep[][]): HistoryInput => ({ level: 3, code: "11-64", entries: steps.map((s, d) => ({ version: version(d), steps: s })) });
+  const text = (s: string) => s.replace(/<[^>]+>/g, "");
+
+  it("counts a word other dialects had under another code as merged, for those that had it there", () => {
+    const { records, links } = conceptHistory(input([[step("11-64")], [step("11-63")], [step("11-64")], [step("11-64")], [step("11-63")]]), ctx);
+    const r = records.find((x) => x.place.year === 109)!;
+    expect(r.items.map((x) => [x.of, text(x.html), x.subs])).toEqual([
+      [[1, 4], "合併：108 年度・中高級 11-63（海陸、詔安）、11-64（四縣、大埔、饒平）（無更動）", ["合併"]],
+    ]);
+    expect([...r.dialects]).toEqual([1, 4]);
+    expect(links.map((l) => `${l.from.code} → ${l.to.code}`)).toEqual(["11-64 → 11-64", "11-63 → 11-64"]);
+  });
+
+  it("the code it stayed at is the main line, though more dialects come from the other", () => {
+    const { links } = conceptHistory(input([[step("11-63")], [step("11-63")], [step("11-64")]]), ctx);
+    expect(links.map((l) => l.from.code)).toEqual(["11-64", "11-63"]);
+  });
+
+  it("a word all dialects had under another code only moved; two entries of a dialect are merged", () => {
+    const moved = conceptHistory(input([[step("11-63")], [step("11-63")]]), ctx).records[0]!;
+    expect(moved.items.map((x) => x.subs)).toEqual([["換編號"]]);
+    const merged = conceptHistory(input([[step("11-64"), step("11-70", 1)]]), ctx).records[0]!;
+    expect(merged.items.map((x) => text(x.html))).toEqual(["合併：108 年度・中高級 11-64、11-70（無更動）"]);
+  });
+
+  it("a merge into another code is 換編號 too, one from another level 換級別 only", () => {
+    const merge = (steps: SiteHistoryStep[][]) => conceptHistory(input(steps), ctx).records[0]!.items.map((x) => [text(x.html), x.subs]);
+    expect(merge([[step("11-62")], [step("11-63")]])).toEqual([
+      ["合併：108 年度・中高級 11-62（四縣）、11-63（海陸） → 中高級 11-64（無更動）", ["合併", "換編號"]],
+    ]);
+    const high: SiteHistoryStep = [-1, 108, 4, "3-72", 0, [], ["頂香火", "x"]];
+    expect(merge([[step("11-64")], [high]])).toEqual([["合併：108 年度・中高級 11-64（四縣）、高級 3-72（海陸）（無更動）", ["合併", "換級別"]]]);
+    expect(merge([[step("11-63")], [high]])[0]![1]).toEqual(["合併", "換級別"]);
+  });
+});
+
+describe("rewrittenForms", () => {
+  const of = (...forms: Entry["forms"]): Entry => ({ ...entry(forms[0]!.hanzi, forms[0]!.pinyin), forms });
+
+  it("a wording read the same with hanzi swapped, whatever else changed", () => {
+    const now = of({ hanzi: "冷著", pinyin: "langˊ doˋ" }, { hanzi: "凍著", pinyin: "dung doˋ" });
+    expect(rewrittenForms(of({ hanzi: "寒著", pinyin: "honˇ doˋ" }, { hanzi: "凍着", pinyin: "dung doˋ" }), now)).toEqual([["凍着", "凍著"]]);
+    // Read otherwise, tones included; or kept.
+    expect(rewrittenForms(of({ hanzi: "凍着", pinyin: "dungˊ doˋ" }), now)).toEqual([]);
+    expect(rewrittenForms(of({ hanzi: "凍著", pinyin: "dung doˋ" }), now)).toEqual([]);
+    // One of its readings is enough, ˆ being ^.
+    expect(rewrittenForms(of({ hanzi: "打渾", pinyin: "da\u02C6 von" }), of({ hanzi: "打完", pinyin: "da^ von/van" }))).toEqual([["打渾", "打完"]]);
+  });
+
+  it("in every place that had it", () => {
+    const was = of({ hanzi: "佢兜", pinyin: "gi deuˇ" }, { hanzi: "佢兜", pinyin: "giˋ denˇ", variety: "卓蘭" });
+    expect(rewrittenForms(was, of({ hanzi: "佢兜人", pinyin: "gi deuˇ ngin" }, { hanzi: "佢等", pinyin: "giˋ denˇ", variety: "卓蘭" }))).toEqual([]);
   });
 });

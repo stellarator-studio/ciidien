@@ -78,3 +78,20 @@ describe("dialectsOfBits", () => {
     expect(dialectsOfBits(0b10101)).toEqual([0, 2, 4]);
   });
 });
+
+describe("a query with earlier hanzi", () => {
+  const examples = [
+    [0, 1, "頓著桌角。", "撞到桌角。"],
+    [1, 1, "頓着頭那。", "著急"],
+    [2, 1, "食飯。", "頓著"],
+  ] as SiteExample[];
+  const f = { levelOf: () => 0, levels: new Set<number>(), dialects: new Set<number>() };
+
+  it("finds the text as written now too, not the translation", () => {
+    expect(searchExamples(examples, "頓着", f, ["頓著"]).map((h) => [h.example[0], h.inText])).toEqual([
+      [0, [[0, 2]]],
+      [1, [[0, 2]]],
+    ]);
+    expect(searchExamples(examples, "頓着", f).map((h) => h.example[0])).toEqual([1]);
+  });
+});

@@ -85,6 +85,22 @@ describe("linkYears", () => {
     expect(r.links.map(show)).toEqual(["4/1-94 起胮 → 4/1-94 起胮 same (same place)", "4/1-96 起𱱿 → 4/1-94 起胮 renamed merged (alternate)"]);
   });
 
+  it("does not merge an entry into one that was only among its wordings", () => {
+    const r = linkYears(
+      [a("raoping", 1, "3-88", ["咬"], "咬", "ngauˇ"), a("raoping", 2, "5-34", [{ hanzi: "叼", pinyin: "diauˇ" }, { hanzi: "咬", pinyin: "ngauˇ", variety: "卓蘭" }], "（被蚊蟲）叮咬", "diauˇ")],
+      [b("raoping", 0, "3-34", ["咬"], "咬", "ngauˇ")],
+    );
+    expect(r.removed.map((e) => e.code)).toEqual(["5-34"]);
+  });
+
+  it("follows homographs of the old 初級 by meaning, into 基礎級 as into 初級", () => {
+    const r = linkYears(
+      [entry(110, "zhaoan", 1, "3-20", ["隨"], "帶", "sui"), entry(110, "zhaoan", 1, "18-125", ["隨"], "跟著；馬上", "sui")],
+      [entry(112, "zhaoan", 0, "3-10", ["隨"], "帶", "sui"), entry(112, "zhaoan", 1, "18-87", ["隨"], "跟著；馬上", "sui")],
+    );
+    expect(r.links.map((l) => `${l.from.code} → ${l.to.code}`)).toEqual(["3-20 → 3-10", "18-125 → 18-87"]);
+  });
+
   it("does not merge a homograph of another meaning", () => {
     const r = linkYears(
       [a("sixian", 3, "4-1", ["攪"], "攪拌", "gauˋ"), a("sixian", 4, "9-9", ["攪"], "打擾", "gauˋ")],

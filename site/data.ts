@@ -8,6 +8,7 @@ import { SYNONYM_BIT, type DetailChunk, type ExtraWord, type DetailEntry, type H
 import { makeLexicon, type LexWord, type Lexicon } from "./analyze.ts";
 import type { HistoryContext } from "./history.ts";
 import { BASE } from "./html.ts";
+import { oldHanziTable, type OldHanziTable } from "./old-hanzi.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 
 export const LEVEL_SHORT = ["基礎", "初級", "中級", "中高", "高級"];
@@ -24,8 +25,22 @@ export const wordsByConcept = new Map<number, IndexWord[]>();
 export const extraWords = new Map<number, ExtraWord>();
 /** "concept index|hanzi" → certified word of another concept that an other wording was folded into */
 const foldedInto = new Map<string, IndexWord>();
-/** word ID → its headwords' earlier hanzi (SiteIndex.oldHanzi) */
+/** word ID → its earlier hanzi (SiteIndex.oldHanzi) */
 export const oldHanzi = new Map<number, OldHanzi[]>();
+let byHanzi: Map<string, IndexWord[]> | undefined;
+/** The words written each way, by level, those without one last: built when first asked for. */
+export function wordsByHanzi(): Map<string, IndexWord[]> {
+  if (!byHanzi) {
+    byHanzi = new Map();
+    for (const w of idx.words) pushTo(byHanzi, w[1], w);
+    const rank = (w: IndexWord) => levelsIn(w, new Set())[0] ?? 99;
+    for (const ws of byHanzi.values()) if (ws.length > 1) ws.sort((a, b) => rank(a) - rank(b) || a[0] - b[0]);
+  }
+  return byHanzi;
+}
+let hanziTable: OldHanziTable | undefined;
+/** Earlier hanzi one by one (濞 → 鼻): built when first asked for. */
+export const hanziChanges = () => (hanziTable ??= oldHanziTable(idx));
 /** word ID → [concept, dialect, variety] where it is a local variety's headword but not the dialect's */
 export const varietyHeads = new Map<number, [number, number, number][]>();
 /** word ID → [concept, dialect, lists (bits as in SynonymRow)] where it is in （） beside a headword */
@@ -239,7 +254,7 @@ export function lexiconFor(ds: Set<number>): Lexicon {
       const level = levelIn(w, ds);
       return level === undefined ? [] : [{ id: w[0], hanzi: w[1], level }];
     });
-    // Earlier hanzi of headwords (濞 for 鼻), in the dialects that wrote them so: the word as it is now.
+    // Earlier hanzi of words (濞 for 鼻), in the dialects that wrote them so: the word as it is now.
     for (const [id, hanzi, olds] of idx.oldHanzi) {
       const w = wordsById.get(id);
       const mine = ds.size ? olds.filter((d) => ds.has(d)) : olds;
