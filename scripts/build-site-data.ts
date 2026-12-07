@@ -20,6 +20,9 @@
  *
  * Checks that the fallback font (site/public/fonts, npm run font) has every rare hanzi of data/.
  *
+ * Does nothing when neither what it reads nor what it wrote has changed since the last run
+ * (and the day is the same: the index has the date).
+ *
  * Runs in CI from committed data only (no raw files needed).
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -28,6 +31,7 @@ import { getOr, pushTo } from "../src/collections.ts";
 import { spokenReadings } from "../src/audio.ts";
 import { charReadings } from "../src/char-readings.ts";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
+import { fingerprint } from "../src/fingerprint.ts";
 import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, sameSound, unpublishedIn, type HistoryStep } from "../src/history.ts";
 import { editions, editionYears, linkSnapshots, previousState } from "../src/link.ts";
 import { groupConcepts, parseIds, wordKey } from "../src/merge.ts";
@@ -63,6 +67,16 @@ const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
 const SNAP = join(ROOT, "data/snapshots");
 const OUT = join(ROOT, "site/public/data");
 const FONT_COVERAGE = join(ROOT, "site/public/fonts/han-ext.json");
+/** the hashes of the last run's input and output; not in OUT, which is published */
+const STAMP = join(ROOT, "node_modules/.cache/site-data.txt");
+
+const built = new Date().toISOString().slice(0, 10);
+const input = fingerprint([join(ROOT, "data"), join(ROOT, "src"), new URL(import.meta.url).pathname, FONT_COVERAGE], built);
+const stamp = () => `${input}\n${fingerprint([OUT])}\n`;
+if (existsSync(STAMP) && readFileSync(STAMP, "utf8") === stamp()) {
+  console.log("site data: nothing changed, kept");
+  process.exit(0);
+}
 
 const years = snapshotYears(SNAP);
 const year = years.at(-1);
@@ -555,7 +569,7 @@ if (new Set(cuts.map((c) => c.replaceAll("|", ""))).size !== cuts.length) throw 
 
 const index: SiteIndex = {
   year: Number(year),
-  built: new Date().toISOString().slice(0, 10),
+  built,
   dialects: DIALECTS.map((d) => ({ id: d.id, name: d.name })),
   levels: [...LEVELS],
   categories,
@@ -596,5 +610,11 @@ for (const [y, list] of errata) writeFileSync(join(OUT, "errata", `${y}.json`), 
 chunks.forEach((chunk, n) => writeFileSync(join(OUT, "concepts", `${n}.json`), JSON.stringify(chunk)));
 historyChunks.forEach((chunk, n) => writeFileSync(join(OUT, "history", `${n}.json`), JSON.stringify(chunk)));
 for (const yl of yearLists) writeFileSync(join(OUT, "years", `${yl.year}.json`), JSON.stringify(yl));
-if (audioStale.length) console.warn(`data/audio/${year}.tsv: readings differ from the entry's, played whole (npm run audio-segments): ${audioStale.join(", ")}`);
+if (audioStale.length) {
+  rmSync(STAMP, { force: true }); // so that every run warns
+  console.warn(`data/audio/${year}.tsv: readings differ from the entry's, played whole (npm run audio-segments): ${audioStale.join(", ")}`);
+} else {
+  mkdirSync(dirname(STAMP), { recursive: true });
+  writeFileSync(STAMP, stamp());
+}
 console.log(`site data for ${year}: ${concepts.length} concepts, ${words.length} words, ${chunks.length} detail chunks, ${oldHanzi.length} earlier hanzi, ${Object.keys(chars).length} hanzi read, ${examples.size} examples`);
