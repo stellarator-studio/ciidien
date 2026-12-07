@@ -789,6 +789,10 @@ a.fh {
   font-size: 0.7em;
   transition: transform 0.15s;
 }
+/* A long one wraps beside the ▶, not under it. */
+.source .src-place {
+  max-width: calc(100% - 1.2rem);
+}
 .source details[open] > summary::before {
   transform: rotate(90deg);
 }
