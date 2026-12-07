@@ -17,7 +17,7 @@
     "audio-segments": "tsx scripts/audio-segments.ts",
     "site-data": "tsx scripts/build-site-data.ts",
     "dev": "npm run site-data && vite site",
-    "build": "npm run site-data && vite build site && tsx scripts/build-pages.ts",
+    "build": "npm run site-data && vite build site && tsx scripts/build-pages.ts && tsx scripts/build-offline.ts",
     "preview": "vite preview site",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

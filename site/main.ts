@@ -15,7 +15,8 @@ import { buildIndexWhenIdle, renderSearch, setupFilters, setupSearchBox, syncSea
 import { renderChar, renderPhonology } from "./pages/sounds.ts";
 import { setupToneControls } from "./pinyin.ts";
 import { oldAddress, onRender, parseRoute, render, setupNavigation } from "./route.ts";
-import { $, showStatus } from "./ui.ts";
+import { setupOffline } from "./offline.ts";
+import { $, loadFailed, showStatus } from "./ui.ts";
 import { setupWordTips } from "./wordtip.ts";
 import { setupViews } from "./views.ts";
 import { setupAudio } from "./audio.ts";
@@ -113,7 +114,7 @@ async function boot() {
   try {
     await loadIndex();
   } catch {
-    showStatus("資料載入失敗，請重新整理。");
+    showStatus(loadFailed());
     return;
   }
   // Build the search index once the page is drawn, unless a search needs it first.
@@ -131,6 +132,8 @@ async function boot() {
   await render();
   // The page file's summary is drawn over by now: the next pages show 「載入中…」 again.
   $("#app").removeAttribute("data-ssg");
+  // After the page: keeping its files is not to slow it down.
+  void setupOffline();
 }
 
 void boot();
