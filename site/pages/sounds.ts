@@ -4,7 +4,7 @@ import { cachedOnce, fetchData, hanziChanges } from "../data.ts";
 import { esc } from "../html.ts";
 import { presentHanzi } from "../old-hanzi.ts";
 import { selectedDialects } from "../prefs.ts";
-import { parseRoute } from "../route.ts";
+import { navigate, parseRoute } from "../route.ts";
 import { charCardHtml, charHref, charPageHtml, PHONOLOGY_PARTS, phonologyHtml } from "../sounds.ts";
 import { app, loadForPage } from "../ui.ts";
 import { showView } from "../views.ts";
@@ -73,6 +73,9 @@ export async function renderChar(c: string) {
   document.title = `${c}・單字｜植碘 ciidien`;
   const chars = await loadForPage(loadChars);
   if (!chars) return;
+  // An earlier hanzi the lists no longer read has no page of its own: that of what is written now.
+  const now = chars[c] ? undefined : presentHanzi(hanziChanges(), c).find((x) => chars[x.hanzi]);
+  if (now) return navigate(charHref(now.hanzi), true);
   // With one dialect chosen in the search filter, its tab opens first.
   const ds = selectedDialects();
   const { html, ready } = charPageHtml(chars, c, ds.size === 1 ? [...ds][0] : undefined);

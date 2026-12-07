@@ -651,7 +651,7 @@ button[aria-selected="true"],
 }
 
 /* Under the tags: how a list writes the word in （） beside its headword (詞表寫作「屁（屁卵）」),
-   and 舊用字, its earlier hanzi. */
+   and 舊用字, its earlier hanzi (a hanzi's too, on its page). */
 .meta-note,
 .old-hanzi {
   margin: 0.35rem 0 0;
