@@ -34,7 +34,7 @@ import { expandSteps, historyHtml, placeLabel, versionOf, versionsHtml, type His
 import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
 import { byMeaning, wordsDiffer } from "../meanings.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
-import { app, baseVariety, levelBadge, levelChip, loadForPage, pinyinHtml, posBadge, selectTab, SEP, shownTags, showStatus, varietyTag, wordLink } from "../ui.ts";
+import { app, baseVariety, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, selectTab, SEP, shownTags, showStatus, varietyTag, wordLink } from "../ui.ts";
 import { SUPPLEMENT } from "../search.ts";
 import { timelineHtml } from "../timeline.ts";
 import { showView } from "../views.ts";
@@ -316,7 +316,8 @@ function glossHtml(w: IndexWord, cis: number[], details: DetailEntry[][]): strin
 function oldHanziHtml(id: number): string {
   const rows = oldHanzi.get(id);
   if (!rows?.length) return "";
-  const items = rows.map(([, hanzi, , year]) => `<span class="old-hz">${esc(hanzi)}</span>（${year} 年度改）`);
+  const now = [...wordsById.get(id)![1]];
+  const items = rows.map(([, hanzi, , year]) => oldHanziItem(hanzi, year, now.find((c, i) => c !== [...hanzi][i])!));
   return `<p class="old-hanzi" title="以前的詞表寫法不同、讀音相同（更改用字）；不另立詞條">舊用字：${items.join("、")}</p>`;
 }
 

@@ -5,7 +5,7 @@ import { dialectId, dialectName, headwordOf, idx, latestLists, levelName, levelS
 import { BASE, esc } from "./html.ts";
 import { pinyinSpan } from "./pinyin.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
-import { here } from "./route.ts";
+import { hanziHref, here } from "./route.ts";
 
 export const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 export const app = () => $("#app");
@@ -63,6 +63,10 @@ export const subCard = (labelHtml: string, n: number, body: string) =>
 /** 「詞」 linked to its page, or plain when there is no word to link to. */
 export const wordLink = (id: number | undefined, hanzi: string, cls = "hw", attrs = "") =>
   id ? `<a class="${cls}" href="${BASE}w/${id}"${attrs}>${esc(hanzi)}</a>` : `<span class="${cls}"${attrs}>${esc(hanzi)}</span>`;
+
+/** An earlier writing and the year the lists changed it, linked to the 歷年用字 of `c`, a hanzi that changed. */
+export const oldHanziItem = (hanzi: string, year: number, c: string) =>
+  `<span class="old-hz">${esc(hanzi)}</span>（<a href="${hanziHref(c)}" title="「${esc(c)}」歷年的用字更改">${year} 年度</a>改）`;
 
 /** Buttons or links of a dialect's places joined, the dialect's name under them. */
 export const chipGroup = (name: string, items: string[]) =>

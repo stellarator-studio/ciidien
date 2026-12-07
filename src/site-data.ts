@@ -85,6 +85,13 @@ export const SYNONYM_BIT = 1 << 7;
 export type OldHanzi = [number, string, number[], number];
 
 /**
+ * hanzi.json (歷年用字), one hanzi an edition swapped for another in its words and wordings, read the
+ * same: [edition (its last year), earlier hanzi, hanzi instead, words], each word [word ID of the
+ * latest year it continues as (0 = none), as written before, as the edition writes it, dialect indices].
+ */
+export type HanziYear = [number, string, string, [number, string, string, number[]][]];
+
+/**
  * One year's lists: [year, levels published, lists missing [level, dialect index][] (a level some
  * dialects did not publish that year; left out when none)]
  */

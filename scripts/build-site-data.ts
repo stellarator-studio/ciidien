@@ -11,6 +11,7 @@
  *   years/<year>.json     word lists of each earlier edition, linked to the words they continue as
  *   changes/<year>.json   異動紀錄 of every edition with an earlier one (src/link.ts editions, under
  *                         its last year): its changed concepts and the earlier entries it does not continue
+ *   hanzi.json            歷年用字: the hanzi each edition's words swapped for others
  *
  * Retired word IDs (data/id-aliases.tsv) go into the index so old links still work.
  * Words listed in data/mapping/same-word.tsv (other wordings, or certified headwords of another
@@ -32,7 +33,7 @@ import { spokenReadings } from "../src/audio.ts";
 import { charReadings } from "../src/char-readings.ts";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
 import { fingerprint } from "../src/fingerprint.ts";
-import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, rewrittenForms, sameSound, unpublishedIn, type HistoryStep } from "../src/history.ts";
+import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, hanziSwaps, rewrittenForms, sameSound, unpublishedIn, type HistoryStep } from "../src/history.ts";
 import { editions, editionYears, linkSnapshots, previousState } from "../src/link.ts";
 import { groupConcepts, parseIds, splitByWord, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
@@ -46,6 +47,7 @@ import type {
   HistoryChunk,
   IndexConcept,
   IndexWord,
+  HanziYear,
   OldHanzi,
   PackedHistoryStep,
   PackedYearRow,
@@ -415,6 +417,34 @@ for (const [e, steps] of history) {
 const oldHanzi = [...oldHanziOf.values()].sort((a, b) => a[0] - b[0]);
 for (const [, , ds] of oldHanzi) ds.sort((a, b) => a - b);
 
+// 歷年用字: the hanzi each edition's words and wordings swapped against the lists before it, whether
+// or not the latest lists still have the word, the most words first.
+const hanziYears: HanziYear[] = [...linked].flatMap(([y, links]) => {
+  /** "old hanzi + new hanzi" → "earlier|later wording" → its row */
+  const swaps = new Map<string, Map<string, HanziYear[3][number]>>();
+  for (const l of links) {
+    const forms = new Map(rewrittenForms(l.from, l.to));
+    const [was, now] = [headHanzi(l.from), headHanzi(l.to)];
+    if (changedFields(l.from, l.to, sound, unpublished).some(([f, k]) => f === 0 && k === 4) && was !== now) forms.set(was, now);
+    const d = dIdx.get(l.to.dialect)!;
+    for (const [a, b] of forms) {
+      for (const [p, q] of hanziSwaps(a, b) ?? []) {
+        const row = getOr(getOr(swaps, p + q, () => new Map()), `${a}|${b}`, (): HanziYear[3][number] => [0, a, b, []]);
+        row[0] ||= latestWord(l.to, b);
+        if (!row[3].includes(d)) row[3].push(d);
+      }
+    }
+  }
+  return [...swaps]
+    .map(([k, rows]): HanziYear => {
+      const [p, q] = [...k] as [string, string];
+      const words = [...rows.values()];
+      for (const w of words) w[3].sort((a, b) => a - b);
+      return [y, p, q, words];
+    })
+    .sort((a, b) => b[3].length - a[3].length || a[1].localeCompare(b[1]));
+});
+
 const yearLists: YearLists[] = [...yearsOf].slice(0, -1).map(([y, ys]) => {
   const cs = groupConcepts(editionEntries.get(y)!);
   const cats = categoriesOf(editionEntries.get(y)!);
@@ -628,6 +658,7 @@ mkdirSync(join(OUT, "changes"), { recursive: true });
 for (const c of yearChanges) writeFileSync(join(OUT, "changes", `${c.year}.json`), JSON.stringify(c));
 writeFileSync(join(OUT, "index.json"), JSON.stringify(index));
 writeFileSync(join(OUT, "chars.json"), JSON.stringify(chars));
+writeFileSync(join(OUT, "hanzi.json"), JSON.stringify(hanziYears));
 writeFileSync(join(OUT, "examples.json"), JSON.stringify([...examples.values()]));
 for (const [y, list] of errata) writeFileSync(join(OUT, "errata", `${y}.json`), JSON.stringify(list));
 chunks.forEach((chunk, n) => writeFileSync(join(OUT, "concepts", `${n}.json`), JSON.stringify(chunk)));
