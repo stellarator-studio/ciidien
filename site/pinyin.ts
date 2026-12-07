@@ -4,11 +4,19 @@
  * in the browser; every reading is a `.fp` span carrying its text, dialect and variety, so a new
  * choice redraws them in place.
  */
+import { pushTo } from "../src/collections.ts";
 import type { DialectId } from "../src/model.ts";
-import { pieces, sandhiOfPieces, sandhiPlaces, toneOf, toneSystem, type Piece, type ToneDisplay, type ToneSystem } from "../src/phonology.ts";
+import { pieces, sandhiOfPieces, sandhiPlaces, toneOf, toneSystem, type Piece, type ToneSystem } from "../src/phonology.ts";
 import { BASE, esc, ROUTE_CHANGE } from "./html.ts";
 
 const STORE = "ciidien.tones";
+
+interface ToneDisplay {
+  /** show 調值 (numbers) instead of 調型 (marks) */
+  values: boolean;
+  /** show 連讀變調 (→ the new tone) */
+  sandhi: boolean;
+}
 
 let display: ToneDisplay = load();
 
@@ -21,7 +29,8 @@ function load(): ToneDisplay {
   }
 }
 
-export const toneDisplay = (): ToneDisplay => ({ ...display });
+/** A 調值 as the book writes it: underlined for the short 入聲 of 大埔 and 詔安. */
+export const toneValueHtml = (sys: ToneSystem, value: string, checked: boolean) => (sys.underline && checked ? `<u>${value}</u>` : value);
 
 /** The mark of a 調值 in the system (33 is + where the dialect has no tone of 33), else the number. */
 function markOf(sys: ToneSystem, value: string, checked: boolean): string {
@@ -33,31 +42,28 @@ function markOf(sys: ToneSystem, value: string, checked: boolean): string {
  * A reading's HTML (no wrapper) in dialect `dialect`, variety `variety` ("" = the base). Of several
  * places (「卓蘭、平鎮」) whose 連讀變調 differs, the reading of each after its name.
  */
-export function pinyinInner(p: string, dialect: DialectId, variety = "", opts: ToneDisplay = display): string {
-  if (!opts.values && !opts.sandhi) return esc(p);
+function pinyinInner(p: string, dialect: DialectId, variety: string): string {
+  if (!display.values && !display.sandhi) return esc(p);
   const ps = pieces(p);
-  const places = opts.sandhi ? sandhiPlaces(dialect, variety) : [];
-  if (places.length < 2) return readingIn(ps, dialect, places[0] ?? variety, opts);
+  const places = display.sandhi ? sandhiPlaces(dialect, variety) : [];
+  if (places.length < 2) return readingIn(ps, dialect, places[0] ?? variety);
   const said = new Map<string, string[]>();
-  for (const v of places) {
-    const html = readingIn(ps, dialect, v, opts);
-    said.set(html, [...(said.get(html) ?? []), v]);
-  }
+  for (const v of places) pushTo(said, readingIn(ps, dialect, v), v);
   if (said.size === 1) return [...said.keys()][0]!;
   return [...said].map(([html, vs]) => `<span class="pl"><span class="pln">${esc(vs.join("・"))}</span>${html}</span>`).join(" ");
 }
 
 /** A reading's pieces as one place reads them. */
-function readingIn(ps: Piece[], dialect: DialectId, variety: string, opts: ToneDisplay): string {
+function readingIn(ps: Piece[], dialect: DialectId, variety: string): string {
   const sys = toneSystem(dialect, variety);
-  const changed = opts.sandhi ? sandhiOfPieces(dialect, variety, ps) : [];
+  const changed = display.sandhi ? sandhiOfPieces(dialect, variety, ps) : [];
   return ps
     .map(({ text, syllable: s }, i) => {
       const tone = s && toneOf(sys, s);
       if (!s || !tone) return esc(text);
-      const short = (v: string) => (sys.underline && s.checked ? `<u>${v}</u>` : v);
+      const short = (v: string) => toneValueHtml(sys, v, s.checked);
       const to = changed[i];
-      if (opts.values) return `${esc(s.letters)}<sup class="tv">${short(tone.value)}${to ? `<span class="sd">→${short(to)}</span>` : ""}</sup>`;
+      if (display.values) return `${esc(s.letters)}<sup class="tv">${short(tone.value)}${to ? `<span class="sd">→${short(to)}</span>` : ""}</sup>`;
       if (!to) return esc(text);
       const m = markOf(sys, to, s.checked);
       return `${esc(text)}<sup class="sd${/\d/.test(m) ? " num" : ""}">→${esc(m)}</sup>`;
@@ -69,9 +75,9 @@ function readingIn(ps: Piece[], dialect: DialectId, variety: string, opts: ToneD
 export const pinyinSpan = (p: string, dialect: DialectId, variety = "", cls = "fp") =>
   `<span class="${cls}" data-p="${esc(p)}" data-dl="${dialect}"${variety ? ` data-v="${esc(variety)}"` : ""}>${pinyinInner(p, dialect, variety)}</span>`;
 
-/** Redraw the readings under `root` (after a new choice). */
-export function refreshPinyin(root: ParentNode = document) {
-  root.querySelectorAll<HTMLElement>("[data-p][data-dl]").forEach((x) => {
+/** Redraw every reading (after a new choice). */
+function refreshPinyin() {
+  document.querySelectorAll<HTMLElement>("[data-p][data-dl]").forEach((x) => {
     x.innerHTML = pinyinInner(x.dataset.p!, x.dataset.dl as DialectId, x.dataset.v ?? "");
   });
 }

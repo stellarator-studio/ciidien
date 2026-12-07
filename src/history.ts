@@ -2,7 +2,7 @@
  * Each entry's history: the entries of earlier years it continues (src/link.ts), back as far as
  * the snapshots go, with the fields that changed at each step.
  */
-import { pushTo } from "./collections.ts";
+import { getOr, pushTo } from "./collections.ts";
 import { linkSnapshots } from "./link.ts";
 import { categoryName, headHanzi, type Entry, type SourceFile, type UnpublishedField } from "./model.ts";
 import { pinyinAlternatives, PRIVATE_USE } from "./notation.ts";
@@ -128,7 +128,7 @@ export type SameSound = (dialect: string, a: string, b: string) => boolean;
 export function sameSound(snapshots: Map<number, Entry[]>): SameSound {
   const byDialect = new Map<string, Set<string>>();
   const anywhere = new Map<string, Set<string>>();
-  const add = (m: Map<string, Set<string>>, k: string, r: string) => (m.get(k) ?? m.set(k, new Set()).get(k)!).add(r);
+  const add = (m: Map<string, Set<string>>, k: string, r: string) => getOr(m, k, () => new Set<string>()).add(r);
   for (const es of snapshots.values()) {
     for (const e of es) {
       for (const f of e.forms) {

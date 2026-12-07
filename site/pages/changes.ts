@@ -3,9 +3,9 @@ import { getOr, pushTo } from "../../src/collections.ts";
 import type { YearChanges } from "../../src/site-data.ts";
 import { cached, changeYears, dialectName, editionLabel, fetchData, historyContext, idx, levelShort, listYear, publishedLevels } from "../data.ts";
 import { CHANGE_KINDS, CHANGE_SUBS, conceptHistory, expandSteps, recordItemsHtml, scopeNote, type ChangeClass, type HistoryContext, type HistoryInput, type RecordItem } from "../history.ts";
-import { BASE, esc } from "../html.ts";
+import { esc } from "../html.ts";
 import { changesHref } from "../route.ts";
-import { app, chip, foldCard, loadForPage, SEP, subCard } from "../ui.ts";
+import { app, chip, foldCard, loadForPage, SEP, subCard, wordLink } from "../ui.ts";
 import { showView } from "../views.ts";
 import { listsHead } from "./lists.ts";
 
@@ -71,7 +71,7 @@ export async function renderChanges(year: number | undefined, level: number, d: 
     const rec = recordOf(k);
     if (!rec || !rec.classes.size) return;
     const heads = [...new Map(entries.map(([, h, id]) => [`${h}|${id}`, [h, id] as const])).values()];
-    const hw = heads.map(([h, id]) => (id ? `<a class="hw" href="${BASE}w/${id}">${esc(h)}</a>` : `<span class="hw">${esc(h)}</span>`)).join(SEP);
+    const hw = heads.map(([h, id]) => wordLink(id, h)).join(SEP);
     let any = false;
     // In each class only what is of that class, in each of its subgroups.
     for (const c of CHANGE_KINDS) {

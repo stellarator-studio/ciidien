@@ -82,6 +82,7 @@ header.site {
   gap: 0.25em;
   font-weight: 700;
   font-size: 1.15rem;
+  line-height: 1.2;
   text-decoration: none;
   color: var(--fg);
 }
@@ -102,10 +103,6 @@ header.site {
   grid-row: 1 / 3;
 }
 
-.brand {
-  line-height: 1.2;
-}
-
 .ver {
   color: var(--muted);
   font-size: 0.7rem;
@@ -116,6 +113,8 @@ header.site {
 
 .links {
   flex: none;
+  display: flex;
+  gap: 1rem;
 }
 
 @media (max-width: 40rem) {
@@ -804,11 +803,11 @@ a.fh {
   margin-right: 0.8rem;
 }
 
-.glosses > li {
+.glosses > li,
+.also-list > li {
   padding: 0.3rem 0;
   border-bottom: 1px solid var(--line);
 }
-
 
 .also-head {
   margin-top: 1.2rem;
@@ -852,11 +851,6 @@ a.fh {
   border-radius: 0 var(--radius) var(--radius) 0;
 }
 
-.also-list > li {
-  padding: 0.3rem 0;
-  border-bottom: 1px solid var(--line);
-}
-
 .also-title {
   margin: 0;
 }
@@ -884,11 +878,6 @@ a.fh {
 
 /* ---------------------------------------------------------------- word lists */
 
-.links {
-  display: flex;
-  gap: 1rem;
-}
-
 .lists h1 {
   font-size: 1.5rem;
   margin: 0.4rem 0 0.2rem;
@@ -911,6 +900,7 @@ a.fh {
 .matrix {
   width: 100%;
   border-collapse: collapse;
+  font-size: 0.95rem;
   font-variant-numeric: tabular-nums;
   table-layout: fixed;
 }
@@ -923,10 +913,6 @@ a.fh {
 }
 .matrix col.var {
   width: 2.2em;
-}
-
-.matrix {
-  font-size: 0.95rem;
 }
 
 .matrix th,
@@ -1067,8 +1053,7 @@ a.fh {
 .chip-group .cg-btns > :last-child {
   border-radius: 0 999px 999px 0;
 }
-.chip-group .cg-btns > [aria-current="page"],
-.chip-group .cg-btns > [aria-pressed="true"] {
+.chip-group .cg-btns > :is([aria-current="page"], [aria-pressed="true"]) {
   position: relative;
 }
 .cg-name {
@@ -1610,17 +1595,15 @@ a.fh {
   list-style: disc;
   color: var(--fg);
 }
-.hist-items li {
-  padding: 0.05rem 0;
-}
 /* Grey text, what matters in the text colour: the year and level kept or moved from, 新增, the later text. */
 .hist-items li {
+  padding: 0.05rem 0;
   color: var(--muted);
 }
-.hist-items .hl {
+:is(.hist-items, .errata .fix) .hl {
   color: var(--fg);
 }
-.hist-items .del {
+:is(.hist-items, .errata .fix) .del {
   color: var(--del);
   text-decoration: line-through;
 }
@@ -1761,13 +1744,6 @@ a.fh {
   display: block;
   font-size: 0.85rem;
   color: var(--muted);
-}
-.wordlist.errata .fix .hl {
-  color: var(--fg);
-}
-.wordlist.errata .fix .del {
-  color: var(--del);
-  text-decoration: line-through;
 }
 .wordlist.errata .empty {
   font-size: 0.8rem;
@@ -2268,13 +2244,11 @@ button.cnt.outside {
   text-align: center;
   vertical-align: top;
   padding: 0.45rem 0.25rem;
+  /* Between the 調類, so a tone over two of them (a merger, colspan) shows where it spans. */
+  border-left: 1px solid var(--line);
 }
 .matrix.tonetab thead th {
   text-align: center;
-}
-/* A line between the 調類, so a tone over two of them (a merger, colspan) shows where it spans. */
-.matrix.tonetab td {
-  border-left: 1px solid var(--line);
 }
 .snd-wrap .matrix.tonetab thead th + th {
   box-shadow:
@@ -2355,10 +2329,7 @@ button.tnote::after {
   border-radius: 999px;
   background: var(--accent-soft);
 }
-.matrix.tonetab button.cnt:disabled {
-  background: none;
-}
-.matrix.tonetab button.cnt.outside {
+.matrix.tonetab button.cnt:is(:disabled, .outside) {
   background: none;
 }
 .matrix.tonetab button.cnt[aria-expanded="true"] {

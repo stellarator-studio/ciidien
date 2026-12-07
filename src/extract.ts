@@ -301,7 +301,7 @@ export interface Correction {
 }
 
 /** Apply the corrections of one cell; those whose `from` is not there are reported. */
-export function applyCorrections(cell: string, list: Correction[], issues: string[]): string {
+function applyCorrections(cell: string, list: Correction[], issues: string[]): string {
   let out = cell;
   for (const c of list) {
     if (c.from === "" ? out !== "" : !out.includes(c.from)) {

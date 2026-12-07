@@ -9,6 +9,7 @@
  *
  * Word IDs (data/ids.tsv) are keyed by `wordKey`.
  */
+import { pushTo } from "./collections.ts";
 import { compareCodes, DIALECTS, headHanzi, type DialectId, type Entry, type Level } from "./model.ts";
 import { hanziLength } from "./notation.ts";
 import { formatTsv, parseTsv } from "./tsv.ts";
@@ -41,11 +42,7 @@ const dialectOrder = new Map(DIALECTS.map((d, i) => [d.id, i]));
 
 export function groupConcepts(entries: Entry[]): Concept[] {
   const byKey = new Map<string, Entry[]>();
-  for (const e of entries) {
-    const k = conceptKey(e);
-    if (!byKey.has(k)) byKey.set(k, []);
-    byKey.get(k)!.push(e);
-  }
+  for (const e of entries) pushTo(byKey, conceptKey(e), e);
   const concepts: Concept[] = [];
   for (const [key, list] of byKey) {
     list.sort((a, b) => dialectOrder.get(a.dialect)! - dialectOrder.get(b.dialect)!);

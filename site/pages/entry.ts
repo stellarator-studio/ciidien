@@ -31,9 +31,9 @@ import {
 import { contains, dialectsOfBits, type ExampleHit } from "../example-search.ts";
 import { examplesHtml, examplesUsing, type ExampleRow } from "../examples.ts";
 import { expandSteps, historyHtml, placeLabel, versionOf, versionsHtml, type HistoryInput, type Version } from "../history.ts";
-import { BASE, esc, wordHref } from "../html.ts";
+import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
-import { app, baseVariety, dialectChip, glossText, levelBadge, levelChip, loadForPage, pinyinHtml, posBadge, SEP, shownTags, showStatus, varietyTag } from "../ui.ts";
+import { app, baseVariety, levelBadge, levelChip, loadForPage, pinyinHtml, posBadge, selectTab, SEP, shownTags, showStatus, varietyTag, wordLink } from "../ui.ts";
 import { SUPPLEMENT } from "../search.ts";
 import { showView } from "../views.ts";
 import { clipsOf, exampleClip, playButton, RECORDINGS_SHOWN, recordingsOf, type Recordings } from "../audio.ts";
@@ -65,12 +65,6 @@ function historyInput(ci: number, packed: PackedHistoryStep[][], entries: Detail
 
 /** 「詞」 linked to the word's page, in 「」. */
 const quotedLink = (x: IndexWord) => `「<a href="${BASE}w/${x[0]}">${esc(x[1])}</a>」`;
-
-/** Hanzi of a form, linked to its own word page when it differs from the word being shown. */
-function formHanzi(cis: number[], hanzi: string, shownHanzi: string): string {
-  const w = hanzi !== shownHanzi ? conceptWord(cis, hanzi) : undefined;
-  return w ? `<a class="fh" href="${BASE}w/${w[0]}">${esc(hanzi)}</a>` : `<span class="fh">${esc(hanzi)}</span>`;
-}
 
 /** Forms of several entries, each once, in first-seen order. */
 function mergeForms(lists: SiteForm[][]): SiteForm[] {
@@ -107,7 +101,7 @@ function wordingsHtml(cis: number[], d: number, forms: SiteForm[], wordHanzi: st
   const items = [...groups.values()].flatMap(({ tags, forms: fs }) =>
     fs.map((f, i) => {
       const own = conceptWord(cis, f[0]);
-      const body = own ? `<a class="fh" href="${BASE}w/${own[0]}">${esc(f[0])}</a>` : `<span class="fh">${esc(f[0])}</span> ${readingHtml(f, d, recs)}`;
+      const body = `${wordLink(own?.[0], f[0], "fh")}${own ? "" : ` ${readingHtml(f, d, recs)}`}`;
       // The tags stay on one line with the group's first wording.
       return `${i ? "" : tags.map(varietyTag).join("")}${body}`;
     }),
@@ -141,7 +135,7 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
   // The base's readings: its main forms (another hanzi only for a variant the word folds in) and
   // any synonym written as the word.
   const mains = forms.filter((f) => !f[2] && (!f[3] || f[0] === wordHanzi));
-  const mainHtml = (f: SiteForm) => `${f[0] !== wordHanzi ? `${formHanzi(cis, f[0], wordHanzi)} ` : ""}${readingHtml(f, d, recs, "")}`;
+  const mainHtml = (f: SiteForm) => `${f[0] !== wordHanzi ? `${wordLink(conceptWord(cis, f[0])?.[0], f[0], "fh")} ` : ""}${readingHtml(f, d, recs, "")}`;
   const baseLine = mains.length ? [...new Set(mains.map(mainHtml))].join(SEP) : pinyinHtml(rawPinyin, d);
   const lines = [{ tags: base ? [base] : [], html: baseLine }];
   const varieties = new Map<string, SiteForm[]>();
@@ -295,15 +289,15 @@ function glossHtml(w: IndexWord, cis: number[], details: DetailEntry[][]): strin
   const ownItem = (g: string) => {
     const mine = own.filter((x) => x.g === g);
     const all = [...ownDialects].every((d) => mine.some((x) => x.d === d));
-    return `<li><p class="gloss">${glossText(g)}${all ? "" : chips(mine)}</p></li>`;
+    return `<li><p class="gloss">${linesHtml(g)}${all ? "" : chips(mine)}</p></li>`;
   };
   const otherItem = (g: string) => {
     const parts = new Map<string, { d: number; labels: string[] }[]>();
     for (const x of borrowed.filter((y) => y.g === g)) pushTo(parts, `${x.heads}的${x.alt ? "其他說法" : "詞義"}`, { d: x.d, labels: [dialectName(x.d)] });
     const title = [...parts].map(([key, ds]) => `${key}${chips(ds)}`).join("　");
-    return `<li class="borrowed"><p class="also-title">${title}</p><p class="also-gloss">${glossText(g)}</p></li>`;
+    return `<li class="borrowed"><p class="also-title">${title}</p><p class="also-gloss">${linesHtml(g)}</p></li>`;
   };
-  if (ownGlosses.length === 1 && !otherGlosses.length) return `<p class="gloss">${glossText(ownGlosses[0]!)}</p>`;
+  if (ownGlosses.length === 1 && !otherGlosses.length) return `<p class="gloss">${linesHtml(ownGlosses[0]!)}</p>`;
   return `<ul class="glosses">${[...ownGlosses.map(ownItem), ...otherGlosses.map(otherItem)].join("")}</ul>`;
 }
 
@@ -320,8 +314,9 @@ function oldHanziHtml(id: number): string {
   return `<p class="old-hanzi" title="以前的詞表寫法不同、讀音相同（詞目更改用字）；不另立詞條">舊用字：${items.join("；")}</p>`;
 }
 
-/** The word looked up in 哈客網路學院's 客語辭典. */
-const hakkaDictionaryUrl = (hz: string) => `https://elearning.hakka.gov.tw/hakka/dictionary?keyword=${encodeURIComponent(hz)}`;
+/** A link looking the word up in 哈客網路學院's 客語辭典. */
+const dictionaryLink = (hz: string) =>
+  `<p class="ext-links"><a href="https://elearning.hakka.gov.tw/hakka/dictionary?keyword=${encodeURIComponent(hz)}" target="_blank" rel="noopener">在哈客網辭典查「${esc(hz)}」↗</a></p>`;
 
 /**
  * Where the word is on a list in （） beside another headword, how the list writes it: 詞表寫作
@@ -407,8 +402,7 @@ const exampleTab = (d: number, on: boolean, selected: boolean) =>
 /** Dialect `d`'s tab of the examples shown: its examples, and its 其他例句 (the "tab" event). */
 function selectExampleTab(sec: HTMLElement, d: number) {
   sec.dataset.cur = String(d);
-  sec.querySelectorAll<HTMLButtonElement>(".tabs button").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.tab === String(d))));
-  sec.querySelectorAll<HTMLElement>("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== String(d)));
+  selectTab(sec, String(d));
   sec.dispatchEvent(new CustomEvent("tab"));
 }
 
@@ -452,7 +446,7 @@ async function renderExtraEntry([id, hanzi, ds]: ExtraWord) {
         <p class="meta">${levelChip(SUPPLEMENT)}${ds.map((d) => dialectChip(dialectName(d))).join("")}</p>
         <p class="meta-note">不在認證詞彙表上，是本站依例句補充的詞：例句用到它，詞表沒有收。原資料沒有它的讀音和詞義。</p>
         ${charLinks(hanzi)}
-        <p class="ext-links"><a href="${hakkaDictionaryUrl(hanzi)}" target="_blank" rel="noopener">在哈客網辭典查「${esc(hanzi)}」↗</a></p>
+        ${dictionaryLink(hanzi)}
       </header>
       <section><h2>例句</h2>
         <p class="status">${hits.length ? `用到「${esc(hanzi)}」的例句 ${hits.length} 句` : "沒有例句"}</p>
@@ -576,7 +570,7 @@ export async function renderEntry(id: number, at?: number) {
       <header>
         <h1>${esc(w[1])}</h1>
         ${metaHtml(w, cis)}${oldHanziHtml(id)}${charLinks(w[1])}
-        <p class="ext-links"><a href="${hakkaDictionaryUrl(w[1])}" target="_blank" rel="noopener">在哈客網辭典查「${esc(w[1])}」↗</a></p>
+        ${dictionaryLink(w[1])}
       </header>
       <section><h2>華語詞義</h2>${glossHtml(w, cis, details)}${alsoHtml}</section>
       ${entryExamplesHtml(w, cis, details, at)}

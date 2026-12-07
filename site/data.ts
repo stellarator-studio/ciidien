@@ -54,6 +54,12 @@ export function cached<K, V>(load: (k: K) => Promise<V>): (k: K) => Promise<V> {
     );
 }
 
+/** `cached` for what there is one of. */
+export function cachedOnce<V>(load: () => Promise<V>): () => Promise<V> {
+  const get = cached((_: 0) => load());
+  return () => get(0);
+}
+
 /** Loads index.json and builds the lookups on it. */
 export async function loadIndex(): Promise<void> {
   idx = await fetchData<SiteIndex>("index.json");
@@ -76,7 +82,7 @@ export async function loadIndex(): Promise<void> {
 export const loadChunk = cached((n: number) => fetchData<DetailChunk>(`concepts/${n}.json`));
 
 /** Every example sentence (examples.json): for the example search and the pages of the site's own words. */
-export const loadExamples = ((load) => () => load(0))(cached((_: 0) => fetchData<SiteExample[]>("examples.json")));
+export const loadExamples = cachedOnce(() => fetchData<SiteExample[]>("examples.json"));
 
 export const chunkOf = (ci: number) => Math.floor(ci / idx.chunkSize);
 
@@ -201,7 +207,7 @@ export const levelsIn = (w: IndexWord, ds: Set<number>) =>
  * Lowest level of the word as a headword of the dialects (empty = every dialect); UNLEVELED when
  * those dialects have it only as another wording; undefined when they do not have it.
  */
-export function levelIn(w: IndexWord, ds: Set<number>): number | undefined {
+function levelIn(w: IndexWord, ds: Set<number>): number | undefined {
   const levels = levelsIn(w, ds);
   if (levels.length) return levels[0];
   return dialectsOf(w).some((d) => ds.size === 0 || ds.has(d)) ? UNLEVELED : undefined;

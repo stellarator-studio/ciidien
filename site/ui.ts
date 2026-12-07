@@ -38,7 +38,6 @@ export const SEP = `<span class="sep">・</span>`;
 
 export const levelBadge = (l: number) => `<span class="badge lv${l}" title="${esc(idx.levels[l] ?? "")}">${levelShort(l)}</span>`;
 export const posBadge = (p: string) => `<span class="badge pos">${esc(p)}</span>`;
-export const dialectChip = (label: string) => `<span class="badge dc">${esc(label)}</span>`;
 /** CSS class of a level: lv0…lv4, lvn for words without a level, lvx for the site's own words. */
 export const levelClass = (l: number) => (l === UNLEVELED ? "lvn" : l === SUPPLEMENT ? "lvx" : `lv${l}`);
 /** A level's badge, 未分級 and 本站補充 included. */
@@ -53,7 +52,7 @@ export const levelChip = (l: number) =>
 export const chip = (href: string, label: string, current: boolean, tip = "") =>
   `<a href="${href}"${current ? ` aria-current="page"` : ""}${tip ? ` title="${esc(tip)}"` : ""}>${esc(label)}</a>`;
 
-export const foldCount = (n: number) => `<span class="fold-count">${n}</span>`;
+const foldCount = (n: number) => `<span class="fold-count">${n}</span>`;
 /** A folded card with its heading and count (詞表 categories, 異動紀錄 and 勘誤表 kinds). */
 export const foldCard = (title: string, n: number, body: string) =>
   `<details class="fold-card"><summary><h2>${esc(title)}</h2>${foldCount(n)}</summary>${body}</details>`;
@@ -65,8 +64,9 @@ export const subCard = (labelHtml: string, n: number, body: string) =>
 export const wordLink = (id: number | undefined, hanzi: string, cls = "hw", attrs = "") =>
   id ? `<a class="${cls}" href="${BASE}w/${id}"${attrs}>${esc(hanzi)}</a>` : `<span class="${cls}"${attrs}>${esc(hanzi)}</span>`;
 
-/** Text with its line breaks kept. */
-export const glossText = (g: string) => esc(g).replace(/\n/g, "<br>");
+/** Buttons or links of a dialect's places joined, the dialect's name under them. */
+export const chipGroup = (name: string, items: string[]) =>
+  `<div class="chip-group" role="group" aria-label="${esc(name)}"><div class="cg-btns">${items.join("")}</div><span class="cg-name">${esc(name)}</span></div>`;
 
 /**
  * Buttons or links for every dialect, where a dialect with local varieties is a group of theirs
@@ -77,12 +77,34 @@ export function placeGroups(cls: string, label: string, item: (d: number, v?: nu
   return `<nav class="${cls} places" aria-label="${esc(label)}">${idx.dialects
     .map((x, d) => {
       const vs = idx.varieties[d];
-      if (!vs) return item(d);
-      return `<div class="chip-group" role="group" aria-label="${esc(x.name)}"><div class="cg-btns">${vs
-        .map((_, v) => item(d, v))
-        .join("")}</div><span class="cg-name">${esc(x.name)}</span></div>`;
+      return vs ? chipGroup(x.name, vs.map((_, v) => item(d, v))) : item(d);
     })
     .join("")}</nav>`;
+}
+
+/** Columns of the 詞表 overview and the 音韻 tables: [dialect, variety] (variety 0 = the dialect's base). */
+export const placeColumns = (): [number, number][] =>
+  idx.dialects.flatMap((_, d) => (idx.varieties[d] ?? [undefined]).map((__, v) => [d, v] as [number, number]));
+
+/** Class of a place's column: a dialect's first starts a group (divider line), the others are its local varieties. */
+export const placeClass = (v: number) => (v ? "var" : "grp");
+
+/** The two head rows over placeColumns: a dialect with places over its places' heads; `tip`: a variety's tooltip. */
+export function placeHeads(tip?: (d: number) => string): [string, string] {
+  const dialects = idx.dialects.map((x, d) => {
+    const vs = idx.varieties[d];
+    return vs ? `<th scope="colgroup" colspan="${vs.length}" class="grp">${esc(x.name)}</th>` : `<th scope="col" rowspan="2" class="grp">${esc(x.name)}</th>`;
+  });
+  const places = placeColumns()
+    .filter(([d]) => idx.varieties[d])
+    .map(([d, v]) => `<th scope="col" class="${placeClass(v)}"${v && tip ? ` title="${esc(tip(d))}"` : ""}>${esc(varietyName(d, v))}</th>`);
+  return [dialects.join(""), places.join("")];
+}
+
+/** Show the panel of tab `id` in `root` ([data-tab] buttons, [data-panel] panels). */
+export function selectTab(root: HTMLElement, id: string) {
+  root.querySelectorAll<HTMLElement>("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === id)));
+  root.querySelectorAll<HTMLElement>("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== id));
 }
 
 /** Each dialect's button, pressed when selected (the 分析 page; the search page has placeGroups). */

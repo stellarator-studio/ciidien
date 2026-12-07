@@ -172,7 +172,6 @@ export const SYLLABIC_NOTE = "詔安腔「魚、五、吳」三字讀為「mˋ�
 
 // ------------------------------------------------------------ syllables
 
-export const TONE_MARKS = "ˊˇˋ^+";
 const SYLLABLE = /^([a-z]+)([ˊˇˋ^+]?)$/;
 const INITIAL_SPELLINGS = ["zh", "ch", "sh", "rh", "ng", "bb", "b", "p", "m", "f", "v", "d", "t", "n", "l", "g", "k", "h", "j", "q", "x", "z", "c", "s"];
 
@@ -377,11 +376,8 @@ export function toneOf(sys: ToneSystem, s: Pick<Syllable, "mark" | "checked">): 
 
 // ------------------------------------------------------------ 連讀變調
 
-/**
- * What a tone becomes before another: the new 調值, or undefined (no change). `next` is the
- * following syllable's tone; `s` the syllable itself (詔安 陰入 -b, -d and -ø differ).
- */
-type Rule = (tone: Tone, next: Tone, s: Syllable) => string | undefined;
+/** What a tone becomes before another (`next`): the new 調值, or undefined (no change). */
+type Rule = (tone: Tone, next: Tone) => string | undefined;
 
 const is = (tone: Tone, ...names: ToneName[]) => names.includes(tone.name);
 
@@ -429,11 +425,11 @@ export const SANDHI: Record<string, Rule> = {
     if (is(a, "陰入")) return "5";
     return undefined;
   },
-  zhaoan: (a, b, s) => {
+  zhaoan: (a, b) => {
     // 上聲 → 11，後接上聲 → 55
     if (is(a, "上聲")) return is(b, "上聲") ? "55" : "11";
     // 陰入 -b、-d → 5；-ø（g 韻尾消失）→ 55
-    if (is(a, "陰入")) return s.checked ? "5" : "55";
+    if (is(a, "陰入")) return a.checked ? "5" : "55";
     // 陽平、去聲 → 33；陽入 -b、-d → 3
     if (is(a, "陽平", "陽去")) return "33";
     if (is(a, "陽入")) return "3";
@@ -453,7 +449,7 @@ function sandhiRule(dialect: DialectId, variety: string): Rule | undefined {
 export const sandhiPlaces = (dialect: DialectId, variety: string): string[] => variety.split("、").filter((v) => sandhiRule(dialect, v));
 
 /** 詔安 後字變調 (p. 36): the second syllable changes instead, [first, second, its new 調值]. */
-export const ZHAOAN_LATER: [string, string, string, string][] = [
+const ZHAOAN_LATER: [string, string, string, string][] = [
   ["你人", "henˋ", "nginˋ", "33"],
   ["𠊎人", "ngaiˋ", "nginˋ", "33"],
   ["佢人", "guiˋ", "nginˋ", "33"],
@@ -494,20 +490,13 @@ export function sandhi(dialect: DialectId, variety: string, syllables: string[])
         continue;
       }
     }
-    const v = rule(a, b, parsed[i]!);
+    const v = rule(a, b);
     if (v !== undefined && v !== a.value) out[i] = v;
   }
   return out;
 }
 
-// ------------------------------------------------------------ display
-
-export interface ToneDisplay {
-  /** show 調值 (numbers) instead of 調型 (marks) */
-  values: boolean;
-  /** show 連讀變調 (→ the new tone) */
-  sandhi: boolean;
-}
+// ------------------------------------------------------------ written readings
 
 /** A piece of a written reading: a syllable or what is between them (spaces, /, punctuation). */
 export type Piece = { text: string; syllable?: Syllable };

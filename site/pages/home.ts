@@ -44,7 +44,7 @@ const today = () => new Date().toLocaleDateString("sv");
  * levels `lv` when that leaves any: drawn by a generator seeded with the date, so they are the same
  * all day and the first of 25 are the 5 and the 1.
  */
-export function dailyWords(n: number, ds: Set<number>, lv: Set<number>, date = today()): IndexWord[] {
+function dailyWords(n: number, ds: Set<number>, lv: Set<number>, date = today()): IndexWord[] {
   const listed = idx.words.filter((w) => levelsIn(w, ds).length);
   const ofLevels = listed.filter((w) => levelsIn(w, ds).some((l) => lv.has(l)));
   const pool = lv.size && ofLevels.length ? ofLevels : listed;

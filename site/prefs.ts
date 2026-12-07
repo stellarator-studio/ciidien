@@ -81,7 +81,7 @@ export function saveDailyCount(n: number) {
 
 const RECENT_STORE = "ciidien.recent";
 /** Most words kept as seen lately. */
-export const RECENT_LIMIT = 10;
+const RECENT_LIMIT = 10;
 
 /** The words whose pages were opened lately (IDs), the latest first. */
 export function recentWords(): number[] {

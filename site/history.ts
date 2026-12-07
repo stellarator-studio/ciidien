@@ -7,9 +7,9 @@
  * with what changed in each (src/textdiff.ts), per group of dialects with the same record. The 異動紀錄 page
  * lists the same for every concept of a year. Dialects are marked with chips where not all share it.
  */
-import { pushTo } from "../src/collections.ts";
+import { getOr, pushTo } from "../src/collections.ts";
 import type { DetailEntry, PackedHistoryStep, SiteHistoryStep, Snapshot } from "../src/site-data.ts";
-import { esc, exampleItem } from "./html.ts";
+import { dialectChip, esc, exampleItem, linesHtml } from "./html.ts";
 import { hanziSwaps, typography } from "../src/history.ts";
 import { compareCodes, stayed } from "../src/model.ts";
 import { formatChange, linesChange, readingChange, swapChange, textChange, wholeChange } from "./textdiff.ts";
@@ -18,7 +18,7 @@ import { formatChange, linesChange, readingChange, swapChange, textChange, whole
 const FIELD_NAMES = ["詞目", "讀音", "詞義", "例句", "翻譯", "詞性", "分類", "備註"];
 
 /** Main wording of a source headword: 「𢼛門（搉門）」 → 𢼛門. */
-export const rawMain = (s: string) => s.split(/[（(【]/)[0]!.trim();
+const rawMain = (s: string) => s.split(/[（(【]/)[0]!.trim();
 
 /** Fills in what a packed step shares with the version it became (PackedHistoryStep). */
 export function expandSteps(packed: PackedHistoryStep[], current: { level: number; code: string; raw: [string, string] }): SiteHistoryStep[] {
@@ -58,7 +58,7 @@ export interface Version {
 export const versionOf = (e: DetailEntry): Version => ({ d: e[0], raw: e[6], gloss: e[2], examples: e[3], pos: e[4], note: e[5] });
 
 /** The version of each step: the one it became, with the step's earlier values put back. */
-export function pastVersions(current: Version, steps: SiteHistoryStep[]): Version[] {
+function pastVersions(current: Version, steps: SiteHistoryStep[]): Version[] {
   const out: Version[] = [];
   steps.forEach((s, i) => {
     const p = s[0] < 0 ? current : out[s[0]]!;
@@ -175,10 +175,10 @@ const placeKey = (p: Place) => `${p.year}|${p.level}|${p.code}`;
 export const placeLabel = (ctx: HistoryContext, p: Place) => `${p.year} 年度・${ctx.levelName(p.level)}・${p.code}`;
 
 /** Dialect chips. */
-export const dialectChips = (ctx: HistoryContext, ds: Iterable<number>) =>
+const dialectChips = (ctx: HistoryContext, ds: Iterable<number>) =>
   [...new Set(ds)]
     .sort((a, b) => a - b)
-    .map((d) => `<span class="badge dc">${esc(ctx.dialectName(d))}</span>`)
+    .map((d) => dialectChip(ctx.dialectName(d)))
     .join("");
 
 /** One bullet (html) and the dialects it is about; no dialects = all of the entry's. */
@@ -223,10 +223,7 @@ export interface HistoryRecord {
  */
 export function recordItemsHtml(r: HistoryRecord, ctx: HistoryContext): string {
   const groups = new Map<string, RecordItem[]>();
-  for (const x of r.items) {
-    const k = x.dialects.join(",");
-    pushTo(groups, k, x);
-  }
+  for (const x of r.items) pushTo(groups, x.dialects.join(","), x);
   return [...groups]
     .sort(([a], [b]) => Number(a !== "") - Number(b !== ""))
     .map(
@@ -283,21 +280,17 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
       if (steps.some((s) => s[0] === i)) continue;
       const at = placeOf(i);
       if (!coveredBefore(ctx.snapshots, at.year, at.level, d)) continue;
-      const k = placeKey(at);
-      (added.get(k) ?? added.set(k, { place: at, ds: [] }).get(k)!).ds.push(d);
+      getOr(added, placeKey(at), () => ({ place: at, ds: [] })).ds.push(d);
     }
     steps.forEach((s, i) => {
       const from = placeOf(i);
       const to = placeOf(s[0]);
       const fk = placeKey(from);
-      const p = past.get(fk) ?? past.set(fk, { place: from, merged: true, heads: "", versions: [] }).get(fk)!;
+      const p = getOr(past, fk, () => ({ place: from, merged: true, heads: "", versions: [] }));
       p.versions.push(versions[i]!);
       if (!s[4]) p.merged = false;
-      const tk = placeKey(to);
-      const t = into.get(tk) ?? into.set(tk, { place: to, edges: new Map(), changes: new Map(), dialects: [] }).get(tk)!;
-      const ek = `${fk}|${s[4]}`;
-      const edge = t.edges.get(ek) ?? t.edges.set(ek, { from, merged: !!s[4], dialects: [] }).get(ek)!;
-      edge.dialects.push(d);
+      const t = getOr(into, placeKey(to), () => ({ place: to, edges: new Map(), changes: new Map(), dialects: [] }));
+      getOr(t.edges, `${fk}|${s[4]}`, () => ({ from, merged: !!s[4], dialects: [] })).dialects.push(d);
       if (s[4]) return;
       // Changes count along the main line only: a merged entry was another word.
       t.dialects.push(d);
@@ -305,13 +298,10 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
       for (const [f, kind] of s[5]) {
         if (kind === 5) continue; // a field one of the lists does not publish
         const [name, cls] = change(f, kind);
-        const ch = t.changes.get(name) ?? t.changes.set(name, { field: f, kind, cls, ds: [], texts: new Map() }).get(name)!;
+        const ch = getOr(t.changes, name, () => ({ field: f, kind, cls, ds: [], texts: new Map() }));
         ch.ds.push(d);
         const text = DETAILED[f]?.[0];
-        if (c.detail && text) {
-          const k = `${text(versions[i]!)}\0${text(later)}`;
-          pushTo(ch.texts, k, d);
-        }
+        if (c.detail && text) pushTo(ch.texts, `${text(versions[i]!)}\0${text(later)}`, d);
       }
     });
   }
@@ -336,7 +326,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
     const unchanged = dialects.length > 0 && !changes.size ? "（無更動）" : "";
     const byItem = new Map<string, RecordItem & { rank: number }>();
     const add = (d: number, rank: number, html: string, cls?: ChangeClass, subs?: string[]) =>
-      (byItem.get(html) ?? byItem.set(html, { dialects: [], html, rank, cls, subs }).get(html)!).dialects.push(d);
+      getOr(byItem, html, () => ({ dialects: [], html, rank, cls, subs })).dialects.push(d);
     for (const d of all) {
       const mine = list.filter((e) => e.dialects.includes(d));
       if (!mine.length) {
@@ -422,22 +412,18 @@ export function versionsHtml(ctx: HistoryContext, heading: string, versions: Ver
     });
     return `<dt>${esc(title)}</dt><dd>${rows.join("")}</dd>`;
   };
-  const text = (s: string) => esc(s).replace(/\n/g, "<br>");
   const examples = (v: Version) =>
     `<ul class="orig-ex">${v.examples
-      .map(([t, , tag]) => exampleItem(text(t), tag))
+      .map(([t, , tag]) => exampleItem(linesHtml(t), tag))
       .join("")}</ul>`;
-  const meaning = `${field("詞性", (v) => v.pos.join("、"), (v) => esc(v.pos.join("、")))}${field("詞義", (v) => v.gloss, (v) => text(v.gloss))}${field(
+  const meaning = `${field("詞性", (v) => v.pos.join("、"), (v) => esc(v.pos.join("、")))}${field("詞義", (v) => v.gloss, (v) => linesHtml(v.gloss))}${field(
     "備註",
     (v) => v.note,
-    (v) => text(v.note),
+    (v) => linesHtml(v.note),
   )}`;
   // Per dialect: headword, reading, examples.
   const byDialect = new Map<string, Version[]>();
-  for (const v of vs) {
-    const k = JSON.stringify([v.raw, v.examples.map(([t, , tag]) => [t, tag])]);
-    pushTo(byDialect, k, v);
-  }
+  for (const v of vs) pushTo(byDialect, JSON.stringify([v.raw, v.examples.map(([t, , tag]) => [t, tag])]), v);
   const dialects = [...byDialect.values()]
     .map((g) => {
       const v = g[0]!;

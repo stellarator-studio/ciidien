@@ -99,7 +99,7 @@ export function makeLexicon(words: LexWord[], cuts: string[] = []): Lexicon {
 }
 
 /** Lowest certified level of the words, or UNLEVELED when none is certified (SUPPLEMENT when all are the site's own). */
-export function lowestLevel(words: LexWord[]): number {
+function lowestLevel(words: LexWord[]): number {
   const certified = words.map((w) => w.level).filter((l) => l >= 0);
   if (certified.length) return Math.min(...certified);
   return words.length && words.every((w) => w.level === SUPPLEMENT) ? SUPPLEMENT : UNLEVELED;

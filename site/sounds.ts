@@ -7,8 +7,8 @@
  * (site/char-groups.ts), with the words read so. 字卡: those groups in short, above the search
  * results for one hanzi.
  */
-import { pushTo } from "../src/collections.ts";
-import type { DialectId, Variety } from "../src/model.ts";
+import { getOr, pushTo } from "../src/collections.ts";
+import type { DialectId } from "../src/model.ts";
 import {
   finalRow,
   FINAL_NOTES,
@@ -26,21 +26,16 @@ import {
   columnOf,
   type Column,
   type SoundRow,
+  type Syllable,
   type Tone,
   type ToneSystem,
 } from "../src/phonology.ts";
 import type { SiteChars } from "../src/site-data.ts";
 import { groupReadings, readingSimilarity, type CharGroup, type CharReading, type ReadingSimilarity } from "./char-groups.ts";
+import { dialectName, idx, varietyName, wordsById } from "./data.ts";
 import { BASE, esc, wordHref } from "./html.ts";
-import { pinyinSpan } from "./pinyin.ts";
-
-export interface SoundsContext {
-  dialects: { id: DialectId; name: string }[];
-  varieties: Record<number, Variety[]>;
-  chars: SiteChars;
-  /** a word's hanzi by ID (undefined: not a word of the latest year) */
-  wordHanzi: (id: number) => string | undefined;
-}
+import { pinyinSpan, toneValueHtml } from "./pinyin.ts";
+import { placeClass, placeColumns, placeGroups, placeHeads, selectTab, SEP } from "./ui.ts";
 
 /** A column of the tables: a dialect, or one of its places (苗栗 六堆 美濃, 新竹 卓蘭 平鎮). */
 interface Place {
@@ -58,27 +53,16 @@ interface Place {
   tones: ToneSystem;
 }
 
-function placesOf(ctx: SoundsContext): Place[] {
-  return ctx.dialects.flatMap((x, d) => {
-    const vs = ctx.varieties[d];
-    return (vs ?? [undefined]).map((y, v): Place => {
-      const variety = v && y ? y.name : "";
-      return {
-        d,
-        v,
-        dialect: x.id,
-        name: y ? `${x.name}・${y.name}` : x.name,
-        short: y ? y.name : x.name,
-        variety,
-        column: columnOf(x.id, variety),
-        tones: toneSystem(x.id, variety),
-      };
-    });
+const placesOf = (): Place[] =>
+  placeColumns().map(([d, v]) => {
+    const { id, name } = idx.dialects[d]!;
+    const place = varietyName(d, v);
+    const variety = v ? place : "";
+    return { d, v, dialect: id, name: place ? `${name}・${place}` : name, short: place || name, variety, column: columnOf(id, variety), tones: toneSystem(id, variety) };
   });
-}
 
 export const charHref = (c: string) => `${BASE}c/${encodeURIComponent(c)}`;
-export const phonologyHref = (part?: PhonologyPart) => `${BASE}phonology${part ? `/${part}` : ""}`;
+const phonologyHref = (part?: PhonologyPart) => `${BASE}phonology${part ? `/${part}` : ""}`;
 
 const BOOK = "客委會《115年基礎級暨初級詞彙》書前之〈臺灣客語拼音方案〉與〈客語變調規則〉";
 
@@ -238,30 +222,36 @@ type SoundIndex = Map<string, Map<string, Set<string>>>;
 
 let soundIndexCache: { chars: SiteChars; places: Place[]; ix: SoundIndex } | undefined;
 
-function soundIndex(ctx: SoundsContext): { places: Place[]; ix: SoundIndex } {
-  if (soundIndexCache?.chars === ctx.chars) return soundIndexCache;
-  const places = placesOf(ctx);
+const addHanzi = (ix: SoundIndex, key: string, c: string, reading: string) =>
+  getOr(getOr(ix, key, () => new Map<string, Set<string>>()), c, () => new Set<string>()).add(reading);
+
+/** A syllable's tone as a key: `t<index in the place's tones>`, or `tx:<v|vd><mark>` outside the book. */
+function toneKey(p: Place, s: Syllable): string {
+  const t = toneOf(p.tones, s);
+  return t ? `t${p.tones.tones.indexOf(t)}` : `tx:${rhyme(s)}${s.mark}`;
+}
+
+/** v, or vd for a checked syllable (入聲), as the book writes the tones. */
+const rhyme = (x: { checked: boolean }) => (x.checked ? "vd" : "v");
+
+function soundIndex(chars: SiteChars): { places: Place[]; ix: SoundIndex } {
+  if (soundIndexCache?.chars === chars) return soundIndexCache;
+  const places = placesOf();
   const at = new Map(places.map((p, i) => [`${p.d}|${p.v}`, i]));
   const ix: SoundIndex = new Map();
-  const add = (key: string, c: string, r: string) => {
-    const m = ix.get(key) ?? ix.set(key, new Map()).get(key)!;
-    (m.get(c) ?? m.set(c, new Set()).get(c)!).add(r);
-  };
-  for (const [c, rs] of Object.entries(ctx.chars)) {
+  for (const [c, rs] of Object.entries(chars)) {
     for (const [d, v, r] of rs) {
       const pi = at.get(`${d}|${v}`);
       const s = parseSyllable(r);
       if (pi === undefined || !s) continue;
       const ini = initialRow(s);
-      add(`${pi}|${ini ? `i${ini.no}` : `ix:${s.initial}`}`, c, r);
       const fin = finalRow(s);
-      add(`${pi}|${fin ? `${fin.table === "final" ? "f" : "y"}${fin.row.no}` : `fx:${s.final}`}`, c, r);
-      const tones = places[pi]!.tones;
-      const t = toneOf(tones, s);
-      add(`${pi}|${t ? `t${tones.tones.indexOf(t)}` : `tx:${s.checked ? "vd" : "v"}${s.mark}`}`, c, r);
+      addHanzi(ix, `${pi}|${ini ? `i${ini.no}` : `ix:${s.initial}`}`, c, r);
+      addHanzi(ix, `${pi}|${fin ? `${fin.table === "final" ? "f" : "y"}${fin.row.no}` : `fx:${s.final}`}`, c, r);
+      addHanzi(ix, `${pi}|${toneKey(places[pi]!, s)}`, c, r);
     }
   }
-  soundIndexCache = { chars: ctx.chars, places, ix };
+  soundIndexCache = { chars, places, ix };
   return soundIndexCache;
 }
 
@@ -307,23 +297,6 @@ function setupCounts(root: HTMLElement, lookup: (key: string) => Map<string, Set
 
 // ------------------------------------------------------------ tables
 
-/** The column heads, as in the 詞表 overview: a dialect with places over its places' heads. */
-function placeHead(ctx: SoundsContext, places: Place[], corner: string): string {
-  const head1 = ctx.dialects
-    .map((x, d) => {
-      const vs = ctx.varieties[d];
-      return vs ? `<th scope="colgroup" colspan="${vs.length}" class="grp">${esc(x.name)}</th>` : `<th scope="col" rowspan="2" class="grp">${esc(x.name)}</th>`;
-    })
-    .join("");
-  const head2 = places
-    .filter((p) => ctx.varieties[p.d])
-    .map((p) => `<th scope="col" class="${p.v ? "var" : "grp"}">${esc(p.short)}</th>`)
-    .join("");
-  return `<thead><tr><th rowspan="2" class="corner">${corner}</th>${head1}</tr><tr>${head2}</tr></thead>`;
-}
-
-const colClass = (p: Place) => (p.v ? "var" : "grp");
-
 /** The spelling of a row: 「v」 with 詔安's 「bb」, 「ng(i) [ȵ]」. */
 function spellHtml(r: SoundRow): string {
   const alt = Object.entries(r.spellIn ?? {}).map(([, x]) => x);
@@ -332,12 +305,12 @@ function spellHtml(r: SoundRow): string {
 
 /** A table of sounds: the book's rows, then groups (成音節輔音, 表外). */
 function soundTable(
-  ctx: SoundsContext,
   places: Place[],
   ix: SoundIndex,
   corner: string,
   groups: { title?: string; outside?: boolean; rows: { key: string; th: string; label: string; row?: SoundRow }[] }[],
 ): string {
+  const [dialects, varieties] = placeHeads();
   const body = groups
     .filter((g) => g.rows.length)
     .map(
@@ -350,19 +323,17 @@ function soundTable(
                   const k = `${pi}|${key}`;
                   const inBook = !!row && hasSound(row, p.column);
                   const n = count(ix, k);
-                  if (!n && !inBook) return `<td class="none ${colClass(p)}">—</td>`;
-                  return `<td class="${colClass(p)}">${countButton(ix, k, `${p.name}・${row?.spellIn?.[p.column] ?? label}`, !inBook)}</td>`;
+                  if (!n && !inBook) return `<td class="none ${placeClass(p.v)}">—</td>`;
+                  return `<td class="${placeClass(p.v)}">${countButton(ix, k, `${p.name}・${row?.spellIn?.[p.column] ?? label}`, !inBook)}</td>`;
                 })
                 .join("")}</tr>`,
           )
           .join("")}`,
     )
     .join("");
-  return `<div class="snd-wrap"><table class="matrix sounds"><colgroup><col class="sp">${places.map((p) => `<col class="${colClass(p)}">`).join("")}</colgroup>${placeHead(
-    ctx,
-    places,
-    corner,
-  )}<tbody>${body}</tbody></table></div>`;
+  return `<div class="snd-wrap"><table class="matrix sounds"><colgroup><col class="sp">${places.map((p) => `<col class="${placeClass(p.v)}">`).join(
+    "",
+  )}</colgroup><thead><tr><th rowspan="2" class="corner">${corner}</th>${dialects}</tr><tr>${varieties}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 /** Sounds the lists read that no row of the book has: keys `<prefix><spelling>`, most hanzi first. */
@@ -384,29 +355,24 @@ const noteButton = (title: string, note: string) =>
   `<button type="button" class="tnote" data-note="${esc(note)}" data-title="${esc(title)}" aria-label="${esc(title)} 的備註">i</button>`;
 
 /** 表四, a row per place: each tone's mark and value (over two columns where they are one), its hanzi. */
-function toneTable(ctx: SoundsContext, places: Place[], ix: SoundIndex): string {
+function toneTable(places: Place[], ix: SoundIndex): string {
   const outside = places.map((_, pi) => [...ix.keys()].filter((k) => k.startsWith(`${pi}|tx:`)));
   const anyOutside = outside.some((ks) => ks.length);
   const toneHtml = (p: Place, pi: number, t: Tone) => {
-    const value = p.tones.underline && t.checked ? `<u>${t.value}</u>` : t.value;
     const name = t.name !== TONE_COLUMNS[t.column - 1] && t.name !== "去聲" ? t.name : "";
     // What sets the tone apart (超陰平, 上去合併 …), on a card (site/wordtip.ts).
     const note = [name && `${TONE_COLUMNS[t.column - 1]}之外另有${name}`, t.note].filter(Boolean).join("，");
-    const tone = `${t.checked ? "vd" : "v"}${t.mark} ${t.value}`;
-    return `<div class="tn"><span class="tl"><span class="tm"><span class="vp">${t.checked ? "vd" : "v"}</span>${esc(t.mark) || "&nbsp;"}</span><span class="tvl">${value}</span>${
-      note ? noteButton(`${p.name}・${t.name} ${tone}`, note) : ""
-    }</span>${countButton(ix, `${pi}|t${p.tones.tones.indexOf(t)}`, `${p.name}・${t.name} ${tone}`)}</div>`;
+    const label = `${p.name}・${t.name} ${rhyme(t)}${t.mark} ${t.value}`;
+    return `<div class="tn"><span class="tl"><span class="tm"><span class="vp">${rhyme(t)}</span>${esc(t.mark) || "&nbsp;"}</span><span class="tvl">${toneValueHtml(p.tones, t.value, t.checked)}</span>${
+      note ? noteButton(label, note) : ""
+    }</span>${countButton(ix, `${pi}|t${p.tones.tones.indexOf(t)}`, label)}</div>`;
   };
   const rows = places.map((p, pi) => {
     const cells: string[] = [];
     for (let c = 1; c <= TONE_COLUMNS.length; ) {
       const ts = p.tones.tones.filter((t) => t.column === c);
       const span = Math.max(1, ...ts.map((t) => t.span));
-      cells.push(
-        ts.length
-          ? `<td${span > 1 ? ` colspan="${span}"` : ""}>${ts.map((t) => toneHtml(p, pi, t)).join("")}</td>`
-          : `<td class="none">—</td>`,
-      );
+      cells.push(ts.length ? `<td${span > 1 ? ` colspan="${span}"` : ""}>${ts.map((t) => toneHtml(p, pi, t)).join("")}</td>` : `<td class="none">—</td>`);
       c += span;
     }
     if (anyOutside)
@@ -417,10 +383,9 @@ function toneTable(ctx: SoundsContext, places: Place[], ix: SoundIndex): string 
         }).join("") || "—"}</td>`,
       );
     // A place of a dialect with places: the dialect small over it (四縣 / 六堆).
-    const dialect = p.short === p.name ? "" : p.name.slice(0, -p.short.length - 1);
-    const first = !pi || places[pi - 1]!.d !== p.d;
-    const th = `${dialect ? `<span class="pd">${esc(dialect)}</span>` : ""}<span class="pv">${esc(p.short)}</span>`;
-    return `<tr${first && pi ? ` class="dstart"` : ""}><th scope="row" title="${esc(p.name)}">${th}</th>${cells.join("")}</tr>`;
+    const th = `${p.short === p.name ? "" : `<span class="pd">${esc(dialectName(p.d))}</span>`}<span class="pv">${esc(p.short)}</span>`;
+    const dstart = pi > 0 && places[pi - 1]!.d !== p.d;
+    return `<tr${dstart ? ` class="dstart"` : ""}><th scope="row" title="${esc(p.name)}">${th}</th>${cells.join("")}</tr>`;
   });
   return `<div class="snd-wrap"><table class="matrix tonetab"><thead><tr><th class="corner">調類</th>${TONE_COLUMNS.map((c) => `<th scope="col">${c}</th>`).join("")}${
     anyOutside ? `<th scope="col" class="grp"><span class="badge out">表外</span></th>` : ""
@@ -442,27 +407,26 @@ function toneNotes(places: Place[]): string {
 }
 
 /** The rules of each dialect or place they are known for, a tab each. */
-function sandhiHtml(ctx: SoundsContext): string {
+function sandhiRules(): string {
   const ids = Object.keys(SANDHI_RULES);
   const ex = (r: SandhiPart, [h, p]: Example) => `<div class="sx"><span class="sxh">${esc(h)}</span>${pinyinSpan(p, r.dialect, r.variety)}</div>`;
-  const name = (r: SandhiPart) => (r.variety ? `${ctx.dialects.find((x) => x.id === r.dialect)?.name ?? ""}（${r.variety}）` : toneSystem(r.dialect).name);
+  const ruleList = (items: string[]) => `<ul class="rules">${items.join("")}</ul>`;
+  const rule = (text: string, examples: string[]) => `<li><p class="rule">${esc(text)}</p><div class="rex">${examples.join("")}</div></li>`;
   const panel = (id: string, i: number) => {
     const r = SANDHI_RULES[id]!;
-    return `<div data-panel="${id}"${i ? " hidden" : ""}>${r.intro ? `<p class="note">${esc(r.intro)}</p>` : ""}<ul class="rules">${r.rules
-      .map((x) => `<li><p class="rule">${esc(x.text)}</p><div class="rex">${x.examples.map((e) => ex(r, e)).join("")}</div></li>`)
-      .join("")}</ul>${
-      r.unruled?.length
-        ? `<h3>網站不計算的變調</h3><ul class="rules">${r.unruled
-            .map(
-              (u) =>
-                `<li><p class="rule">${esc(u.text)}</p><div class="rex wide">${u.examples
-                  .map(([h, a, b]) => `<div class="sx"><span class="sxh">${esc(h)}</span><span class="fp">${esc(a)}<span class="to">→</span>${esc(b)}</span></div>`)
-                  .join("")}</div></li>`,
-            )
-            .join("")}</ul>`
-        : ""
-    }${r.source ? `<p class="note">資料來源：<a href="${esc(r.source.url)}">${esc(r.source.text)}</a></p>` : ""}</div>`;
+    const unruled = (r.unruled ?? []).map((u) =>
+      rule(
+        u.text,
+        u.examples.map(([h, a, b]) => `<div class="sx"><span class="sxh">${esc(h)}</span><span class="fp">${esc(a)}<span class="to">→</span>${esc(b)}</span></div>`),
+      ),
+    );
+    return `<div data-panel="${id}"${i ? " hidden" : ""}>${r.intro ? `<p class="note">${esc(r.intro)}</p>` : ""}${ruleList(
+      r.rules.map((x) => rule(x.text, x.examples.map((e) => ex(r, e)))),
+    )}${unruled.length ? `<h3>網站不計算的變調</h3>${ruleList(unruled)}` : ""}${
+      r.source ? `<p class="note">資料來源：<a href="${esc(r.source.url)}">${esc(r.source.text)}</a></p>` : ""
+    }</div>`;
   };
+  const name = (r: SandhiPart) => (r.variety ? `${idx.dialects.find((x) => x.id === r.dialect)!.name}（${r.variety}）` : toneSystem(r.dialect).name);
   return `<div class="tabs" role="tablist">${ids
     .map((id, i) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${i === 0}">${esc(name(SANDHI_RULES[id]!))}</button>`)
     .join("")}</div>${ids.map(panel).join("")}`;
@@ -477,17 +441,20 @@ export const PHONOLOGY_PARTS = [
 export type PhonologyPart = (typeof PHONOLOGY_PARTS)[number]["id"];
 
 /** The 音韻 page's part `part` (聲調 has 聲調對應 and 連讀變調 too), under its tabs. */
-export function phonologyHtml(ctx: SoundsContext, part: PhonologyPart): { html: string; ready: (root: HTMLElement) => void } {
-  const { places, ix } = soundIndex(ctx);
+export function phonologyHtml(chars: SiteChars, part: PhonologyPart): { html: string; ready: (root: HTMLElement) => void } {
+  const { places, ix } = soundIndex(chars);
   const placePicker = (side: string, label: string) =>
-    `<div class="tc-pick" data-side="${side}"><span class="filter-label">${label}</span>${placeButtons(ctx, places, label)}</div>`;
+    `<div class="tc-pick" data-side="${side}"><span class="filter-label">${label}</span>${placeGroups("dialects", label, (d, v = 0) => {
+      const i = places.findIndex((p) => p.d === d && p.v === v);
+      return `<button type="button" data-p="${i}" title="${esc(places[i]!.name)}">${esc(places[i]!.short)}</button>`;
+    })}</div>`;
   const tabs = `<nav class="page-tabs" aria-label="音韻">${PHONOLOGY_PARTS.map(
     (p) => `<a href="${phonologyHref(p.id)}"${p.id === part ? ` aria-current="page"` : ""}>${p.name}</a>`,
   ).join("")}</nav>`;
   const body =
     part === "initials"
       ? `<section>
-        ${soundTable(ctx, places, ix, "聲母", [
+        ${soundTable(places, ix, "聲母", [
           { rows: bookRows(INITIALS, "i") },
           { title: "表外", outside: true, rows: outsideRows(ix, "ix:", (s) => s || "ø") },
         ])}
@@ -495,7 +462,7 @@ export function phonologyHtml(ctx: SoundsContext, part: PhonologyPart): { html: 
       </section>`
       : part === "finals"
         ? `<section>
-        ${soundTable(ctx, places, ix, "韻母", [
+        ${soundTable(places, ix, "韻母", [
           { rows: bookRows(FINALS, "f") },
           { title: "成音節輔音", rows: bookRows(SYLLABIC, "y") },
           { title: "表外", outside: true, rows: outsideRows(ix, "fx:", (s) => s) },
@@ -503,7 +470,7 @@ export function phonologyHtml(ctx: SoundsContext, part: PhonologyPart): { html: 
         ${notesHtml([...FINAL_NOTES, SYLLABIC_NOTE])}
       </section>`
         : `<section><h2>各腔聲調</h2>
-        ${toneTable(ctx, places, ix)}
+        ${toneTable(places, ix)}
         <p class="note">v 表舒聲韻音節，vd 表入聲韻音節（-b、-d、-g 結尾）；高平調（55）及高促調（5）的調型省略不標。大埔、詔安入聲調值下加底線，表調值之短促。<span class="tnote demo" aria-hidden="true">i</span> 是這個聲調的備註，點選顯示。</p>
         ${toneNotes(places)}
       </section>
@@ -515,7 +482,7 @@ export function phonologyHtml(ctx: SoundsContext, part: PhonologyPart): { html: 
       </section>
       <section><h2>連讀變調</h2>
         <p class="note">「聲調」選單（搜尋框旁）開啟「變調」後，全站的讀音依這些規則標出前字變調（→ 變調後）。六堆、美濃書中沒有規則，不計算；卓蘭、平鎮書中也沒有，另依教育部《臺灣客語辭典》的文章，只用在詞表【】中另外標音的讀音，兩地讀音相同而變調不同時分別標出。看的是同一個說法裡相連的音節；斜線、標點隔開的不算相連。</p>
-        ${sandhiHtml(ctx)}
+        ${sandhiRules()}
       </section>`;
   const html = `
     <article class="lists phonology">
@@ -538,7 +505,7 @@ export function phonologyHtml(ctx: SoundsContext, part: PhonologyPart): { html: 
       // 聲調對應: 四縣 to 海陸 first; picking the place on the other side swaps the two.
       const pick = { from: 0, to: places.findIndex((p) => p.d === 1) };
       const draw = () => {
-        corr = toneCorrespondence(ctx, places[pick.from]!, places[pick.to]!);
+        corr = toneCorrespondence(chars, places[pick.from]!, places[pick.to]!);
         for (const b of article.querySelectorAll<HTMLButtonElement>(".tc-pick button"))
           b.setAttribute("aria-pressed", String(Number(b.dataset.p) === pick[b.closest<HTMLElement>(".tc-pick")!.dataset.side as "from" | "to"]));
         article.querySelector(".tc-table")!.innerHTML = toneCorrespondenceTable(places[pick.from]!, places[pick.to]!, corr);
@@ -561,47 +528,28 @@ export function phonologyHtml(ctx: SoundsContext, part: PhonologyPart): { html: 
 
 // ------------------------------------------------------------ 聲調對應
 
-/** A button for each place, a dialect with places a group of theirs named under it (as the search filter). */
-function placeButtons(ctx: SoundsContext, places: Place[], label: string): string {
-  const button = (p: Place) => `<button type="button" data-p="${places.indexOf(p)}" title="${esc(p.name)}">${esc(p.short)}</button>`;
-  return `<nav class="dialects places" aria-label="${esc(label)}">${ctx.dialects
-    .map((x, d) => {
-      const ps = places.filter((p) => p.d === d);
-      if (!ctx.varieties[d]) return ps.map(button).join("");
-      return `<div class="chip-group" role="group" aria-label="${esc(x.name)}"><div class="cg-btns">${ps.map(button).join("")}</div><span class="cg-name">${esc(x.name)}</span></div>`;
-    })
-    .join("")}</nav>`;
-}
-
-/** A reading's tone as a key: `t<index in the place's tones>`, or `tx:<v|vd><mark>` outside the book. */
-function toneKey(p: Place, r: string): string | undefined {
-  const s = parseSyllable(r);
-  if (!s) return undefined;
-  const t = toneOf(p.tones, s);
-  return t ? `t${p.tones.tones.indexOf(t)}` : `tx:${s.checked ? "vd" : "v"}${s.mark}`;
-}
-
 /**
  * The hanzi of place `a` and place `b` by the tones of their readings, keys `tc|<tone a>|<tone b>`:
  * a hanzi counts for two readings of it when they read at least one word alike (行 hangˇ goes with
  * the readings of 行路, not of 銀行). Each hanzi's readings: 「hangˇ → hang」.
  */
-function toneCorrespondence(ctx: SoundsContext, a: Place, b: Place): SoundIndex {
+function toneCorrespondence(chars: SiteChars, a: Place, b: Place): SoundIndex {
   const ix: SoundIndex = new Map();
-  for (const [c, rs] of Object.entries(ctx.chars)) {
+  const keyOf = (p: Place, r: string) => {
+    const s = parseSyllable(r);
+    return s && toneKey(p, s);
+  };
+  for (const [c, rs] of Object.entries(chars)) {
     const rb = rs.filter(([d, v]) => d === b.d && v === b.v);
     if (!rb.length) continue;
     for (const [d, v, ra, ids] of rs) {
       if (d !== a.d || v !== a.v) continue;
-      const ka = toneKey(a, ra);
+      const ka = keyOf(a, ra);
       if (!ka) continue;
       const words = new Set(ids);
       for (const [, , r, idsB] of rb) {
-        const kb = toneKey(b, r);
-        if (!kb || !idsB.some((id) => words.has(id))) continue;
-        const key = `tc|${ka}|${kb}`;
-        const m = ix.get(key) ?? ix.set(key, new Map()).get(key)!;
-        (m.get(c) ?? m.set(c, new Set()).get(c)!).add(`${ra} → ${r}`);
+        const kb = keyOf(b, r);
+        if (kb && idsB.some((id) => words.has(id))) addHanzi(ix, `tc|${ka}|${kb}`, c, `${ra} → ${r}`);
       }
     }
   }
@@ -613,7 +561,7 @@ function toneAxis(p: Place, keys: string[]): { key: string; label: string; html:
   const book = p.tones.tones.map((t, i) => ({
     key: `t${i}`,
     label: t.name,
-    html: `${esc(t.name)}<span class="tcm">${esc(t.mark)}${p.tones.underline && t.checked ? `<u>${t.value}</u>` : t.value}</span>`,
+    html: `${esc(t.name)}<span class="tcm">${esc(t.mark)}${toneValueHtml(p.tones, t.value, t.checked)}</span>`,
   }));
   const outside = [...new Set(keys.filter((k) => k.startsWith("tx:")))]
     .sort()
@@ -659,27 +607,24 @@ function partsOf(dialect: DialectId, variety: string, r: string): string {
   return [s.syllabic && !s.initial ? "成音節" : s.initial || "ø", s.final, t?.name].filter(Boolean).join("・");
 }
 
-const placeName = (ctx: SoundsContext, d: number, v: number) => (v ? (ctx.varieties[d]?.[v]?.name ?? "") : "");
-
 let similarityCache: { chars: SiteChars; similarity: ReadingSimilarity } | undefined;
 
 /** How alike readings sound (site/char-groups.ts), from every hanzi's readings: worked out once. */
-function similarityOf(ctx: SoundsContext): ReadingSimilarity {
-  if (similarityCache?.chars !== ctx.chars)
-    similarityCache = { chars: ctx.chars, similarity: readingSimilarity(ctx.chars, ctx.dialects, (d, v) => placeName(ctx, d, v)) };
+function similarityOf(chars: SiteChars): ReadingSimilarity {
+  if (similarityCache?.chars !== chars) similarityCache = { chars, similarity: readingSimilarity(chars, idx.dialects, varietyName) };
   return similarityCache.similarity;
 }
 
 /** The readings of hanzi `c` in the dialects `ds` (empty = all). */
-const readingsOf = (ctx: SoundsContext, c: string, ds?: Set<number>): CharReading[] => (ctx.chars[c] ?? []).filter(([d]) => !ds?.size || ds.has(d));
+const readingsOf = (chars: SiteChars, c: string, ds?: Set<number>): CharReading[] => (chars[c] ?? []).filter(([d]) => !ds?.size || ds.has(d));
 
 /**
  * A group's readings of dialect `d`, after its name, alternatives of a place with 「/」: a place only
  * where it reads otherwise than the base, places reading alike together (饒平 [新竹] hang
  * [卓蘭・平鎮] hangˋ). `parts`: each with its initial, final and tone, linked to 音韻.
  */
-function dialectReadingsHtml(ctx: SoundsContext, d: number, rs: CharReading[], parts = false): string {
-  const dl = ctx.dialects[d]!;
+function dialectReadingsHtml(d: number, rs: CharReading[], parts = false): string {
+  const dl = idx.dialects[d]!;
   const byPlace = new Map<number, string[]>();
   for (const [, v, r] of rs) pushTo(byPlace, v, r);
   const base = byPlace.get(0) ?? [];
@@ -693,22 +638,22 @@ function dialectReadingsHtml(ctx: SoundsContext, d: number, rs: CharReading[], p
     }`;
   const readings = (ps: string[], variety: string) => ps.map((r) => reading(r, variety)).join(`<span class="alt">/</span>`);
   // 饒平's base is 新竹, named once its places show (as on the word pages); 四縣's base is not.
-  const baseName = places.size && dl.id === "raoping" ? (ctx.varieties[d]?.[0]?.name ?? "") : "";
+  const baseName = places.size && dl.id === "raoping" ? varietyName(d, 0) : "";
   const shown = [
     ...(base.length ? [`<span class="cplace">${tag(baseName)}${readings(base, "")}</span>`] : []),
     ...[...places].map(([ps, vs]) => {
-      const variety = placeName(ctx, d, vs[0]!);
-      return `<span class="cplace">${tag(vs.map((v) => placeName(ctx, d, v)).join("・"))}${readings(ps.split("|"), variety)}</span>`;
+      const variety = varietyName(d, vs[0]!);
+      return `<span class="cplace">${tag(vs.map((v) => varietyName(d, v)).join("・"))}${readings(ps.split("|"), variety)}</span>`;
     }),
   ];
   return `<span class="rd"><span class="dn">${esc(dl.name)}</span>${shown.join("")}</span>`;
 }
 
 /** A group's readings, a dialect after another. */
-function groupReadingsHtml(ctx: SoundsContext, rs: CharReading[], parts = false): string {
+function groupReadingsHtml(rs: CharReading[], parts = false): string {
   const byDialect = new Map<number, CharReading[]>();
   for (const r of rs) pushTo(byDialect, r[0], r);
-  return [...byDialect].map(([d, xs]) => dialectReadingsHtml(ctx, d, xs, parts)).join("");
+  return [...byDialect].map(([d, xs]) => dialectReadingsHtml(d, xs, parts)).join("");
 }
 
 const WORDS_SHOWN = 12;
@@ -717,11 +662,11 @@ const WORDS_SHOWN = 12;
  * Words linked to their pages (at dialect `at`, for a dialect's tab), `c` marked in them; past
  * WORDS_SHOWN behind 「還有 n 個詞」.
  */
-function wordsHtml(ctx: SoundsContext, c: string, ids: number[], at?: number): string {
-  const words = ids.map((id) => [id, ctx.wordHanzi(id)] as const).filter((x): x is readonly [number, string] => !!x[1]);
+function wordsHtml(c: string, ids: number[], at?: number): string {
+  const words = ids.map((id) => [id, wordsById.get(id)?.[1]] as const).filter((x): x is readonly [number, string] => !!x[1]);
   const highlight = (h: string) => esc(h).replaceAll(esc(c), `<b>${esc(c)}</b>`);
   const link = ([id, h]: readonly [number, string]) => `<a href="${wordHref(id, at)}">${highlight(h)}</a>`;
-  const list = (ws: (readonly [number, string])[]) => `<p class="wl">${ws.map(link).join(`<span class="sep">・</span>`)}</p>`;
+  const list = (ws: (readonly [number, string])[]) => `<p class="wl">${ws.map(link).join(SEP)}</p>`;
   const more = words.length > WORDS_SHOWN ? `<details class="more"><summary>還有 ${words.length - WORDS_SHOWN} 個詞</summary>${list(words.slice(WORDS_SHOWN))}</details>` : "";
   return `<div class="cwords">${list(words.slice(0, WORDS_SHOWN))}${more}</div>`;
 }
@@ -729,13 +674,13 @@ function wordsHtml(ctx: SoundsContext, c: string, ids: number[], at?: number): s
 const countHtml = (n: number) => `<span class="cnt">${n} 詞</span>`;
 
 /** 全部: each group with every dialect's reading and all its words. */
-const allPanel = (ctx: SoundsContext, c: string, groups: CharGroup[]) =>
+const allPanel = (c: string, groups: CharGroup[]) =>
   `<ul class="cgroups">${groups
-    .map((g) => `<li><div class="cgr">${groupReadingsHtml(ctx, g.readings)}${countHtml(g.words.length)}</div>${wordsHtml(ctx, c, g.words)}</li>`)
+    .map((g) => `<li><div class="cgr">${groupReadingsHtml(g.readings)}${countHtml(g.words.length)}</div>${wordsHtml(c, g.words)}</li>`)
     .join("")}</ul>`;
 
 /** One dialect: the groups it reads, its readings with their parts, the others' after 「他腔」, its words. */
-function dialectPanel(ctx: SoundsContext, c: string, groups: CharGroup[], d: number): string {
+function dialectPanel(c: string, groups: CharGroup[], d: number): string {
   const items = groups
     .map((g) => {
       const own = g.readings.filter(([x]) => x === d);
@@ -747,35 +692,30 @@ function dialectPanel(ctx: SoundsContext, c: string, groups: CharGroup[], d: num
   return `<ul class="cgroups">${items
     .map(({ g, own, words }) => {
       const others = g.readings.filter(([x]) => x !== d);
-      return `<li><div class="cgr">${dialectReadingsHtml(ctx, d, own, true)}${countHtml(words.length)}</div>${
-        others.length ? `<div class="cother"><span class="lbl">他腔</span>${groupReadingsHtml(ctx, others)}</div>` : ""
-      }${wordsHtml(ctx, c, words, d)}</li>`;
+      return `<li><div class="cgr">${dialectReadingsHtml(d, own, true)}${countHtml(words.length)}</div>${
+        others.length ? `<div class="cother"><span class="lbl">他腔</span>${groupReadingsHtml(others)}</div>` : ""
+      }${wordsHtml(c, words, d)}</li>`;
     })
     .join("")}</ul>`;
 }
 
-/** Show the panel of the tab pressed, in `root` only. */
+/** Each tab of `root` shows its panel when pressed. */
 function setupTabs(root: HTMLElement) {
-  root.querySelectorAll<HTMLButtonElement>(".tabs button").forEach((b) =>
-    b.addEventListener("click", () => {
-      root.querySelectorAll<HTMLButtonElement>(".tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
-      root.querySelectorAll<HTMLElement>("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== b.dataset.tab));
-    }),
-  );
+  root.querySelectorAll<HTMLElement>("[data-tab]").forEach((b) => b.addEventListener("click", () => selectTab(root, b.dataset.tab!)));
 }
 
 /**
  * The 單字 page: the readings of `c` grouped across dialects (site/char-groups.ts), a tab for all
  * dialects and one for each; `prefer`: the dialect whose tab opens first (else 全部).
  */
-export function charPageHtml(ctx: SoundsContext, c: string, prefer?: number): { html: string; ready: (root: HTMLElement) => void } {
-  const rows = readingsOf(ctx, c);
+export function charPageHtml(chars: SiteChars, c: string, prefer?: number): { html: string; ready: (root: HTMLElement) => void } {
+  const rows = readingsOf(chars, c);
   if (!rows.length)
     return {
       html: `<article class="entry charpage"><h1 class="bigchar">${esc(c)}</h1><p class="status">115 年度詞表的詞裡沒有這個字的讀音。<a href="${BASE}?q=${encodeURIComponent(c)}">搜尋含「${esc(c)}」的詞</a></p></article>`,
       ready: () => {},
     };
-  const groups = groupReadings(rows, similarityOf(ctx));
+  const groups = groupReadings(rows, similarityOf(chars));
   const dialects = [...new Set(rows.map(([d]) => d))].sort((a, b) => a - b);
   const first = prefer !== undefined && dialects.includes(prefer) ? String(prefer) : "all";
   const tab = (id: string, name: string) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === first}">${esc(name)}</button>`;
@@ -785,9 +725,9 @@ export function charPageHtml(ctx: SoundsContext, c: string, prefer?: number): { 
       <a class="back" href="${BASE}" data-back>← 返回</a>
       <header><h1 class="bigchar">${esc(c)}</h1></header>
       <p class="status">115 年度詞表裡這個字的讀音：逐詞對齊漢字與音節而得。讀同一批詞的各腔讀音排成一組，就是這個字各腔對應的讀法；組依詞數排列。地方（六堆、美濃、卓蘭、平鎮）只在讀法和基準不同時列出。</p>
-      <div class="tabs" role="tablist">${tab("all", "全部")}${dialects.map((d) => tab(String(d), ctx.dialects[d]!.name)).join("")}</div>
-      ${panel("all", allPanel(ctx, c, groups))}
-      ${dialects.map((d) => panel(String(d), dialectPanel(ctx, c, groups, d))).join("")}
+      <div class="tabs" role="tablist">${tab("all", "全部")}${dialects.map((d) => tab(String(d), dialectName(d))).join("")}</div>
+      ${panel("all", allPanel(c, groups))}
+      ${dialects.map((d) => panel(String(d), dialectPanel(c, groups, d))).join("")}
       <p class="status"><a href="${BASE}?q=${encodeURIComponent(c)}">搜尋含「${esc(c)}」的詞</a></p>
     </article>`;
   return { html, ready: (root) => setupTabs(root.querySelector<HTMLElement>("article.charpage")!) };
@@ -800,18 +740,18 @@ const CARD_WORDS = 2;
  * The 字卡 above the search results for one hanzi: its readings in the dialects `ds` (empty =
  * all) grouped across dialects, a line each with a few of its words, linked to its page.
  */
-export function charCardHtml(ctx: SoundsContext, c: string, ds: Set<number>): string {
-  const rows = readingsOf(ctx, c, ds);
+export function charCardHtml(chars: SiteChars, c: string, ds: Set<number>): string {
+  const rows = readingsOf(chars, c, ds);
   if (!rows.length) return "";
-  const groups = groupReadings(rows, similarityOf(ctx));
+  const groups = groupReadings(rows, similarityOf(chars));
   const lines = groups
     .slice(0, CARD_GROUPS)
     .map((g) => {
       // The hanzi alone says nothing of the reading: words with more first.
-      const hanzi = g.words.map((id) => ctx.wordHanzi(id)).filter((h): h is string => !!h);
+      const hanzi = g.words.map((id) => wordsById.get(id)?.[1]).filter((h): h is string => !!h);
       const shown = [...hanzi.filter((h) => h !== c), ...hanzi.filter((h) => h === c)].slice(0, CARD_WORDS);
-      const ex = `${shown.map(esc).join(`<span class="sep">・</span>`)}${hanzi.length > shown.length ? ` 等 ${hanzi.length} 詞` : ""}`;
-      return `<span class="cg"><span class="rds">${groupReadingsHtml(ctx, g.readings)}</span><span class="cex">${ex}</span></span>`;
+      const ex = `${shown.map(esc).join(SEP)}${hanzi.length > shown.length ? ` 等 ${hanzi.length} 詞` : ""}`;
+      return `<span class="cg"><span class="rds">${groupReadingsHtml(g.readings)}</span><span class="cex">${ex}</span></span>`;
     })
     .join("");
   const more = groups.length > CARD_GROUPS ? `<span class="cex">還有 ${groups.length - CARD_GROUPS} 種讀法</span>` : "";

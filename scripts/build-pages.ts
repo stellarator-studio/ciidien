@@ -15,7 +15,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ExtraWord, IndexWord, SiteIndex } from "../src/site-data.ts";
-import { esc } from "../site/html.ts";
+import { esc, linesHtml } from "../site/html.ts";
 
 const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
 const DIST = join(ROOT, "site/dist");
@@ -114,7 +114,7 @@ function wordPage(w: IndexWord): Page {
         ${levels.length ? `<p class="meta">${levels.map((l) => `<span class="badge lv${l}">${LEVEL_SHORT[l]}</span>`).join("")}</p>` : ""}
         ${charLinks(hanzi)}
       </header>
-      <section><h2>華語詞義</h2><p>${esc(gloss).replace(/\n/g, "<br>")}</p></section>
+      <section><h2>華語詞義</h2><p>${linesHtml(gloss)}</p></section>
       <section><h2>各腔對照</h2><ul class="per-dialect">${rs
         .map(([d, p]) => `<li><span class="dn">${esc(dialectName(d))}</span><span>${esc(p)}</span></li>`)
         .join("")}</ul></section>

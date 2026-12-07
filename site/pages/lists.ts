@@ -35,18 +35,14 @@ import { examplesHtml } from "../examples.ts";
 import { BASE, esc } from "../html.ts";
 import { changesHref, errataHref, listHref, listsHref } from "../route.ts";
 import { UNLEVELED } from "../search.ts";
-import { app, chip, foldCard, loadForPage, pinyinHtml, placeGroups, SEP, showStatus } from "../ui.ts";
+import { app, chip, foldCard, loadForPage, pinyinHtml, placeClass, placeColumns, placeGroups, placeHeads, SEP, showStatus, wordLink } from "../ui.ts";
 import { showView } from "../views.ts";
-
-/** Columns of the overview: [dialect, variety] (variety 0 = the dialect's base list). */
-const listColumns = (): [number, number][] =>
-  idx.dialects.flatMap((_, d) => (idx.varieties[d] ?? [undefined]).map((__, v) => [d, v] as [number, number]));
 
 /** Year chips, newest first, an edition named by its years (113・114); all in one row, so the numbers only. */
 const yearChips = (current: number, href: (y: number) => string, years: number[]) =>
   `<nav class="chips years" aria-label="年度">${[...years]
     .sort((a, b) => b - a)
-    .map((y) => `<a href="${href(y)}"${y === current ? ` aria-current="page"` : ""} title="${editionLabel(y)} 年度">${editionLabel(y)}</a>`)
+    .map((y) => chip(href(y), editionLabel(y), y === current, `${editionLabel(y)} 年度`))
     .join("")}</nav>`;
 
 /** The 詞表 pages, one tab each: 總覽, 異動紀錄 and 勘誤表 of a year. */
@@ -108,7 +104,7 @@ function publishedNote(y: number, published: number[]): string {
  * variety's whole list.
  */
 function listsHtml(m: ListsMatrix): string {
-  const columns = listColumns();
+  const columns = placeColumns();
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
   const source = (l: number, d: number) =>
     m.sources
@@ -122,25 +118,14 @@ function listsHtml(m: ListsMatrix): string {
   /** Tooltip of a variety's cell: what the number counts, then the source file. */
   const varietyTitle = (d: number, v: number, l: number) =>
     `用字和${varietyName(d, 0)}不同的詞條數；點選列出${varietyName(d, v)}的完整詞表\n${source(l, d)}`;
-  /** a dialect's first column starts a group (divider line); the others are its local varieties */
-  const sub = (k: number) => (columns[k]![1] ? "var" : "grp");
   const levelRows = idx.levels.map((name, l) => {
     const row = m.count[l];
     return `<tr${row ? "" : ` class="unpublished"`}><th scope="row">${esc(name)}</th>${columns
-      .map(([d, v], k) => cell(row?.[k] ?? 0, listHref(l, d, v, m.year), v ? varietyTitle(d, v, l) : source(l, d), sub(k)))
+      .map(([d, v], k) => cell(row?.[k] ?? 0, listHref(l, d, v, m.year), v ? varietyTitle(d, v, l) : source(l, d), placeClass(v)))
       .join("")}<td class="grp${row ? "" : " none"}">${row ? m.concepts[l] : "—"}</td></tr>`;
   });
   const totals = columns.map((_, k) => sum(m.count.map((r) => r?.[k] ?? 0)));
-  const head1 = idx.dialects
-    .map((x, d) => {
-      const vs = idx.varieties[d];
-      return vs ? `<th scope="colgroup" colspan="${vs.length}" class="grp">${esc(x.name)}</th>` : `<th scope="col" rowspan="2" class="grp">${esc(x.name)}</th>`;
-    })
-    .join("");
-  const head2 = columns
-    .filter(([d]) => idx.varieties[d])
-    .map(([d, v]) => `<th scope="col" class="${v ? "var" : "grp"}"${v ? ` title="用字和${esc(varietyName(d, 0))}不同的詞條數"` : ""}>${esc(varietyName(d, v))}</th>`)
-    .join("");
+  const [head1, head2] = placeHeads((d) => `用字和${varietyName(d, 0)}不同的詞條數`);
   const unleveledRow = m.unleveled
     ? `<tr class="unleveled"><th scope="row" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</th>${idx.dialects
         .map((_, d) => {
@@ -160,11 +145,11 @@ function listsHtml(m: ListsMatrix): string {
     <article class="lists">
       ${listsHead("lists", m.year)}
       <div class="matrix-wrap"><table class="matrix">
-        <colgroup><col class="lv">${columns.map(([, v]) => `<col class="${v ? "var" : "grp"}">`).join("")}<col class="grp"></colgroup>
+        <colgroup><col class="lv">${columns.map(([, v]) => `<col class="${placeClass(v)}">`).join("")}<col class="grp"></colgroup>
         <thead><tr><th rowspan="2"></th>${head1}<th scope="col" rowspan="2" class="grp" title="同級別同編號為一個詞義">詞義</th></tr>
           <tr>${head2}</tr></thead>
         <tbody>${levelRows.join("")}
-          <tr class="total"><th scope="row">合計</th>${totals.map((n, k) => `<td class="${sub(k)}">${n}</td>`).join("")}<td class="grp">${sum(
+          <tr class="total"><th scope="row">合計</th>${totals.map((n, k) => `<td class="${placeClass(columns[k]![1])}">${n}</td>`).join("")}<td class="grp">${sum(
             m.concepts,
           )}</td></tr>
           ${unleveledRow}
@@ -223,7 +208,7 @@ export async function renderLists(y: number) {
   document.title = `${latest ? "" : `${editionLabel(y)} 年度`}各級各腔詞表｜植碘 ciidien`;
   const p = await listsFor(y);
   if (!p) return;
-  const columns = listColumns();
+  const columns = placeColumns();
   const published = publishedLevels(y);
   const count = idx.levels.map((_, l) => (published.includes(l) ? new Array<number>(columns.length).fill(0) : undefined));
   const concepts = new Array<number>(idx.levels.length).fill(0);
@@ -359,7 +344,7 @@ export async function renderList(year: number, level: number, d: number, v: numb
     const word = (h: string, id: number, cls = "hw") => {
       const now = wordsById.get(id);
       const tip = now && now[1] !== h ? ` title="${idx.year} 年度寫作「${esc(now[1])}」"` : "";
-      return now ? `<a class="${cls}" href="${BASE}w/${id}"${tip}>${esc(h)}</a>` : `<span class="${cls} gone" title="${idx.year} 年度已不在詞表上">${esc(h)}</span>`;
+      return now ? wordLink(id, h, cls, tip) : wordLink(undefined, h, `${cls} gone`, ` title="${idx.year} 年度已不在詞表上"`);
     };
     // Wordings in （） beside the headword (屁（屁卵）) or the local variety's wordings (【跌撇（毋見撇）】),
     // as the list writes them.
