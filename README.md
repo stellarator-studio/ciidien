@@ -40,6 +40,7 @@
 
 - 資料集：[客家委員會各年度認證教材詞彙及音檔](https://data.gov.tw/dataset/176002)（政府資料開放平臺）
 - 原始檔案：[哈客網路學院 下載專區](https://elearning.hakka.gov.tw/hakka/mooc/download.php)；已經下架的 107、108 年度和 109 年度中級、中高級，取自 Wayback Machine 保存的檔案，網址列在 `scripts/archived-files.tsv`
+- 饒平腔卓蘭、平鎮的連讀變調規則（客委會的書中沒有）：徐貴榮〈[臺灣饒平腔客語的連讀變調（下）](https://hakkadict.moe.edu.tw/static/resource/%E8%AA%9E%E9%9F%B3/114_002_%E8%87%BA%E7%81%A3%E9%A5%92%E5%B9%B3%E8%85%94%E5%AE%A2%E8%AA%9E%E7%9A%84%E9%80%A3%E8%AE%80%E8%AE%8A%E8%AA%BF%EF%BC%88%E4%B8%8B%EF%BC%89.pdf)〉，教育部《臺灣客語辭典》
 
 `data/` 內的資料由本專案以程式從原始檔案整理而成，包括拆分欄位、解析標示符號、配對例句與翻譯。整理後的內容可能與原始檔案有出入，也不代表客家委員會的立場，請以原始檔案為準。本專案不收錄、不散布音檔：詞條頁的錄音直接播放哈客網路學院線上的音檔，`data/audio/` 只記錄錄音裡每個讀音的起訖秒數。
 

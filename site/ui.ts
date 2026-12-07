@@ -138,21 +138,25 @@ export const readingsHtml = (w: IndexWord, ds: Set<number>, vm?: Map<number, Set
       const vs = vm?.get(d);
       if (!vs || headwordOf(w[2], d)?.[0] !== w[0]) return plain;
       // Each chosen variety's wordings (its fallback's, else the base headword), the same ones together.
-      const said = new Map<string, { tags: string[]; hanzi: string; pinyin: string; variety: string }>();
+      const said = new Map<string, { tags: string[]; hanzi: string; pinyin: string; places: string[] }>();
       for (const v of [...vs].sort((a, b) => a - b)) {
         const rows = v ? listWordings(latestLists(), w[2], d, v) : undefined;
         for (const [hanzi, pinyin] of rows?.map((r) => [r[3], r[4]] as const) ?? [[w[1], p] as const]) {
-          getOr(said, `${hanzi}|${pinyin}`, () => ({ tags: [] as string[], hanzi, pinyin, variety: rows ? varietyName(d, v) : "" })).tags.push(varietyName(d, v));
+          const x = getOr(said, `${hanzi}|${pinyin}`, () => ({ tags: [] as string[], hanzi, pinyin, places: [] as string[] }));
+          x.tags.push(varietyName(d, v));
+          // Whose tones it is read with: the base's where the variety has no wording of its own.
+          const place = varietyName(d, rows ? v : 0);
+          if (!x.places.includes(place)) x.places.push(place);
         }
       }
       const only = [...said.values()];
       if (only.length === 1 && only[0]!.hanzi === w[1] && only[0]!.pinyin === p) return plain;
       return only
         .map(
-          ({ tags, hanzi, pinyin, variety }) =>
+          ({ tags, hanzi, pinyin, places }) =>
             `<span class="rd"><span class="dn">${esc(dialectName(d))}</span><span class="variety">${esc(tags.join("・"))}</span>${
               hanzi === w[1] ? "" : `<span class="fh">${esc(hanzi)}</span> `
-            }${pinyinSpan(pinyin, dialectId(d), variety, "rp")}</span>`,
+            }${pinyinSpan(pinyin, dialectId(d), places.join("、"), "rp")}</span>`,
         )
         .join("");
     })
