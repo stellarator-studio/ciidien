@@ -488,9 +488,11 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
     if (!ss.length) return coveredBefore(e);
     return ss.length > 1 || ss.some((s) => s.merged || !stayed(s.entry, e) || s.changes.some(([, k]) => k !== 5));
   };
+  // Entries from different codes were merged, though each stayed (from the old 初級).
+  const merged = (es: Entry[]) => new Set(es.flatMap((e) => (steps.get(e) ?? []).map((s) => `${s.entry.level}|${s.entry.code}`))).size > 1;
   const concepts = groupConcepts(editionEntries.get(y)!)
     .flatMap((c) => splitByWord(c.entries, latestConcept))
-    .filter((es) => es.some(changed))
+    .filter((es) => es.some(changed) || merged(es))
     .map((es): YearChanges["concepts"][number] => [
       es[0]!.year,
       es[0]!.level,

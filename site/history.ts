@@ -11,7 +11,7 @@ import { getOr, pushTo } from "../src/collections.ts";
 import type { DetailEntry, PackedHistoryStep, SiteHistoryStep, Snapshot } from "../src/site-data.ts";
 import { dialectChip, esc, exampleItem, linesHtml } from "./html.ts";
 import { hanziSwaps, typography } from "../src/history.ts";
-import { compareCodes, stayed } from "../src/model.ts";
+import { compareCodes, sameLevel, stayed } from "../src/model.ts";
 import { formatChange, linesChange, readingChange, swapChange, textChange, wholeChange } from "./textdiff.ts";
 
 /** Field names in HISTORY_FIELDS order (src/history.ts). */
@@ -185,7 +185,7 @@ const dialectChips = (ctx: HistoryContext, ds: Iterable<number>) =>
 export interface RecordItem {
   dialects: number[];
   html: string;
-  /** the dialects it is about, all of them */
+  /** the dialects it is a change for (the 異動紀錄 page's filter) */
   of?: number[];
   /** the class of change it is (none for 沿用) */
   cls?: ChangeClass;
@@ -247,17 +247,32 @@ interface PastEntry {
 export const coveredBefore = (snapshots: Snapshot[], year: number, level: number, d: number) =>
   snapshots.some(([y, ls, missing]) => y < year && ls.includes(level) && !missing?.some(([l, x]) => l === level && x === d));
 
+/** Where a list entry came from: an earlier place, the dialects from there. */
+interface Edge {
+  from: Place;
+  merged: boolean;
+  dialects: number[];
+}
+
+/**
+ * The places a list entry came from, its main line first: where it stayed, else where most dialects
+ * come from. The others were merged into it: another entry of the same dialect, or the same word
+ * under another code in other dialects (頂香火, 108 中高級: 11-64, in 海陸 and 詔安 11-63; 109: 11-64 in all).
+ */
+function originsOf(edges: Iterable<Edge>, to: Place): Place[] {
+  const at = new Map<string, { place: Place; n: number }>();
+  for (const e of edges) getOr(at, placeKey(e.from), () => ({ place: e.from, n: 0 })).n += e.merged ? 0 : e.dialects.length;
+  return [...at.values()]
+    .sort((a, b) => Number(b.n > 0 && stayed(b.place, to)) - Number(a.n > 0 && stayed(a.place, to)) || b.n - a.n || byPlace(a, b))
+    .map((x) => x.place);
+}
+
 /** The earlier list entries of one latest concept and the 異動紀錄 of every place it went through. */
 export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: PastEntry[]; records: HistoryRecord[] } {
   const current: Place = { year: c.year ?? ctx.year, level: c.level, code: c.code };
   const currentKey = placeKey(current);
   const currentHeads = new Set(c.entries.map((e) => rawMain(e.version.raw[0])));
   const past = new Map<string, PastEntry>();
-  interface Edge {
-    from: Place;
-    merged: boolean;
-    dialects: number[];
-  }
   /** each place reached: where it came from, the dialects on the main line, their changes */
   interface Change {
     field: number;
@@ -319,11 +334,37 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
       ...new Set([...(key === currentKey ? c.entries.map((e) => e.version.d) : [...edges.values()].flatMap((e) => e.dialects)), ...addedHere]),
     ].sort((a, b) => a - b);
     const list = [...edges.values()].sort((a, b) => Number(a.merged) - Number(b.merged) || b.from.year - a.from.year);
+    const origins = originsOf(list, place);
+    /** the dialect's entry is where it was, on the main line */
+    const keptPlace = (mine: Edge[]) =>
+      mine.length === 1 && !mine[0]!.merged && stayed(mine[0]!.from, place) && mine[0]!.from.level === origins[0]!.level && mine[0]!.from.code === origins[0]!.code;
     const classes = new Set<ChangeClass>();
     const involved = new Set<number>();
     // Each dialect's items, then each item once with the dialects it is about: where the entry came
     // from first, then the fields in order. （無更動） only when no dialect changed.
     const unchanged = dialects.length > 0 && !changes.size ? "（無更動）" : "";
+    // Several entries made one, in a dialect or across them: 合併：108 年度・中高級 11-63（海陸、詔安）、
+    // 11-64（四縣、大埔、饒平）, by year, level and code, the dialects where not all; the new place
+    // when it is none of them. 換級別 too when one was at another level, else 換編號 when none stayed.
+    let mergedHtml = "";
+    const mergedSubs = ["合併"];
+    if (new Set(origins.map((p) => `${p.level}|${p.code}`)).size > 1) {
+      const from = new Set(list.flatMap((e) => e.dialects));
+      const at = [...origins]
+        .sort((a, b) => byPlace({ place: a }, { place: b }))
+        .map((p, i, ps) => {
+          const prev = ps[i - 1];
+          const sameYear = prev?.year === p.year;
+          const ds = [...new Set(list.filter((e) => placeKey(e.from) === placeKey(p)).flatMap((e) => e.dialects))].sort((a, b) => a - b);
+          return `${sameYear ? "" : `${p.year} 年度・`}${hl(`${sameYear && prev!.level === p.level ? "" : `${esc(ctx.levelName(p.level))} `}${esc(p.code)}`)}${
+            ds.length < from.size ? `（${ds.map((d) => esc(ctx.dialectName(d))).join("、")}）` : ""
+          }`;
+        });
+      const stays = origins.some((p) => stayed(p, place));
+      if (origins.some((p) => !sameLevel(p, place))) mergedSubs.push("換級別");
+      else if (!stays) mergedSubs.push("換編號");
+      mergedHtml = `合併：${at.join("、")}${stays ? "" : ` → ${hl(`${esc(ctx.levelName(place.level))} ${esc(place.code)}`)}`}${unchanged}`;
+    }
     const byItem = new Map<string, RecordItem & { rank: number }>();
     const add = (d: number, rank: number, html: string, cls?: ChangeClass, subs?: string[]) =>
       getOr(byItem, html, () => ({ dialects: [], html, rank, cls, subs })).dialects.push(d);
@@ -334,19 +375,8 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
         add(d, 0, hl("新增"), "attr", ["新增"]);
         classes.add("attr");
         involved.add(d);
-      } else if (mine.some((e) => e.merged)) {
-        // 合併：114 年度・基礎級 7-39、中級 11-134, newest first, levels and codes marked (the
-        // headwords are under 資料來源).
-        const es = [...mine].sort(
-          (x, y) => y.from.year - x.from.year || x.from.level - y.from.level || compareCodes(x.from.code, y.from.code),
-        );
-        const at = es.map((e, i) => {
-          const prev = es[i - 1]?.from;
-          const sameYear = prev?.year === e.from.year;
-          const short = sameYear && prev!.level === e.from.level;
-          return `${sameYear ? "" : `${e.from.year} 年度・`}${hl(`${short ? "" : `${esc(ctx.levelName(e.from.level))} `}${esc(e.from.code)}`)}`;
-        });
-        add(d, 0, `合併：${at.join("、")}${unchanged}`, "attr", ["合併"]);
+      } else if (mergedHtml) {
+        add(d, 0, mergedHtml, "attr", mergedSubs);
       } else if (mine.length === 1 && stayed(mine[0]!.from, place)) {
         // From the old 初級 (another code): 沿用 110 年度・初級 3-46.
         const from = mine[0]!.from;
@@ -359,8 +389,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
           mine.some((e) => e.from.level !== place.level) ? "換級別" : "換編號",
         ]);
       }
-      const kept = mine.length === 1 && !mine[0]!.merged && stayed(mine[0]!.from, place);
-      if (mine.length && !kept) {
+      if (mine.length && !keptPlace(mine)) {
         classes.add("attr");
         involved.add(d);
       }
@@ -385,7 +414,14 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
     const shown = new Set([...byItem.values()].flatMap((x) => x.dialects));
     const items = [...byItem.values()]
       .sort((x, y) => x.rank - y.rank || x.dialects[0]! - y.dialects[0]!)
-      .map(({ dialects: ds, html, cls, subs }) => ({ dialects: ds.length === shown.size ? [] : ds, of: ds, html, cls, subs }));
+      .map(({ dialects: ds, html, cls, subs }) => ({
+        dialects: ds.length === shown.size ? [] : ds,
+        // A merge is about the dialects whose entry was not kept where it was.
+        of: html === mergedHtml ? ds.filter((d) => !keptPlace(list.filter((e) => e.dialects.includes(d)))) : ds,
+        html,
+        cls,
+        subs,
+      }));
     records.push({ place, items, classes, dialects: involved });
   }
   for (const [key, { place, ds }] of added)
