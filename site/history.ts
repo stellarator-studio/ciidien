@@ -12,6 +12,7 @@ import type { DetailEntry, PackedHistoryStep, SiteHistoryStep, Snapshot } from "
 import { dialectChip, esc, exampleItem, linesHtml } from "./html.ts";
 import { hanziSwaps, typography } from "../src/history.ts";
 import { compareCodes, sameLevel, stayed } from "../src/model.ts";
+import type { TimelineEdge } from "./timeline.ts";
 import { formatChange, linesChange, readingChange, swapChange, textChange, wholeChange } from "./textdiff.ts";
 
 /** Field names in HISTORY_FIELDS order (src/history.ts). */
@@ -267,8 +268,11 @@ function originsOf(edges: Iterable<Edge>, to: Place): Place[] {
     .map((x) => x.place);
 }
 
-/** The earlier list entries of one latest concept and the 異動紀錄 of every place it went through. */
-export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: PastEntry[]; records: HistoryRecord[] } {
+/**
+ * The earlier list entries of one latest concept, the 異動紀錄 of every place it went through, and
+ * which place each went on to (the main line of a place first).
+ */
+export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: PastEntry[]; records: HistoryRecord[]; links: { from: Place; to: Place }[] } {
   const current: Place = { year: c.year ?? ctx.year, level: c.level, code: c.code };
   const currentKey = placeKey(current);
   const currentHeads = new Set(c.entries.map((e) => rawMain(e.version.raw[0])));
@@ -327,6 +331,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
   }
 
   const records: HistoryRecord[] = [];
+  const links: { from: Place; to: Place }[] = [];
   const hl = (s: string) => `<span class="hl">${s}</span>`;
   for (const [key, { place, edges, changes, dialects }] of into) {
     const addedHere = added.get(key)?.ds ?? [];
@@ -335,6 +340,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
     ].sort((a, b) => a - b);
     const list = [...edges.values()].sort((a, b) => Number(a.merged) - Number(b.merged) || b.from.year - a.from.year);
     const origins = originsOf(list, place);
+    links.push(...origins.map((from) => ({ from, to: place })));
     /** the dialect's entry is where it was, on the main line */
     const keptPlace = (mine: Edge[]) =>
       mine.length === 1 && !mine[0]!.merged && stayed(mine[0]!.from, place) && mine[0]!.from.level === origins[0]!.level && mine[0]!.from.code === origins[0]!.code;
@@ -426,7 +432,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
   }
   for (const [key, { place, ds }] of added)
     if (!into.has(key)) records.push({ place, items: [{ dialects: [], of: ds, html: hl("新增"), cls: "attr", subs: ["新增"] }], classes: new Set(["attr"]), dialects: new Set(ds) });
-  return { past: [...past.values()], records };
+  return { past: [...past.values()], records, links };
 }
 
 /**
@@ -477,8 +483,12 @@ export function versionsHtml(ctx: HistoryContext, heading: string, versions: Ver
 }
 
 export interface HistoryHtml {
-  /** folded source text of the earlier years' list entries, newest first, each with its changes */
-  sources: string;
+  /** folded source text of the earlier years' list entries, newest first, each with its changes; key: as in `links` */
+  sources: { key: string; html: string }[];
+  /** which list entry each went on to (site/timeline.ts) */
+  links: TimelineEdge[];
+  /** key in `links` of the k-th concept's entry at a place */
+  keyAt: (k: number, p: Place) => string;
   /** the changes of the word's list entry at a place (none for the earliest year compared) */
   recordAt: (p: Place) => HistoryRecord | undefined;
   /** what was compared (scopeNote), or "" when no earlier year was */
@@ -534,18 +544,24 @@ export function scopeNote(ctx: HistoryContext): string {
  * changed there; the changes of the latest year's entries for their own rows (recordAt).
  */
 export function historyHtml(concepts: HistoryInput[], ctx: HistoryContext): HistoryHtml {
-  if (!ctx.snapshots.some(([y]) => y < ctx.year)) return { sources: "", recordAt: () => undefined, scope: "" };
-  const past: PastEntry[] = [];
+  // A place may be in the history of two of the concepts, a row for each.
+  const keyAt = (k: number, p: Place) => `${k}|${placeKey(p)}`;
+  if (!ctx.snapshots.some(([y]) => y < ctx.year)) return { sources: [], links: [], keyAt, recordAt: () => undefined, scope: "" };
+  const past: (PastEntry & { key: string })[] = [];
+  const links: TimelineEdge[] = [];
   const records = new Map<string, HistoryRecord>();
-  for (const c of concepts) {
+  concepts.forEach((c, k) => {
     const h = conceptHistory(c, ctx);
-    past.push(...h.past);
+    past.push(...h.past.map((p) => ({ ...p, key: keyAt(k, p.place) })));
+    links.push(...h.links.map((l) => ({ from: keyAt(k, l.from), to: keyAt(k, l.to) })));
     for (const r of h.records) if (!records.has(placeKey(r.place))) records.set(placeKey(r.place), r);
-  }
+  });
   past.sort((a, b) => byPlace(a, b) || Number(a.merged) - Number(b.merged));
   const recordAt = (p: Place) => records.get(placeKey(p));
   return {
-    sources: past.map((p) => versionsHtml(ctx, `${esc(placeLabel(ctx, p.place))}${esc(p.heads)}`, p.versions, recordAt(p.place))).join(""),
+    sources: past.map((p) => ({ key: p.key, html: versionsHtml(ctx, `${esc(placeLabel(ctx, p.place))}${esc(p.heads)}`, p.versions, recordAt(p.place)) })),
+    links,
+    keyAt,
     recordAt,
     scope: scopeNote(ctx),
   };

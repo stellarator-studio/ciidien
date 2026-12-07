@@ -142,12 +142,18 @@ describe("conceptHistory", () => {
   const text = (s: string) => s.replace(/<[^>]+>/g, "");
 
   it("counts a word other dialects had under another code as merged, for those that had it there", () => {
-    const { records } = conceptHistory(input([[step("11-64")], [step("11-63")], [step("11-64")], [step("11-64")], [step("11-63")]]), ctx);
+    const { records, links } = conceptHistory(input([[step("11-64")], [step("11-63")], [step("11-64")], [step("11-64")], [step("11-63")]]), ctx);
     const r = records.find((x) => x.place.year === 109)!;
     expect(r.items.map((x) => [x.of, text(x.html), x.subs])).toEqual([
       [[1, 4], "合併：108 年度・中高級 11-63（海陸、詔安）、11-64（四縣、大埔、饒平）（無更動）", ["合併"]],
     ]);
     expect([...r.dialects]).toEqual([1, 4]);
+    expect(links.map((l) => `${l.from.code} → ${l.to.code}`)).toEqual(["11-64 → 11-64", "11-63 → 11-64"]);
+  });
+
+  it("the code it stayed at is the main line, though more dialects come from the other", () => {
+    const { links } = conceptHistory(input([[step("11-63")], [step("11-63")], [step("11-64")]]), ctx);
+    expect(links.map((l) => l.from.code)).toEqual(["11-64", "11-63"]);
   });
 
   it("a word all dialects had under another code only moved; two entries of a dialect are merged", () => {

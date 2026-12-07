@@ -35,6 +35,7 @@ import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
 import { app, baseVariety, levelBadge, levelChip, loadForPage, pinyinHtml, posBadge, selectTab, SEP, shownTags, showStatus, varietyTag, wordLink } from "../ui.ts";
 import { SUPPLEMENT } from "../search.ts";
+import { timelineHtml } from "../timeline.ts";
 import { showView } from "../views.ts";
 import { clipsOf, exampleClip, playButton, RECORDINGS_SHOWN, recordingsOf, type Recordings } from "../audio.ts";
 import { drawInBatches, exampleHitHtml } from "./search.ts";
@@ -546,7 +547,7 @@ export async function renderEntry(id: number, at?: number) {
   // 資料來源: the source text of each list entry, this year's first, then the earlier years' (the
   // word's own concepts, not the ones it is only another wording in), the other-wording ones last.
   // Each list entry with what changed there against the lists before it (none for the other
-  // wordings' concepts: their records are on their own entry pages).
+  // wordings' concepts: their records are on their own entry pages), the timeline at the left.
   const hctx = historyContext();
   const past = historyHtml(
     cis.map((ci, k) => historyInput(ci, histories[k]!, details[k]!)),
@@ -557,11 +558,17 @@ export async function renderEntry(id: number, at?: number) {
     const place = { year: idx.year, level, code };
     return versionsHtml(hctx, `${esc(placeLabel(hctx, place))}${note}`, detail.map(versionOf), withRecord ? past.recordAt(place) : undefined);
   };
-  const sources = [
-    ...cis.map((ci, k) => sourceItem(ci, details[k]!, "", true)),
-    past.sources,
-    ...also.map((ci, i) => sourceItem(ci, alsoDetails[i]!, "（其他說法）", false)),
-  ].join("");
+  const sources = timelineHtml(
+    [
+      ...cis.map((ci, k) => {
+        const [level, code] = idx.concepts[ci]!;
+        return { key: past.keyAt(k, { year: idx.year, level, code }), html: sourceItem(ci, details[k]!, "", true) };
+      }),
+      ...past.sources,
+      ...also.map((ci, i) => ({ html: sourceItem(ci, alsoDetails[i]!, "（其他說法）", false) })),
+    ],
+    past.links,
+  );
 
   document.title = `${w[1]}｜植碘 ciidien`;
   app().innerHTML = `

@@ -796,6 +796,32 @@ a.fh {
 .source details[open] > summary::before {
   transform: rotate(90deg);
 }
+/* The timeline at the left of the rows (site/timeline.ts), each row's part as high as the row. */
+.tl-row {
+  position: relative;
+  padding-left: calc(var(--tl) + 0.4rem);
+}
+.tl {
+  position: absolute;
+  left: 0;
+  /* a little over the row's ends: rows of broken pixel heights would leave gaps in the lines */
+  top: -0.5px;
+  height: calc(100% + 1px);
+  overflow: visible;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+.tl svg {
+  overflow: visible;
+}
+.tl path {
+  vector-effect: non-scaling-stroke;
+}
+.tl circle {
+  fill: var(--accent);
+  stroke: none;
+}
 /* Levels: the heading, its 異動 and 原文 indented under it, and what each says indented under its label. */
 .source details > .hist-in,
 .source details > .orig {
