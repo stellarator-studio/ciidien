@@ -12,6 +12,11 @@ describe("headers", () => {
     expect(headerField("大埔華語詞義")).toBe("gloss");
     expect(headerField("舉例華譯")).toBe("translations");
     expect(headerField("錄音／剪輯情形")).toBeUndefined();
+    // 107–109
+    expect(headerField("級別")).toBe("code");
+    expect(headerField("大埔腔")).toBe("headword");
+    expect(headerField("舉例")).toBe("examples");
+    expect(headerField("華語翻譯")).toBe("translations");
   });
 
   it("levels from sheet names", () => {
@@ -137,6 +142,55 @@ describe("extractSheet — example layouts in 115", () => {
     expect(res.entries[0]!.examples[0]!.text).toBe("老弟一䟘床就嘴擘擘。");
     // Reported once per cell and character, for the errata.
     expect(res.privateUse).toEqual([{ code: "4-157", field: "glossExamples", char: "\uE459" }]);
+  });
+});
+
+describe("extractSheet — layouts of 107–109", () => {
+  const row = (cells: string[]) => extractSheet(107, "x.ods", sheet(cells)).entries[0]!;
+
+  it("examples marked 「例：」 on lines of their own, or quoted after 如講", () => {
+    expect(row(["4-154", "攝", "ngiabˋ", "包起或捲起\n例：攝起來。", "捲起來。"])).toMatchObject({ gloss: "包起或捲起", examples: [{ text: "攝起來。", translation: "捲起來。" }] });
+    expect(row(["4-154", "攝", "ngiabˋ", "包起或捲起，如講「攝起來」。", "捲起來。"]).examples).toEqual([{ text: "攝起來。", translation: "捲起來。" }]);
+  });
+
+  it("quoted phrases translated on one line", () => {
+    expect(row(["4-20", "撆", "biedˋ", "輕輕拍打。例如「撆屎朏」、「撆嘴角」。", "輕拍屁股、打嘴角"]).examples.map((x) => x.translation)).toEqual(["輕拍屁股", "打嘴角"]);
+  });
+
+  it("tags in half-width parentheses or written out", () => {
+    const issues: string[] = [];
+    expect(pairExamples("壞種毋斷。(諺)。\n唱山歌。（山歌）\n外甥打燈籠。(歇後語)。", "壞種不斷。\n唱山歌。\n照舊。", issues).map((x) => [x.text, x.tag])).toEqual([
+      ["壞種毋斷。", "諺"],
+      ["唱山歌。", "山"],
+      ["外甥打燈籠。", "歇"],
+    ]);
+  });
+
+  it("codes left with no entry are skipped; 「15代詞」 and 「數量詞/名詞」 as parts of speech", () => {
+    const res = extractSheet(109, "x.ods", {
+      name: "初級-大埔",
+      rows: [
+        ["編號", "大埔客家語", "大埔客語標音", "大埔華語詞義", "大埔例句", "大埔翻譯", "備註", "詞性1", "詞性2", "分類"],
+        ["3-145", "", "", "", "", "", "", "", "", ""],
+        ["15-5", "該", "gai^", "那", "", "", "", "15代詞", "", "15代詞"],
+        ["16-67", "錢", "cienˇ", "錢", "", "", "", "數量詞/名詞", "", "16 數詞量詞"],
+      ],
+    });
+    expect(res.issues).toEqual([]);
+    expect(res.entries.map((e) => [e.code, e.pos, e.category])).toEqual([
+      ["15-5", ["代詞"], "15代詞"],
+      ["16-67", ["數/量詞", "名詞"], "16數詞量詞"],
+    ]);
+  });
+
+  it("sheets of recording scripts are skipped, not the list 107 大埔 中級 calls 錄音修改", () => {
+    const rows = [
+      ["編號", "大埔客家語", "大埔客語標音", "大埔華語詞義", "大埔例句", "大埔翻譯"],
+      ["1-1", "醫", "rhi+", "醫治", "", ""],
+    ];
+    const file = "中級詞彙(大埔腔).ods";
+    expect(extractSheet(107, file, { name: "錄音修改", rows }).entries).toHaveLength(1);
+    expect(extractSheet(109, file, { name: "中級詞彙錄音稿-男", rows }).skipped).toMatch(/internal/);
   });
 });
 

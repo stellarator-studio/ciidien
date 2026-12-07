@@ -1,7 +1,7 @@
 year	dialect	level	code	field	from	to	reason
 112,114,115	zhaoan	3	9-161	pinyin	1oo	loo	數字 1 誤植為 l
-110,112,114,115	zhaoan	3	9-247	examples	塞塞」。	塞塞。	例句多一個「」」
-110,112,114,115	raoping	2	18-57	examples	學尞	學寮	例句「學尞」為詞目「學寮」之誤
+109,110,112,114,115	zhaoan	3	9-247	examples	塞塞」。	塞塞。	例句多一個「」」
+107,108,109,110,112,114,115	raoping	2	18-57	examples	學尞	學寮	例句「學尞」為詞目「學寮」之誤
 115	hailu	4	8-519	translations		他笨歸笨，不過很願意做事。	翻譯缺漏；例句與饒平 8-519 相同，取其翻譯
 112,113,115	zhaoan	4	7-89	translations	這麼大鍋	早上吃了兩碗粥，水分太多，還沒出門就餓了，哪有力氣能夠工作！\n這麼大鍋	第一句例句缺翻譯；取四縣、海陸、大埔、饒平 7-89 第一句的翻譯
 112,113,115	zhaoan	4	8-322	pos1		形容詞	詞性缺漏；他腔 8-322 皆為形容詞
@@ -15,48 +15,173 @@ year	dialect	level	code	field	from	to	reason
 112,113,115	sixian	4	3-110	pos1	形容詞	動詞	詞性與 3-109 對調；他腔 3-110 汩落去 皆為動詞
 112	sixian	1	7-34	headword	眼鏡／眼架仔	眼鏡、眼架仔	【】內兩個六堆說法以「／」分隔，會和讀音的又讀「/」混淆；114 起寫「、」
 112	sixian	1	7-34	pinyin	ngianˋ giang/ngianˋ gaˊ eˋ	ngianˋ giang、ngianˋ gaˊ eˋ	【】內兩個六堆說法以「/」分隔，會和又讀混淆；114 起寫「、」
-110,112	sixian	2	17-41	pinyin	】、【	】【	兩個【】之間多一個「、」；114 沒有
-110,112	raoping	2	12-60	pinyin	ngangˊ ngangˊ、ngiangˊ ngiangˊ	ngangˊ ngangˊ(ngiangˊ ngiangˊ)	「硬硬」只有一個同義詞，兩個讀音是它的又讀；114 起寫成 ngangˊ ngangˊ(ngiangˊ ngiangˊ)
+109,110,112	sixian	2	17-41	pinyin	】、【	】【	兩個【】之間多一個「、」；114 沒有
+107,108,109,110,112	raoping	2	12-60	pinyin	ngangˊ ngangˊ、ngiangˊ ngiangˊ	ngangˊ ngangˊ(ngiangˊ ngiangˊ)	「硬硬」只有一個同義詞，兩個讀音是它的又讀；114 起寫成 ngangˊ ngangˊ(ngiangˊ ngiangˊ)
 112	dabu	4	10-550	translations	他最近腸胃	他很貪吃，什麼東西拿了就吃。\n他最近腸胃	第一句例句缺翻譯，第二句的翻譯排到第一句；取四縣、海陸、饒平 112 高級 10-550 第一句的翻譯
 111	sixian	4	10-81	pinyin	doˋ gaˊ nginˇ	doˋ nginˇ	拼音多一個「gaˊ」，詞目「觸著人」只有三字；112 作 cugˋ doˋ nginˇ
 111	raoping	4	8-243	pinyin	【longˋ longˋ ludˋ ludˋ】	【longˋ longˋ ludˋ ludˋ/longˋ longˋ ludˋ ludˋ】	詞目【】有兩種寫法，拼音【】只有一個讀音；兩種寫法同音，112 詞目改作【郎郎㪐㪐】，拼音同
 111	raoping	4	10-560	pinyin	(dau)	(shangˊ dau)	括號裡的又讀只寫了第二字；112 作 (shangˊ dau)
 111	raoping	4	10-671	pinyin	kongˋ miangˊ zeuˋ	zeuˋ	拼音前面多了上一詞的「kongˋ miangˊ」；112 作 zeuˋ mo kungˇ kongˋ
-110	raoping	2	12-60	pinyin	kiongˋ kiongˋ(ngiang ngiang)	kiongˋ kiongˋ(ngiang ngiang)】	【】缺右括號；112 有
+107,108,109,110	raoping	2	12-60	pinyin	kiongˋ kiongˋ(ngiang ngiang)	kiongˋ kiongˋ(ngiang ngiang)】	【】缺右括號；112 有
 110	raoping	3	1-83	examples	灼傷皮膚，例如：「分蟲仔蜒着」。	灼傷皮膚，如「分蟲仔蜒着」。	「例如：」後的引號句是詞義中的短語；改為他腔的「，如「…」」寫法
-110	sixian	3	15-22	headword	起（許）福	起福（許福）	「（許）」只替換「起」一字，括號後還有字；112 起作「起福（許福）」
-110	hailu	3	15-22	headword	起(許)福	起福（許福）	「(許)」只替換「起」一字，括號後還有字；112 起作「起福（許福）」
-110	dabu	3	15-22	headword	起（祈）福	起福（祈福）	「（祈）」只替換「起」一字，括號後還有字；112 起作「起福（祈福）」
-110	dabu	2	12-11	headword	昨（晡）暗晡	昨暗晡（昨晡暗晡）	「（晡）」是可加可不加的字，寫在詞中間；112 起作「昨暗晡」，例句也是「昨暗晡」
-110	dabu	2	12-11	pinyin	caˇ (bi+ ) amˋ bu+	caˇ amˋ bu+ (caˇ bi+ amˋ bu+)	同上，「(bi+)」是可加可不加的音節
-110	sixian	3	17-33	pinyin	fo giogˋ eˇ【fo giogˋ eˋ】(fo miˊ、fo daiˋ)	fo giogˋ eˇ (fo miˊ、fo daiˋ)【fo giogˋ eˋ】	同義詞讀音寫在六堆讀音【】之後；112 起寫在【】之前
-110	sixian	3	17-37	headword	雞塒（棲）	雞塒（雞棲）	「（棲）」只替換一字；112 作「雞塒（雞棲）」
-110	raoping	3	11-293	pinyin	gai^\ tiauˋ	gai^/tiauˋ	兩個讀音之間誤打「\」；112 起作「/」
-110	hailu	3	2-50	headword	囓牙齒星齒	囓牙𫠛齒	造字「𫠛」（⿰齒星，senˇ）拆成「齒星」兩字；112 起作「齧牙𫠛齒」
-110	hailu	3	2-50	examples	囓牙齒星齒	囓牙𫠛齒	同上
+108,109,110	sixian	3	15-22	headword	起（許）福	起福（許福）	「（許）」只替換「起」一字，括號後還有字；112 起作「起福（許福）」
+109,110	hailu	3	15-22	headword	起(許)福	起福（許福）	「(許)」只替換「起」一字，括號後還有字；112 起作「起福（許福）」
+109,110	dabu	3	15-22	headword	起（祈）福	起福（祈福）	「（祈）」只替換「起」一字，括號後還有字；112 起作「起福（祈福）」
+108,109,110	dabu	2	12-11	headword	昨（晡）暗晡	昨暗晡（昨晡暗晡）	「（晡）」是可加可不加的字，寫在詞中間；112 起作「昨暗晡」，例句也是「昨暗晡」
+107,108,109,110	dabu	2	12-11	pinyin	caˇ (bi+ ) amˋ bu+	caˇ amˋ bu+ (caˇ bi+ amˋ bu+)	同上，「(bi+)」是可加可不加的音節
+109,110	sixian	3	17-33	pinyin	fo giogˋ eˇ【fo giogˋ eˋ】(fo miˊ、fo daiˋ)	fo giogˋ eˇ (fo miˊ、fo daiˋ)【fo giogˋ eˋ】	同義詞讀音寫在六堆讀音【】之後；112 起寫在【】之前
+109,110	sixian	3	17-37	headword	雞塒（棲）	雞塒（雞棲）	「（棲）」只替換一字；112 作「雞塒（雞棲）」
+107,108,109,110	raoping	3	11-293	pinyin	gai^\ tiauˋ	gai^/tiauˋ	兩個讀音之間誤打「\」；112 起作「/」
+109,110	hailu	3	2-50	headword	囓牙齒星齒	囓牙𫠛齒	造字「𫠛」（⿰齒星，senˇ）拆成「齒星」兩字；112 起作「齧牙𫠛齒」
+109,110	hailu	3	2-50	examples	囓牙齒星齒	囓牙𫠛齒	同上
 110	dabu	3	4-265	headword	嘴都合毋密微	嘴都合毋密	詞目多一個「微」，讀音只有五個音節；112 起作「嘴都合毋密」
 110	dabu	3	4-265	examples	嘴都合毋密微	嘴都合毋密	同上
-110	zhaoan	3	9-285	examples	\n※		例句欄最後多一個「※」，沒有翻譯；112 起沒有
-110	zhaoan	3	13-27	examples	\nExcel修正即可例句…統一		例句欄最後多一行編輯註記「Excel修正即可例句…統一」；112 起沒有
+109,110	zhaoan	3	9-285	examples	\n※		例句欄最後多一個「※」，沒有翻譯；112 起沒有
+109,110	zhaoan	3	13-27	examples	\nExcel修正即可例句…統一		例句欄最後多一行編輯註記「Excel修正即可例句…統一」；112 起沒有
 110	sixian	1	6-55	headword	講笑【講】	講笑【講㖸】	PDF 文字層沒有這個字（以圖形繪出）；109 作「講笑【講㖸】」
 110	sixian	1	6-55	examples	講〓	講㖸	PDF 文字層沒有這個字（以圖形繪出）；同詞目
 110	sixian	1	7-29	pinyin	gieˊ lonˋ gauˊ【geˊ lonˋ gauˊ(geˊ nonˋ gauˊ)】(lonˋ gauˊ)	gieˊ lonˋ gauˊ (lonˋ gauˊ)【geˊ lonˋ gauˊ (geˊ nonˋ gauˊ)】	同義詞的讀音排在六堆讀音【】之後（PDF 分行）；109 寫在【】之前
 110	sixian	1	7-98	pinyin	suˋ beuˋ eˇ【suˋ beuˊ eˋ】(siiˇ beuˋ eˇ)	suˋ beuˋ eˇ (siiˇ beuˋ eˇ)【suˋ beuˊ eˋ】	同義詞的讀音排在六堆讀音【】之後（PDF 分行）；109 寫在【】之前
 110	sixian	1	8-33	pinyin	【(cunˊ)】【(nonˋ)】	【(nonˋ)】【(cunˊ)】	兩個【】順序顛倒：第一個是六堆「卵」的讀音，第二個是美濃「春」的讀音；109、112 起都是 【(nonˋ)】【(cunˊ)】
-110	sixian	1	7-60	headword	眼鏡／眼架仔	眼鏡、眼架仔	【】內兩個六堆說法以「／」分隔，會和讀音的又讀「/」混淆；114 起寫「、」
+108,109,110	sixian	1	7-60	headword	眼鏡／眼架仔	眼鏡、眼架仔	【】內兩個六堆說法以「／」分隔，會和讀音的又讀「/」混淆；114 起寫「、」
 110	sixian	1	7-60	pinyin	ngianˋ giang/ ngianˋ gaˊ eˋ	ngianˋ giang、ngianˋ gaˊ eˋ	【】內兩個六堆說法以「/」分隔，會和又讀混淆；114 起寫「、」
-110	hailu	1	3-2	headword		𢱤	PDF 文字層沒有這個字（以圖形繪出）；109 作「𢱤」
+108,110	hailu	1	3-2	headword		𢱤	PDF 文字層沒有這個字（以圖形繪出）；109 作「𢱤」
 110	hailu	1	3-2	examples	毋好〓分	毋好𢱤分	PDF 文字層沒有這個字（以圖形繪出）；同詞目
-110	hailu	1	3-2	examples	下來〓車	下來𢱤車	PDF 文字層沒有這個字（以圖形繪出）；同詞目
-110	hailu	1	3-41	examples	〓完全聽毋識	𠊎完全聽毋識	PDF 文字層沒有這個字（以圖形繪出）；翻譯「我完全聽不懂」，他腔同句作「𠊎」
-110	hailu	1	7-34	examples	高〓鞋	高㬹鞋	PDF 文字層沒有這個字（以圖形繪出）；翻譯「高跟鞋」，他腔同句作「高㬹鞋」
+108,110	hailu	1	3-2	examples	下來〓車	下來𢱤車	PDF 文字層沒有這個字（以圖形繪出）；同詞目
+108,110	hailu	1	3-41	examples	〓完全聽毋識	𠊎完全聽毋識	PDF 文字層沒有這個字（以圖形繪出）；翻譯「我完全聽不懂」，他腔同句作「𠊎」
+108,110	hailu	1	7-34	examples	高〓鞋	高㬹鞋	PDF 文字層沒有這個字（以圖形繪出）；翻譯「高跟鞋」，他腔同句作「高㬹鞋」
 110	dabu	1	17-14	pinyin	rha+ heˋ rha+	rha+ heˋ (rha+)	同義詞「抑」的讀音和詞目讀音排在同一行，沒有括號；109 作 (rha+)
 110	zhaoan	1	17-14	pinyin	ia^ he ia^	ia^ he (ia^)	同義詞「抑」的讀音和詞目讀音排在同一行，沒有括號；109 作 (ia^)
-110	dabu	1	18-139	headword	朝晨（朝脣）（朝晨頭）（朝脣頭）	朝晨（朝脣、朝晨頭、朝脣頭）	三組括號連寫；112 作「朝晨（朝脣）」，114 基礎級作「朝脣（朝脣頭）」
-110	dabu	1	18-139	pinyin	zheu+ shunˇ(zheu+ shunˇ teuˇ)	zheu+ shunˇ (zheu+ shunˇ、zheu+ shunˇ teuˇ、zheu+ shunˇ teuˇ)	同上；「晨」「脣」同音
+107,108,109,110	dabu	1	18-139	headword	朝晨（朝脣）（朝晨頭）（朝脣頭）	朝晨（朝脣、朝晨頭、朝脣頭）	三組括號連寫；112 作「朝晨（朝脣）」，114 基礎級作「朝脣（朝脣頭）」
+107,110	dabu	1	18-139	pinyin	zheu+ shunˇ(zheu+ shunˇ teuˇ)	zheu+ shunˇ (zheu+ shunˇ、zheu+ shunˇ teuˇ、zheu+ shunˇ teuˇ)	同上；「晨」「脣」同音
 112	dabu	0	18-49	headword	朝晨（朝脣）（朝晨頭）（朝脣頭）	朝晨（朝脣、朝晨頭、朝脣頭）	三組括號連寫，同 110 初級 18-139；114 起作「朝脣（朝脣頭）」
 112	dabu	0	18-49	pinyin	zheu+ shunˇ (zheu+ shunˇ teuˇ)	zheu+ shunˇ (zheu+ shunˇ、zheu+ shunˇ teuˇ、zheu+ shunˇ teuˇ)	同上；「晨」「脣」同音
 110	raoping	1	1-44	pinyin	/(du^ sii^)	/du^ sii^	平鎮「肚屎」的讀音多一組括號，像是同義詞；109 沒有
 110	raoping	1	18-154	headword	哪央時（哪量時）哪央時哪央時（哪量時）	哪央時（哪量時）【哪央時／哪央時（哪量時）】	PDF 文字層沒有詞目的「【」「／」「】」；109 作「哪央時(哪量時)【哪央時／哪央時(哪量時)】」
-110,112,114,115	raoping	3	8-210	pinyin	vugˋ rhaimˋ	vugˋ rhiamˋ	卓蘭「屋簷」的 rhaimˋ 為 rhiamˋ 之誤（i、a 顛倒）；同條卓蘭「屋簷下」作 vugˋ rhiamˋ haˇ
+107,108,109,110,112,114,115	raoping	3	8-210	pinyin	vugˋ rhaimˋ	vugˋ rhiamˋ	卓蘭「屋簷」的 rhaimˋ 為 rhiamˋ 之誤（i、a 顛倒）；同條卓蘭「屋簷下」作 vugˋ rhiamˋ haˇ
 111,112,113,115	dabu	4	10-237	pinyin	hnai+ hnai+	hai+ hai+	聲母 hn 為 h 之誤（「咍」讀 hai；111、112 詞目作「唉唉滾」）
+108,109	dabu	1	18-139	pinyin	zheu+ shunˇ (zheu+ shunˇ teuˇ)	zheu+ shunˇ (zheu+ shunˇ、zheu+ shunˇ teuˇ、zheu+ shunˇ teuˇ)	三組括號連寫的讀音，同 110；「晨」「脣」同音
+108,109	sixian	1	7-60	pinyin	ngianˋ giang/ngianˋ gaˊ eˋ	ngianˋ giang、ngianˋ gaˊ eˋ	【】內兩個六堆說法以「/」分隔，會和又讀混淆；114 起寫「、」
+108	sixian	1	6-42	headword	戇想／妄想／浪想	戇想、妄想、浪想	【】內三個六堆說法以「／」分隔，會和讀音的又讀「/」混淆；109 起寫「、」
+108	sixian	1	6-42	pinyin	ngong xiongˋ/nong xiongˋ/long xiongˋ	ngong xiongˋ、nong xiongˋ、long xiongˋ	同上；109 起寫「、」
+108	sixian	1	2-14	pinyin	gi n giam	gi ngiam	音節「ngiam」中間多一個空格；107、109 作 gi ngiam
+107	sixian	1	18-111	headword	十分、非常	十分	詞目多了詞義的「非常」，讀音只有 siib funˊ；108 起作「十分」
+108	hailu	1	3-2	examples	書〓共下	書𢱤共下	PDF 文字層沒有這個字（以圖形繪出）；107 同句作「𢱤」
+108	hailu	1	9-6	examples	麼个〓着	麼个𨅔着	PDF 文字層沒有這個字（以圖形繪出）；107、109 同句作「𨅔」
+110	hailu	1	9-6	examples	麼个着	麼个𨅔着	PDF 文字層沒有這個字（以圖形繪出）；107、109 同句作「𨅔」
+108	dabu	1	3-31	examples	攪紅毛泥、	攪紅毛泥\n	兩句例句寫在同一行，翻譯分兩行；107 分兩句
+109	dabu	1	7-3	pinyin	bau+ bauˊ	bauˊ	新舊兩個讀音並列；107、108 作 bau+，110 起作 bauˊ
+107	dabu	1	7-52	headword	味緒(瑞)	味緒（味瑞）	「(瑞)」只替換一字；109 起作「味瑞」
+108	dabu	1	7-52	headword	味緒（瑞）	味緒（味瑞）	「（瑞）」只替換一字；109 起作「味瑞」
+108	raoping	1	7-88	pinyin	siid(sed) ziu^zu^	siid(sed) zu^	平鎮讀音多一個「ziu^」；107、109 作 siid (sed) zu^
+108	raoping	1	18-115	translations	左鄰右舍\n		翻譯欄多了別條的「左鄰右舍」；107 沒有
+107	hailu	2	1-52	examples	佢這人就係死腦筋。\n閼到噼腦筋。	外科先生。	例句誤植為 1-54「腦筋」的兩句，翻譯是「外科醫生。」；108 作「外科先生」
+107	sixian	2	4-89	headword	銜/啣走	銜走、啣走	「銜/啣」為同一字的兩種寫法，寫在詞中間；讀音相同
+108	sixian	2	4-89	headword	銜（啣）走	銜走、啣走	「銜（啣）」為同一字的兩種寫法，寫在詞中間；讀音相同
+107,108	sixian	2	4-89	pinyin	【hamˇ zeuˋ】	【hamˇ zeuˋ、hamˇ zeuˋ】	同上；兩種寫法讀音相同
+107,108	zhaoan	2	4-107	translations	\n除去		翻譯多一行「除去」，沒有對應的例句；109 起沒有
+107	dabu	2	4-127	examples	拷菜瓜。	拷菜瓜。\n拷枋。	翻譯有第三行「刨木板。」，例句缺漏；取 108 同編號的「拷枋」
+107	dabu	2	4-110	headword	舞到(都)	舞到（舞都）	「(都)」只替換一字；109 起作「舞都」
+108	dabu	2	4-110	headword	舞到（都）	舞到（舞都）	「（都）」只替換一字；109 起作「舞都」
+107	dabu	2	12-11	headword	昨(晡)暗晡	昨暗晡（昨晡暗晡）	「(晡)」是可加可不加的字，寫在詞中間；112 起作「昨暗晡」，例句也是「昨暗晡」
+107	hailu	2	12-34	headword	見人斯(～就)...	見人斯（見人就…）	「～」代替「見人」；108 起作「見人斯（見人就…）」
+107	hailu	2	12-34	pinyin	(～ciu+)...	(gienˇ ngin ciu+...)	同上；108 起作 (gienˇ ngin ciu+...)
+107	sixian	2	12-34	headword	見人就（見人就斯）…	見人就…（見人就斯…）	「…」寫在括號之後；109 起作「見人就…」
+107	sixian	2	12-34	pinyin	gien nginˇ qiu (gien nginˇ qiu siiˊ)...	gien nginˇ qiu... (gien nginˇ qiu siiˊ...)	同上
+108	sixian	2	12-34	headword	（見人就斯）…	（見人就斯…）	「…」寫在括號之後；109 起作「見人就…」
+108	sixian	2	12-34	pinyin	(gien nginˇ qiu siiˊ)...	(gien nginˇ qiu siiˊ...)	同上
+108	sixian	2	12-115	pinyin	zamˋ ianˇ【	zamˋ ianˇ】【	第一個【】缺右括號；109 起有
+107	sixian	2	17-41	pinyin	eˋ hon)	eˋ hong)	「項」的讀音 hong 少了 g；109 起作 hong
+108	sixian	2	17-41	pinyin	【giaiˊ sii teuˇ(giaiˊ lu teuˇ)、(giaiˊ lu hong、giaiˊ eˋ hon)】	【giaiˊ sii teuˇ】【giaiˊ lu teuˇ】【(giaiˊ lu hong、giaiˊ eˋ hong)】	「街市頭」「街路頭」的六堆讀音和美濃說法的讀音寫在同一個【】；hon 為 hong 之誤；109 起分開寫
+108	zhaoan	2	16-25	translations	牆角\n角落邊	牆角、角落邊	第二句例句「壁角、角頭」的翻譯分成兩行；107 四個詞各一句
+107	sixian	3	15-22	headword	起/許福	起福（許福）	「起/許」只替換一字，寫在詞中間；112 起作「起福（許福）」
+107,108	hailu	3	15-22	headword	起/許福	起福（許福）	「起/許」只替換一字，寫在詞中間；112 起作「起福（許福）」
+108	dabu	3	1-32	headword	嗽到（都）會死	嗽到會死（嗽都會死）	「（都）」只替換一字，寫在詞中間；107 作「嗽到會死」
+108	dabu	3	2-19	headword	驚到（都）會死	驚到會死（驚都會死）	「（都）」只替換一字，寫在詞中間；107 作「驚到會死」
+107	dabu	3	2-19	examples	怕得要命。驚到會死	怕得要命。	詞義後面多了詞目；108 起沒有
+108	dabu	3	9-185	headword	無味無緒（瑞）	無味無緒（無味無瑞）	「（瑞）」只替換一字；107 例句作「無味無瑞」
+108	dabu	3	11-34	headword	坐到（都）屎朏生根	坐到屎朏生根（坐都屎朏生根）	「（都）」只替換一字，寫在詞中間；109 起作「坐都屎朏生根」
+108	dabu	3	11-128	headword	嫌到（都）臭屎	嫌到臭屎（嫌都臭屎）	「（都）」只替換一字，寫在詞中間；107 作「嫌到臭屎」
+107,108	dabu	3	8-174	pinyin	la^ sab^/ leb^ seb^	la^ sab^/bud^ leb^ seb^	「垃圾」的又讀只寫了兩字，缺「抔」的 bud^
+107	dabu	3	9-220	headword	兇	兇𫠛𫠛	檔案缺字（造字留空），讀音 hiung+ senˇ senˇ；108 作「兇𫠛𫠛」
+107	dabu	3	9-220	examples	這狗兇	這狗兇𫠛𫠛	同上
+107	dabu	3	12-14	examples	一個多鐘頭。	一個多鐘頭。\n例如：對臺北落南去高雄，坐高鐵點外鐘久斯到位。	例句缺漏，只有翻譯；取 108 同編號的例句，翻譯相同
+107	sixian	3	9-13	examples	弓到飽\n飽	弓到飽飽	例句中間斷行；108 同句沒有
+107	hailu	3	9-13	examples	裡\n背	裡背	例句中間斷行；108 同句沒有
+107	sixian	3	12-8	examples	金額。例：	金額。\n例：	第一句例句和詞義寫在同一行，第二句另起一行
+107	zhaoan	3	8-64	headword	落(疊)碗公	落碗公（疊碗公）	「(疊)」只替換一字，寫在詞中間；108 作「落碗公（疊碗公）」
+107	zhaoan	3	8-64	pinyin	loo (teebˊ) bban^ gungˇ	loo bban^ gungˇ (teebˊ bban^ gungˇ)	同上
+107	raoping	3	15-43	pinyin	sui^sue^	sue^	平鎮「歲」多一個讀音 sui^；108 起作 tai^ sue^
+108	raoping	3	11-226	headword	（攝私伽）（匧私胲）（匧私伽）	（攝私伽、匧私胲、匧私伽）	三組括號連寫；109 起寫在同一括號
+108	raoping	3	11-226	pinyin	(ngiabˋ siiˇ kiaˇ)(hiabˋsiiˇgoiˇ)(hiabˋ siiˇ kiaˇ)	(ngiabˋ siiˇ kiaˇ、hiabˋsiiˇgoiˇ、hiabˋ siiˇ kiaˇ)	同上
+108	sixian	3	11-226	headword	（攝私伽）（匧私胲）（匧私伽）	（攝私伽、匧私胲、匧私伽）	三組括號連寫；109 起寫在同一括號
+108	sixian	3	11-226	pinyin	(ngiabˋ siiˊ kiaˊ)(hiabˋ siiˊ goiˊ)(hiabˋ siiˊ kiaˊ)	(ngiabˋ siiˊ kiaˊ、hiabˋ siiˊ goiˊ、hiabˋ siiˊ kiaˊ)	同上
+108	sixian	3	12-45	pinyin	idˋ sabˋ mugˋ (idˋ sabˋ ngianˋ)	idˋ sabˋ ngianˋ】【idˋ sabˋ mugˋ	同義詞「一眨眼」的六堆讀音寫在「一眨目」的括號裡，像是美濃讀音
+108	sixian	3	17-33	pinyin	fo giogˋ eˇ 【fo giogˋ eˋ】 (fo miˊ、fo daiˋ)	fo giogˋ eˇ (fo miˊ、fo daiˋ)【fo giogˋ eˋ】	同義詞讀音寫在六堆讀音【】之後；107、112 起寫在【】之前
+107,108,109	sixian	1	10-4	pos2	全天		詞性2 欄誤填「全天」；他腔沒有
+108	hailu	3	12-93	examples	[火辟]	𤐙	造字「𤐙」（⿰火辟）以「[火辟]」表示；109 同句作「𤐙」
+108,109	zhaoan	1	7-42	note	詞彙與例句不同，請確認一樣統一改		備註欄留有編輯註記；110 起沒有
+108,109	zhaoan	1	18-8	note	例句與其他腔不同，華譯也不同		備註欄留有編輯註記；110 起沒有
+107	sixian	2	12-20	pinyin	naianˇ	ngianˇ	六堆「年」的 ngianˇ 誤植為 naianˇ；108 起作 ngianˇ
+107,108	sixian	3	1-77	pinyin	haidˋ	hiadˋ	六堆「血」的 hiadˋ 誤植為 haidˋ（i、a 顛倒）；109 起作 hiadˋ
+107	hailu	1	8-7	pinyin	rhiong	rhong	「羊」的 rhong 多一個 i；同條「羊仔」作 rhong er，108 起作 rhong
+107,108	hailu	3	9-55	pinyin	xinˇ	sinˇ	「性」的 sinˇ 誤植為 xinˇ，海陸腔沒有 x；同條「反性」作 sinˇ
+107	dabu	3	8-210	pinyin	shungˇ	shunˇ	「脣」的 shunˇ 多一個 g；108 作 shunˇ
+107	raoping	1	9-12	pinyin	ianˇ	ienˇ	平鎮「煙」的 ienˇ 誤植為 ianˇ；108 起作 ienˇ
+107	raoping	2	1-37	pinyin	shuiˋ	shiuˋ	「手」的 shiuˋ 誤植為 shuiˋ（i、u 顛倒）；108 起作 shiuˋ
+107	raoping	3	9-75	pinyin	leg	led	卓蘭「曆」的 led 誤植為 leg；108 起作 led
+107	zhaoan	2	11-161	pinyin	zengˇ	zenˇ	「爭」的 zenˇ 多一個 g，詔安腔沒有 eng；108 起作 zenˇ/zangˇ
+107,108	zhaoan	3	1-2	pinyin	poˋ	pooˋ	「婆」的 pooˋ 少一個 o；109 起作 pooˋ
+107	zhaoan	3	2-74	pinyin	shadˊ	sadˊ	「續」的 sadˊ 誤植為 shadˊ；108 起作 sadˊ
+108,110	hailu	1	14-7	pinyin	gunˋ	gungˋ	「公」的 gungˋ 少一個 g；同條「伯公」作 bag gungˋ
+108	raoping	1	5-71	pinyin	kiung^ iong	kiung iong	平鎮「共」多標一個 ^；107、109 作 kiung
+108	raoping	1	7-87	pinyin	shed zauˇ	sed zauˇ	卓蘭「食」的 sed 誤植為 shed，卓蘭沒有 sh；107、109 作 sed
+108	raoping	1	7-14	gloss	炒鳳梨	鳳梨	多一個「炒」；107、109 作「剖開柚子、鳳梨等水果」
+108	zhaoan	2	9-117	gloss	涼快、涼快	涼爽、涼快	「涼爽」誤植為「涼快」，兩個詞義重複；109 起作「涼爽、涼快」
+109	dabu	3	1-101	pinyin	pi^	piˇ	「皮」的 piˇ 誤標為 pi^；108、110 作 piˇ
+109	raoping	3	8-218	pinyin	bioogˇ	bongˇ	卓蘭「枋」的 bongˇ 誤植為 bioogˇ；110 起作 bongˇ
+109	zhaoan	3	1-46	pinyin	rhioˊ	rhiooˊ	「哊」的 rhiooˊ 少一個 o；110 起作 rhiooˊ
+109	zhaoan	3	10-3	examples	徵招	徵召	「徵召」誤植為「徵招」；108、110 作「徵召」
+109,110	zhaoan	3	1-166	note	形容詞		備註欄誤填詞性「形容詞」；112 起沒有
+110	sixian	1	2-16	gloss	慚	慚愧	「慚愧」缺「愧」；109、112 作「慚愧」
+110	sixian	1	12-36	pinyin	lo eˋ	log eˋ	「絡」的 log 少一個 g；109、112 作 log
+110	sixian	1	16-1	translations	竹仔	竹子	翻譯誤用客語「竹仔」；109、112 作「竹子」
+110	sixian	1	16-36	translations	一下仔	一下	翻譯誤用客語「一下仔」；109、112 作「一下」
+110	hailu	1	3-85	translations		磨豆腐。	「譯：磨豆腐。」誤植為「例：磨豆腐。」
+110	dabu	1	2-51	examples	暢都毋得	暢都耐毋得	「耐毋得」缺「耐」；109、112 作「暢都耐毋得」
+110	raoping	1	9-37	pinyin	vu imˇ	vuˇ imˇ	平鎮「烏」的 vuˇ 缺聲調符號；109、112 作 vuˇ
+110	raoping	1	11-10	translations	機埸	機場	「場」誤植為「埸」；109、112 作「機場」
+110	raoping	1	16-1	translations	竹仔	竹子	翻譯誤用客語「竹仔」；109、112 作「竹子」
+110	raoping	2	18-77	gloss	科系	逛	詞義誤植為前一條「科系」的；109、112 作「逛」
+112	hailu	1	9-17	pinyin	ti kiuˇ	ti+ kiu	「地」缺 +、「球」多一個 ˇ；110、114 作 ti+ kiu
+112	raoping	1	15-4	pinyin	en denˇ	enˇ denˇ	卓蘭「𫣆」的 enˇ 缺聲調符號；110、114 作 enˇ
+112	raoping	2	8-44	pinyin	(fuˇ kiamˇ)	(fu kiamˇ)	平鎮「戶」多標一個 ˇ；110、114 作 fu
+114	zhaoan	1	11-18	pinyin	kioˋ	kiooˋ	「橋」的 kiooˋ 少一個 o；112、115 作 kiooˋ
+108,109	raoping	1	15-2	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-3	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-4	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-5	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-11	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-12	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-13	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-14	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-15	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-16	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-17	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-18	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-19	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-20	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-21	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-22	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-23	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-24	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-25	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-26	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-27	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-28	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-29	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-30	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-31	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-32	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-36	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」
+108,109	raoping	1	15-37	pos1	15代詞	代詞	詞性欄誤填分類「15代詞」

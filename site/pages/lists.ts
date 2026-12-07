@@ -42,12 +42,11 @@ import { showView } from "../views.ts";
 const listColumns = (): [number, number][] =>
   idx.dialects.flatMap((_, d) => (idx.varieties[d] ?? [undefined]).map((__, v) => [d, v] as [number, number]));
 
-/** Year chips, newest first, an edition named by its years (113・114). */
+/** Year chips, newest first, an edition named by its years (113・114); all in one row, so the numbers only. */
 const yearChips = (current: number, href: (y: number) => string, years: number[]) =>
-  `<nav class="chips" aria-label="年度">${[...years]
+  `<nav class="chips years" aria-label="年度">${[...years]
     .sort((a, b) => b - a)
-    // Phones show the number only (the unit hidden by style.css).
-    .map((y) => `<a href="${href(y)}"${y === current ? ` aria-current="page"` : ""} title="${editionLabel(y)} 年度">${editionLabel(y)}<span class="yr-unit"> 年度</span></a>`)
+    .map((y) => `<a href="${href(y)}"${y === current ? ` aria-current="page"` : ""} title="${editionLabel(y)} 年度">${editionLabel(y)}</a>`)
     .join("")}</nav>`;
 
 /** The 詞表 pages, one tab each: 總覽, 異動紀錄 and 勘誤表 of a year. */
@@ -91,13 +90,15 @@ const sourceName = (file: string, sheet: string) => (sheet ? `${file}（${sheet}
 
 /**
  * What an edition published, when not every level in one year: （110 年度公布初級、中級、中高級，111
- * 年度公布高級詞表） or （這一年只公布高級詞表）.
+ * 年度公布高級詞表） or （這一年只公布高級詞表）; with the lists some dialect has none of (107: 沒有詔安初級).
  */
 function publishedNote(y: number, published: number[]): string {
   const names = (ls: number[]) => ls.map((l) => esc(idx.levels[l] ?? "")).join("、");
   const snaps = y === idx.year ? [] : editionSnapshots(y);
   if (snaps.length > 1) return `（${snaps.map(([x, ls]) => `${x} 年度公布${names(ls)}`).join("，")}詞表）`;
-  return published.length < idx.levels.length ? `（這一年只公布${names(published)}詞表）` : "";
+  const missing = snaps.flatMap(([, , ms]) => ms ?? []).map(([l, d]) => esc(`${idx.dialects[d]?.name ?? ""}${idx.levels[l] ?? ""}`));
+  const without = missing.length ? `，沒有${missing.join("、")}` : "";
+  return published.length < idx.levels.length || without ? `（這一年只公布${names(published)}詞表${without}）` : "";
 }
 
 /**

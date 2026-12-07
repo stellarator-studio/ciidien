@@ -1,9 +1,12 @@
 kind	dialect	level	code	headword	field	from	to	reason
 cell	raoping	1	1-44	屎肚（肚屎）【屎肚（肚屎）／肚屎】	pinyin	/(du^ sii^)	/du^ sii^	平鎮「肚屎」的讀音多一組括號，像是同義詞；109 沒有
+cell	sixian	1	2-16	見笑	gloss	慚	慚愧	「慚愧」缺「愧」；109、112 作「慚愧」
+cell	dabu	1	2-51	暢	examples	暢都毋得	暢都耐毋得	「耐毋得」缺「耐」；109、112 作「暢都耐毋得」
 cell	hailu	1	3-2	𢱤	headword		𢱤	PDF 文字層沒有這個字（以圖形繪出）；109 作「𢱤」
 cell	hailu	1	3-2	𢱤	examples	毋好〓分	毋好𢱤分	PDF 文字層沒有這個字（以圖形繪出）；同詞目
 cell	hailu	1	3-2	𢱤	examples	下來〓車	下來𢱤車	PDF 文字層沒有這個字（以圖形繪出）；同詞目
 cell	hailu	1	3-41	講	examples	〓完全聽毋識	𠊎完全聽毋識	PDF 文字層沒有這個字（以圖形繪出）；翻譯「我完全聽不懂」，他腔同句作「𠊎」
+cell	hailu	1	3-85	磨	translations		磨豆腐。	「譯：磨豆腐。」誤植為「例：磨豆腐。」
 cell	sixian	1	6-55	講笑【講㖸】	headword	講笑【講】	講笑【講㖸】	PDF 文字層沒有這個字（以圖形繪出）；109 作「講笑【講㖸】」
 cell	sixian	1	6-55	講笑【講㖸】	examples	講〓	講㖸	PDF 文字層沒有這個字（以圖形繪出）；同詞目
 cell	sixian	1	7-29	雞卵糕（卵糕）	pinyin	gieˊ lonˋ gauˊ【geˊ lonˋ gauˊ(geˊ nonˋ gauˊ)】(lonˋ gauˊ)	gieˊ lonˋ gauˊ (lonˋ gauˊ)【geˊ lonˋ gauˊ (geˊ nonˋ gauˊ)】	同義詞的讀音排在六堆讀音【】之後（PDF 分行）；109 寫在【】之前
@@ -12,6 +15,14 @@ cell	sixian	1	7-60	目鏡【眼鏡、眼架仔】	headword	眼鏡／眼架仔	�
 cell	sixian	1	7-60	目鏡【眼鏡、眼架仔】	pinyin	ngianˋ giang/ ngianˋ gaˊ eˋ	ngianˋ giang、ngianˋ gaˊ eˋ	【】內兩個六堆說法以「/」分隔，會和又讀混淆；114 起寫「、」
 cell	sixian	1	7-98	手錶仔（時錶仔）	pinyin	suˋ beuˋ eˇ【suˋ beuˊ eˋ】(siiˇ beuˋ eˇ)	suˋ beuˋ eˇ (siiˇ beuˋ eˇ)【suˋ beuˊ eˋ】	同義詞的讀音排在六堆讀音【】之後（PDF 分行）；109 寫在【】之前
 cell	sixian	1	8-33	卵【（春）】	pinyin	【(cunˊ)】【(nonˋ)】	【(nonˋ)】【(cunˊ)】	兩個【】順序顛倒：第一個是六堆「卵」的讀音，第二個是美濃「春」的讀音；109、112 起都是 【(nonˋ)】【(cunˊ)】
+cell	hailu	1	9-6	風	examples	麼个着	麼个𨅔着	PDF 文字層沒有這個字（以圖形繪出）；107、109 同句作「𨅔」
+cell	raoping	1	9-37	烏陰	pinyin	vu imˇ	vuˇ imˇ	平鎮「烏」的 vuˇ 缺聲調符號；109、112 作 vuˇ
+cell	raoping	1	11-10	飛機場	translations	機埸	機場	「場」誤植為「埸」；109、112 作「機場」
+cell	sixian	1	12-36	信袋仔（信皮、信封、信絡仔）	pinyin	lo eˋ	log eˋ	「絡」的 log 少一個 g；109、112 作 log
+cell	hailu	1	14-7	伯公（土地伯公）	pinyin	gunˋ	gungˋ	「公」的 gungˋ 少一個 g；同條「伯公」作 bag gungˋ
+cell	sixian	1	16-1	把	translations	竹仔	竹子	翻譯誤用客語「竹仔」；109、112 作「竹子」
+cell	raoping	1	16-1	把	translations	竹仔	竹子	翻譯誤用客語「竹仔」；109、112 作「竹子」
+cell	sixian	1	16-36	口	translations	一下仔	一下	翻譯誤用客語「一下仔」；109、112 作「一下」
 cell	dabu	1	17-14	抑係（抑）	pinyin	rha+ heˋ rha+	rha+ heˋ (rha+)	同義詞「抑」的讀音和詞目讀音排在同一行，沒有括號；109 作 (rha+)
 cell	zhaoan	1	17-14	抑係（抑）	pinyin	ia^ he ia^	ia^ he (ia^)	同義詞「抑」的讀音和詞目讀音排在同一行，沒有括號；109 作 (ia^)
 cell	dabu	1	18-139	朝晨（朝脣、朝晨頭、朝脣頭）	headword	朝晨（朝脣）（朝晨頭）（朝脣頭）	朝晨（朝脣、朝晨頭、朝脣頭）	三組括號連寫；112 作「朝晨（朝脣）」，114 基礎級作「朝脣（朝脣頭）」
@@ -23,7 +34,9 @@ cell	raoping	2	12-60	強強（硬硬）	pinyin	ngangˊ ngangˊ、ngiangˊ ngiang
 cell	raoping	2	12-60	強強（硬硬）	pinyin	kiongˋ kiongˋ(ngiang ngiang)	kiongˋ kiongˋ(ngiang ngiang)】	【】缺右括號；112 有
 cell	sixian	2	17-41	街市頭（街路頭）【（街路項、街仔項）】	pinyin	】、【	】【	兩個【】之間多一個「、」；114 沒有
 cell	raoping	2	18-57	學寮	examples	學尞	學寮	例句「學尞」為詞目「學寮」之誤
+cell	raoping	2	18-77	遶	gloss	科系	逛	詞義誤植為前一條「科系」的；109、112 作「逛」
 cell	raoping	3	1-83	蜒着	examples	灼傷皮膚，例如：「分蟲仔蜒着」。	灼傷皮膚，如「分蟲仔蜒着」。	「例如：」後的引號句是詞義中的短語；改為他腔的「，如「…」」寫法
+cell	zhaoan	3	1-166	烏青	note	形容詞		備註欄誤填詞性「形容詞」；112 起沒有
 cell	hailu	3	2-50	囓牙𫠛齒	headword	囓牙齒星齒	囓牙𫠛齒	造字「𫠛」（⿰齒星，senˇ）拆成「齒星」兩字；112 起作「齧牙𫠛齒」
 cell	hailu	3	2-50	囓牙𫠛齒	examples	囓牙齒星齒	囓牙𫠛齒	同上
 cell	dabu	3	4-154	攝	examples	包起或捲起，\n例如	包起或捲起。\n例如	詞義結尾為逗號；饒平 4-154 為句號
@@ -417,7 +430,7 @@ pua	dabu	1	3-81	來去	examples	U+E700	𫣆	112 四縣 基礎級 15-1、初級 1
 pua	raoping	1	3-81	來去	examples	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	zhaoan	1	3-81	來去	examples	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	sixian	1	15-2	𫣆兜【𠊎等】	headword	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
-pua	hailu	1	15-2	𫣆俚	headword	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
+pua	hailu	1	15-2	𫣆俚	headword	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	dabu	1	15-2	𫣆等	headword	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	raoping	1	15-2	𫣆兜	headword	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	zhaoan	1	15-2	𫣆人	headword	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
@@ -425,7 +438,7 @@ pua	sixian	1	15-3	𫣆大家【𠊎等大家】	headword	U+E700	𫣆	112 四縣 
 pua	dabu	1	15-3	𫣆等大家（大自家）	headword	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	zhaoan	1	15-3	𫣆大家	headword	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	sixian	1	15-4	𫣆這兜【𠊎等】	headword	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
-pua	hailu	1	15-4	𫣆俚（𠊎俚）	headword	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
+pua	hailu	1	15-4	𫣆俚（𠊎俚）	headword	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	dabu	1	15-4	𫣆這兜（𫣆）	headword	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	raoping	1	15-4	𫣆兜（𫣆俚）【𫣆等／𫣆兜（𫣆俚）】	headword	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	zhaoan	1	15-4	𫣆	headword	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」

@@ -16,16 +16,20 @@ export type Field =
   | "pos2"
   | "category";
 
-/** Map a header cell to a field. Dialect names are stripped first ("四縣腔客語詞彙" → "客語詞彙"). */
+/**
+ * Map a header cell to a field. Dialect names are stripped first ("四縣腔客語詞彙" → "客語詞彙"); 107 中級
+ * 大埔 heads its words with the dialect's name alone. 107 has headings of its own: 「級別」 (初級) and
+ * 「序號」 for the code, 「四縣標音」 「饒平標音(新+桃+卓)」, 「舉例」, 「華語翻譯」.
+ */
 export function headerField(header: string): Field | undefined {
   const h = header.replace(/\s+/g, "").replace(/^(四縣|海陸|大埔|饒平|詔安)腔?/, "");
-  if (/^(編號|編碼)$/.test(h)) return "code";
-  if (/^(客家語|客語詞彙)$/.test(h)) return "headword";
-  if (/^客語(標音|音標)$/.test(h)) return "pinyin";
+  if (/^(編號|編碼|序號|級別)$/.test(h)) return "code";
+  if (/^(客家語|客語詞彙)$/.test(h) || (h === "" && header.trim())) return "headword";
+  if (/^(客語)?(標音|音標)(\(新\+桃\+卓\))?$/.test(h)) return "pinyin";
   if (/^華語(詞|辭)義[\/／](例句|客語舉例)$/.test(h)) return "glossExamples";
   if (/^華語(詞|辭)義$/.test(h)) return "gloss";
-  if (/^例句$/.test(h)) return "examples";
-  if (/^(翻譯|舉例華譯)$/.test(h)) return "translations";
+  if (/^(例句|舉例)$/.test(h)) return "examples";
+  if (/^(翻譯|舉例華譯|華語翻譯)$/.test(h)) return "translations";
   if (h === "備註") return "note";
   if (h === "詞性1") return "pos1";
   if (h === "詞性2") return "pos2";
@@ -43,9 +47,9 @@ const IGNORED_HEADER = /^(修正註記|中央討論結果|南四縣(客語|音�
 /**
  * Internal sheets left in some 110 workbooks, not to be published: recording scripts (海陸
  * 「中級詞彙錄音稿-男」「中高級詞彙剪輯稿-女」「中高級詞彙只有錄音-男」, column 「錄音／剪輯情形」) and
- * a reviewed copy with the reviewers' names and notes (詔安「中級詞彙 (李幸妃老師)」, 「李老師核校」).
+ * a reviewed copy with the reviewers' names and notes (詔安「中級詞彙 (李幸妃老師)」, 「李老師核校」). 107 大埔 中級's one sheet, 「錄音修改」, is the list itself.
  */
-const INTERNAL_SHEET = /錄音|剪輯|老師/;
+const INTERNAL_SHEET = /錄音稿|只有錄音|剪輯|老師/;
 const INTERNAL_HEADER = /核校|錄音|剪輯/;
 
 /**
@@ -75,8 +79,16 @@ export function sheetDialect(name: string): DialectId | undefined {
 const CODE = /^\d+-\d+(-[a-z]{2})?$/;
 /** Part-of-speech names used by only a few lists → the name used by the rest. */
 const POS_NAMES: Record<string, string> = { 代名詞: "代詞", 數量詞: "數/量詞", 量詞: "數/量詞" };
-const TAG = /（(諺|歇|山|謠)）\s*$/;
+/** Parts of speech of a cell. 107–109 also have the category (「15代詞」) and two in one cell (「數量詞/名詞」). */
+function partsOfSpeech(cell: string): string[] {
+  const parts = cell === "數/量詞" ? [cell] : cell.replace(/^\d+/, "").split("/");
+  return parts.filter(Boolean).map((p) => POS_NAMES[p] ?? p);
+}
+/** A saying, riddle-like saying, mountain song or rhyme, after an example; 107 and 108 also write 「(諺)。」 and 「（山歌）」. */
+const TAG = /[（(](諺|歇|山|謠)(?:語|後語|歌)?[）)]。?\s*$/;
 const EXAMPLE_START = /例如[：:]/;
+/** Before an example on its own line; 107 中高級 has 「例：」. */
+const EXAMPLE_MARK = /^例[如句]?[：:]/;
 
 /** Split "釋義⏎例如：例句⏎例句" (中高級/高級) into gloss and example lines. */
 export function splitGlossExamples(cell: string): { gloss: string; examples: string } {
@@ -90,7 +102,7 @@ export function splitGlossExamples(cell: string): { gloss: string; examples: str
  * Used when the translation column has lines but no 例如： example block exists.
  */
 export function inlineExamples(gloss: string): string[] {
-  const m = /(例如|例|如|有)\s*「/.exec(gloss);
+  const m = /(例如|例|如講|如|有)\s*「/.exec(gloss);
   if (!m) return [];
   return [...gloss.slice(m.index).matchAll(/「([^」]+)」/g)].map((x) => x[1]!.trim());
 }
@@ -101,7 +113,7 @@ export function inlineExamples(gloss: string): string[] {
  */
 export function glossLineExamples(gloss: string): { gloss: string; examples: string[] } {
   const [first = "", ...rest] = gloss.split("\n");
-  return { gloss: first.trim(), examples: rest.map((l) => l.trim().replace(/^例句[：:]/, "")).filter(Boolean) };
+  return { gloss: first.trim(), examples: rest.map((l) => l.trim().replace(EXAMPLE_MARK, "")).filter(Boolean) };
 }
 
 /**
@@ -152,7 +164,7 @@ export function glossMentions(gloss: string): string[] {
 function lines(s: string): string[] {
   return s
     .split(/\n/)
-    .map((l) => l.replace(/^[\s　]+|[\s　]+$/g, "").replace(/^例如[：:]/, "").replace(/^[：:]\s*/, ""))
+    .map((l) => l.replace(/^[\s　]+|[\s　]+$/g, "").replace(EXAMPLE_MARK, "").replace(/^[：:]\s*/, ""))
     .filter(Boolean);
 }
 
@@ -191,7 +203,8 @@ function cleaner(pua: PuaMap) {
   return (s: string | undefined) =>
     (s ?? "")
       .normalize("NFC") // CJK compatibility ideographs → unified: 「路」U+F937 → 路
-      .replace(/[\u200b-\u200d\ufeff]/g, "")
+      // Zero-width and control characters (BEL beside the hanzi of 110 海陸's PDF).
+      .replace(/[\u200b-\u200d\ufeff\u0000-\u0008\u000e-\u001f]/g, "")
       .replace(/\u00a0/g, " ")
       // Stray spaces between hanzi and doubled full stops: 「細人 毋敢」, 「較好喫。。」.
       .replace(/(\p{Script=Han}) +(?=\p{Script=Han})/gu, "$1")
@@ -357,6 +370,8 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
     if (!code && !get(row, "headword")) continue;
     // Placeholder rows keep codes aligned across dialects: 「此級無此單元」「此腔無此詞條」.
     if (/^此(級|腔)無此/.test(code) || /^此(級|腔)無此/.test(get(row, "headword"))) continue;
+    // A code with nothing after it, left where 109 took an entry out: 大埔 初級 3-145, 詔安 初級 3-40.
+    if (code && !(["headword", "pinyin", "gloss", "glossExamples", "examples", "translations"] as const).some((f) => col.has(f) && get(row, f))) continue;
     // A total at the end: 「共2926」.
     if (/^共\d+$/.test(code)) continue;
     const where = `${dialect} ${LEVELS[level]} ${code || `row ${r + 1}`}`;
@@ -378,6 +393,9 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
       if (inline.length + lines(examples).length === trCount) {
         // Short phrases quoted in the gloss come first in the translation column.
         examples = [...inline, ...lines(examples)].join("\n");
+      } else if (!examples && trCount === 1 && inline.length > 1 && translations.split("、").length === inline.length) {
+        // 「撆屎朏」、「撆嘴角」 translated on one line: 輕拍屁股、打嘴角.
+        examples = inline.join("\n");
       } else if (!examples && fromLines.examples.length === trCount) {
         gloss = fromLines.gloss;
         examples = fromLines.examples.join("\n");
@@ -398,9 +416,9 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
       dialect,
       level,
       code,
-      category: get(row, "category"),
+      category: get(row, "category").replace(/^(\d+)\s+/, "$1"), // 「1 人體與醫療」
       // Some rows repeat the first part of speech in the second column (初級 5-75 名詞、名詞).
-      pos: [...new Set([get(row, "pos1"), get(row, "pos2")].filter(Boolean).map((p) => POS_NAMES[p] ?? p))],
+      pos: [...new Set([get(row, "pos1"), get(row, "pos2")].flatMap(partsOfSpeech))],
       forms: parsed.forms,
       gloss: joinLines(gloss),
       examples: pairExamples(examples, translations, rowIssues),

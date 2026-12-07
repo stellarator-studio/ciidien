@@ -44,12 +44,12 @@ export type Level = 0 | 1 | 2 | 3 | 4;
  * by hand from what 客委會 published: 110 初級–中高級 with 111 高級, 113 高級 with 114 基礎級–中高級,
  * so that each edition has every level. A word listed at two levels (準則, 中級 9-244 and 高級 8-372)
  * is then not taken for one moving between the years of an edition. A year not named here is an
- * edition of its own.
+ * edition of its own (107, 108, 109: 初級–中高級; 高級 was first published in 111).
  */
 export const EDITIONS: readonly (readonly number[])[] = [[110, 111], [112], [113, 114], [115]];
 
 /**
- * 初級 before 112 (109, 110) is the old list: about 1,283 words in one list, with codes and category
+ * 初級 before 112 (107–110) is the old list: about 1,283 words in one list, with codes and category
  * numbers of its own. 112 split its words into 基礎級 and 初級 with new codes, so an old code says
  * nothing of a new one, and a word of the old 初級 now in 基礎級 or 初級 stayed where it was.
  */
@@ -125,7 +125,7 @@ export interface Entry {
 }
 
 /**
- * A category's name without its number (「1人體與醫療」 → 「人體與醫療」): the old lists (109, 110 初級)
+ * A category's name without its number (「1人體與醫療」 → 「人體與醫療」): the old lists (107–110 初級)
  * number the categories in another order (3外在活動與動作, 15代詞) than those from 110 中級 on
  * (4外在活動與動作, 3代詞).
  */
