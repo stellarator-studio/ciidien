@@ -27,6 +27,17 @@ export const extraWords = new Map<number, ExtraWord>();
 const foldedInto = new Map<string, IndexWord>();
 /** word ID → its earlier hanzi (SiteIndex.oldHanzi) */
 export const oldHanzi = new Map<number, OldHanzi[]>();
+let byHanzi: Map<string, IndexWord[]> | undefined;
+/** The words written each way, by level, those without one last: built when first asked for. */
+export function wordsByHanzi(): Map<string, IndexWord[]> {
+  if (!byHanzi) {
+    byHanzi = new Map();
+    for (const w of idx.words) pushTo(byHanzi, w[1], w);
+    const rank = (w: IndexWord) => levelsIn(w, new Set())[0] ?? 99;
+    for (const ws of byHanzi.values()) if (ws.length > 1) ws.sort((a, b) => rank(a) - rank(b) || a[0] - b[0]);
+  }
+  return byHanzi;
+}
 let hanziTable: OldHanziTable | undefined;
 /** Earlier hanzi one by one (濞 → 鼻): built when first asked for. */
 export const hanziChanges = () => (hanziTable ??= oldHanziTable(idx));

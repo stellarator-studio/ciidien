@@ -2188,6 +2188,21 @@ sup.sd.num {
   text-decoration: none;
 }
 
+/* 同形詞: the other words written the same, each with its level and meaning; as many as fit a line. */
+.entry .same-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.9rem;
+}
+.entry .same-form a {
+  margin-left: 0;
+  font-size: 0.95rem;
+}
+.entry .same-form .badge {
+  margin-right: 0.3rem;
+}
+
 /* 歷年用字: a row for two hanzi, a column per edition; related hanzi between two lines. */
 .hanzi-years {
   width: 100%;

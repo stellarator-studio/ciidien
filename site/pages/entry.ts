@@ -11,10 +11,12 @@ import {
   dialectName,
   dialectsOf,
   extraWords,
+  glossOf,
   headwordOf,
   historyContext,
   idx,
   latestLists,
+  levelsIn,
   loadExamples,
   listedIn,
   listWordings,
@@ -26,6 +28,7 @@ import {
   varietyHeads,
   varietyName,
   wordsByConcept,
+  wordsByHanzi,
   wordsById,
 } from "../data.ts";
 import { contains, dialectsOfBits, type ExampleHit } from "../example-search.ts";
@@ -35,7 +38,7 @@ import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
 import { byMeaning, wordsDiffer } from "../meanings.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
 import { app, baseVariety, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, selectTab, SEP, shownTags, showStatus, varietyTag, wordLink } from "../ui.ts";
-import { SUPPLEMENT } from "../search.ts";
+import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { timelineHtml } from "../timeline.ts";
 import { showView } from "../views.ts";
 import { clipsOf, exampleClip, playButton, RECORDINGS_SHOWN, recordingsOf, type Recordings } from "../audio.ts";
@@ -321,6 +324,16 @@ function oldHanziHtml(id: number): string {
   return `<p class="old-hanzi" title="以前的詞表寫法不同、讀音相同（更改用字）；不另立詞條">舊用字：${items.join("、")}</p>`;
 }
 
+/** 同形詞: the other words written the same, each with its level and meaning (鼻 鼻子, 聞、嗅, 鼻涕). */
+function sameFormHtml(w: IndexWord): string {
+  const others = (wordsByHanzi().get(w[1]) ?? []).filter((x) => x !== w);
+  const item = (x: IndexWord) => {
+    const levels = levelsIn(x, new Set());
+    return `<a href="${BASE}w/${x[0]}">${(levels.length ? levels : [UNLEVELED]).map(levelChip).join("")}${esc(glossOf(x).replace(/\s*\n\s*/g, " "))}</a>`;
+  };
+  return others.length ? `<p class="chars same-form"><span title="寫法相同的其他詞">同形詞</span>${others.map(item).join("")}</p>` : "";
+}
+
 /** A link looking the word up in 哈客網路學院's 客語辭典. */
 const dictionaryLink = (hz: string) =>
   `<p class="ext-links"><a href="https://elearning.hakka.gov.tw/hakka/dictionary?keyword=${encodeURIComponent(hz)}" target="_blank" rel="noopener">在哈客網辭典查「${esc(hz)}」↗</a></p>`;
@@ -596,7 +609,7 @@ export async function renderEntry(id: number, at?: number) {
       <a class="back" href="${BASE}" data-back>← 返回</a>
       <header>
         <h1>${esc(w[1])}</h1>
-        ${metaHtml(w, cis)}${oldHanziHtml(id)}${charLinks(w[1])}
+        ${metaHtml(w, cis)}${oldHanziHtml(id)}${charLinks(w[1])}${sameFormHtml(w)}
         ${dictionaryLink(w[1])}
       </header>
       <section><h2>華語詞義</h2>${glossHtml(w, cis, details)}${alsoHtml}</section>
