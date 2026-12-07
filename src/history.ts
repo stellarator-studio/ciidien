@@ -35,9 +35,10 @@ export function fieldValue(e: Entry, f: HistoryField): string {
 /**
  * How a field changed: 0 edited, 1 added (empty before), 2 removed (empty after), 3 headword written
  * with other hanzi, 4 更改用字: some hanzi replaced one for one by others (headword and examples),
- * 5 not a change: one of the two lists does not publish the field (111 高級 has no translations).
+ * 5 not a change: one of the two lists does not publish the field (111 高級 has no translations); kept
+ * for the earlier text, 6 格式: only spacing or punctuation differs (`sameButFormat`).
  */
-export type ChangeKind = 0 | 1 | 2 | 3 | 4 | 5;
+export type ChangeKind = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 /** The fields an entry's list does not publish at all (SourceFile.unpublished), if any. */
 export type Unpublished = (e: Entry) => readonly UnpublishedField[] | undefined;
@@ -50,10 +51,35 @@ export function unpublishedIn(sources: Map<number, SourceFile[]>): Unpublished {
 }
 
 /**
- * Headword and pinyin as compared: the source's spacing is not a change (「ginˋ  zongˊ」 with two
- * spaces, 「fiedˋ (hiedˋ)」 and 「fiedˋ(hiedˋ)」).
+ * Text without its typography: spacing (「fiedˋ (hiedˋ)」 and 「fiedˋ(hiedˋ)」), full- or half-width
+ * punctuation (屋簷(簷脣) and 屋簷（簷脣）), 「...」 for 「…」, ˆ for the tone mark ^, and the full stop at
+ * the end of a line (108 leaves out most of 107's, 112 has them again).
  */
-const spacing = (s: string) => s.replace(/\s+/g, " ").replace(/\s*([(（])\s*/g, "$1").replace(/\s*([)）])/g, "$1").trim();
+export const typography = (s: string) =>
+  s
+    .replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/[﹙﹚]/g, (c) => (c === "﹙" ? "(" : ")"))
+    .replace(/\u02C6/g, "^")
+    .replace(/\.{2,}|…+/g, "…")
+    .replace(/[^\S\n]+/g, "")
+    .replace(/。+$/gm, "");
+
+/** Punctuation of a sentence; brackets, / and signs such as % say something. */
+const PUNCTUATION = /(?![()【】/%&#@*\\])\p{P}/gu;
+
+/**
+ * Whether two texts of a field differ in spacing and punctuation only: in a gloss, example,
+ * translation or note any, and how it is split into sentences (落來坐、拿落來。 and 落來坐。⏎拿落來。);
+ * in a headword or reading not 「、」, which separates wordings.
+ */
+function sameButFormat(f: HistoryField, a: string, b: string): boolean {
+  const plain = (s: string) => {
+    const t = typography(s);
+    if (f === "headword" || f === "pinyin") return t.replace(/[…,.?!;:。]/g, "");
+    return f === "pos" || f === "category" ? t : t.replace(PUNCTUATION, "").replace(/\n/g, "");
+  };
+  return plain(a) === plain(b);
+}
 
 const HAN = new RegExp(`^[\\p{Script=Han}${PRIVATE_USE}]$`, "u");
 
@@ -134,17 +160,18 @@ export function sameSound(snapshots: Map<number, Entry[]>): SameSound {
  * examples with hanzi swapped while the headword stays or is only swapped too (a word written anew
  * changes its examples with it), each swap the headword's or between hanzi read the same
  * (`sound`; without it any swap); translations with the same swaps as the headword or examples
- * (舀一杓水 → 舀一勺水 in both). A field either list does not publish (`unpublished`) is 5.
+ * (舀一杓水 → 舀一勺水 in both). A field either list does not publish (`unpublished`) is 5, one that
+ * differs in spacing or punctuation only 6; a category whose name stays did not change.
  */
 export function changedFields(earlier: Entry, later: Entry, sound?: SameSound, unpublished?: Unpublished): [number, ChangeKind][] {
   const out: [number, ChangeKind][] = [];
   const same = (f: HistoryField) => {
     const a = fieldValue(earlier, f);
     const b = fieldValue(later, f);
-    return a === b || ((f === "headword" || f === "pinyin") && spacing(a) === spacing(b)) || (f === "category" && categoryName(a) === categoryName(b));
+    return a === b || sameButFormat(f, a, b) || (f === "category" && categoryName(a) === categoryName(b));
   };
-  const lines = (e: Entry, f: "text" | "translation") => e.examples.map((x) => x[f]);
-  const headSwaps = same("pinyin") ? hanziSwaps(spacing(earlier.raw.headword), spacing(later.raw.headword)) : undefined;
+  const lines = (e: Entry, f: "text" | "translation") => e.examples.map((x) => typography(x[f]));
+  const headSwaps = same("pinyin") ? hanziSwaps(typography(earlier.raw.headword), typography(later.raw.headword)) : undefined;
   const headSet = new Set((headSwaps ?? []).map(([p, q]) => p + q));
   const exSwaps = same("headword") || headSwaps ? linesSwapped(lines(earlier, "text"), lines(later, "text")) : undefined;
   const exSound = exSwaps?.every(([p, q]) => headSet.has(p + q) || !sound || sound(later.dialect, p, q));
@@ -152,10 +179,11 @@ export function changedFields(earlier: Entry, later: Entry, sound?: SameSound, u
   const trSwaps = linesSwapped(lines(earlier, "translation"), lines(later, "translation"));
   const hidden = new Set<HistoryField>([...(unpublished?.(earlier) ?? []), ...(unpublished?.(later) ?? [])]);
   HISTORY_FIELDS.forEach((f, i) => {
-    if (same(f)) return;
     const a = fieldValue(earlier, f);
     const b = fieldValue(later, f);
+    if (a === b || (f === "category" && same(f))) return;
     if (hidden.has(f)) out.push([i, 5]);
+    else if (same(f)) out.push([i, 6]);
     else if (f === "headword") out.push([i, headSwaps ? 4 : headHanzi(earlier) !== headHanzi(later) ? 3 : 0]);
     else if (f === "examples" && exSound) out.push([i, 4]);
     else if (f === "translations" && trSwaps?.every(([p, q]) => swaps.has(p + q))) out.push([i, 4]);

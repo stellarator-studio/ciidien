@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffChars, linesChange, placesChanged, readingChange, textChange, wholeChange } from "../site/textdiff.ts";
+import { diffChars, formatChange, linesChange, placesChanged, readingChange, textChange, wholeChange } from "../site/textdiff.ts";
 
 /** html → plain text with the marked parts in [ ]. */
 const plain = (s: string) =>
@@ -57,5 +57,15 @@ describe("linesChange", () => {
   it("lists sentences added and removed when the count changes", () => {
     expect(plain(linesChange("甲句。", "甲句。\n乙句。"))).toBe("新增第 2 句 [乙句。]");
     expect(plain(linesChange("甲句。\n乙句。", "乙句。"))).toBe("刪除 {甲句。}");
+  });
+});
+
+describe("formatChange", () => {
+  it("writes the spaces that changed, not the others", () => {
+    expect(plain(formatChange(readingChange)("a b (c)", "a b(c)"))).toBe("a b{␣}(c) → a b(c)");
+    expect(plain(formatChange(wholeChange)("konˇpiang+", "konˇ piang+"))).toBe("konˇpiang+ → konˇ[␣]piang+");
+  });
+  it("writes sentences split otherwise as one text", () => {
+    expect(plain(formatChange(linesChange)("落來坐、拿落來。", "落來坐。\n拿落來。"))).toBe("⋯來坐{、}拿落⋯ → ⋯來坐[。⏎]拿落⋯");
   });
 });

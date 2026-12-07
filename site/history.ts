@@ -10,9 +10,9 @@
 import { pushTo } from "../src/collections.ts";
 import type { DetailEntry, PackedHistoryStep, SiteHistoryStep, Snapshot } from "../src/site-data.ts";
 import { esc, exampleItem } from "./html.ts";
-import { hanziSwaps } from "../src/history.ts";
+import { hanziSwaps, typography } from "../src/history.ts";
 import { compareCodes, stayed } from "../src/model.ts";
-import { linesChange, readingChange, swapChange, textChange, wholeChange } from "./textdiff.ts";
+import { formatChange, linesChange, readingChange, swapChange, textChange, wholeChange } from "./textdiff.ts";
 
 /** Field names in HISTORY_FIELDS order (src/history.ts). */
 const FIELD_NAMES = ["詞目", "讀音", "詞義", "例句", "翻譯", "詞性", "分類", "備註"];
@@ -93,7 +93,8 @@ export function pastVersions(current: Version, steps: SiteHistoryStep[]): Versio
  * What a change is, most important first, for the 異動紀錄 page: 用字 (hanzi swapped one for one in
  * the headword or the examples), 詞目屬性 (new, removed, merged, moved to another level or code,
  * part of speech, category: `attr`), 詞目・讀音 (the headword written anew, its other wordings, the
- * reading: `headword`), then 其他內容 (gloss, examples, translations, notes: `content`).
+ * reading: `headword`), then 其他內容 (gloss, examples, translations, notes, and 格式:
+ * spacing or punctuation only, of any field: `content`).
  */
 export const CHANGE_KINDS = ["hanzi", "attr", "headword", "content"] as const;
 export type ChangeClass = (typeof CHANGE_KINDS)[number];
@@ -128,12 +129,13 @@ function swapsChange(a: string, b: string): string {
     .join("、");
 }
 
-/** The subgroup of a field's change: 詞義, 詞性, 例句 … (詞目 is only 其他寫法 here). */
-const subOf = (field: number, kind: number) => (field === 0 ? (kind === 3 ? "詞目改寫" : "詞目其他寫法") : FIELD_NAMES[field]!);
+/** The subgroup of a field's change: 詞義, 詞性, 例句 … (詞目 is only 其他寫法 here), 格式. */
+const subOf = (field: number, kind: number) => (kind === 6 ? "格式" : field === 0 ? (kind === 3 ? "詞目改寫" : "詞目其他寫法") : FIELD_NAMES[field]!);
 
 /** One change of the outline (詞目改寫, 詞目更改用字, 詞目其他寫法, 例句新增, 讀音 …) and its class. */
 function change(field: number, kind: number): [string, ChangeClass] {
   if (kind === 4) return [`${FIELD_NAMES[field]}更改用字`, "hanzi"];
+  if (kind === 6) return [`${FIELD_NAMES[field]}格式`, "content"];
   if (field === 0) return [kind === 3 ? "詞目改寫" : "詞目其他寫法", "headword"];
   const name = FIELD_NAMES[field] + (kind === 1 ? "新增" : kind === 2 ? "刪除" : "");
   return [name, field === 1 ? "headword" : field === 5 || field === 6 ? "attr" : "content"];
@@ -195,13 +197,13 @@ export interface RecordItem {
 export const CHANGE_SUBS: Partial<Record<ChangeClass, string[]>> = {
   attr: ["新增", "刪除", "合併", "換級別", "換編號", "詞性", "分類"],
   headword: ["詞目改寫", "詞目其他寫法", "讀音"],
-  content: ["詞義", "例句", "翻譯", "備註"],
+  content: ["詞義", "例句", "翻譯", "備註", "格式"],
 };
 
 /** The hanzi swapped in a field's text, line by line: 「濞 → 鼻」 each once. */
 function swapLabels(a: string, b: string): string[] {
-  const bs = b.split("\n");
-  return [...new Set(a.split("\n").flatMap((x, i) => (hanziSwaps(x, bs[i] ?? "") ?? []).map(([p, q]) => `${p} → ${q}`)))];
+  const bs = typography(b).split("\n");
+  return [...new Set(typography(a).split("\n").flatMap((x, i) => (hanziSwaps(x, bs[i] ?? "") ?? []).map(([p, q]) => `${p} → ${q}`)))];
 }
 
 /** What happened at `place`: one bullet per change, in order (where it came from, then the fields). */
@@ -301,7 +303,7 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
       t.dialects.push(d);
       const later = s[0] < 0 ? version : versions[s[0]]!;
       for (const [f, kind] of s[5]) {
-        if (kind === 5) continue; // a field the earlier or later list does not publish
+        if (kind === 5) continue; // a field one of the lists does not publish
         const [name, cls] = change(f, kind);
         const ch = t.changes.get(name) ?? t.changes.set(name, { field: f, kind, cls, ds: [], texts: new Map() }).get(name)!;
         ch.ds.push(d);
@@ -386,7 +388,8 @@ export function conceptHistory(c: HistoryInput, ctx: HistoryContext): { past: Pa
         // 更改用字 by swap (the headword's spacing aside: it may differ too).
         const flat = (x: string) => (field === 0 ? x.replace(/\s+/g, "") : x);
         const subs = cls === "hanzi" ? swapLabels(flat(was), flat(now)) : [subOf(field, kind)];
-        add(d, 1 + field, `${esc(name)}：${(kind === 4 && field !== 0 ? swapsChange : DETAILED[field]![1])(was, now)}`, cls, subs);
+        const show = kind === 6 ? formatChange(field === 1 ? wholeChange : DETAILED[field]![1]) : kind === 4 && field !== 0 ? swapsChange : DETAILED[field]![1];
+        add(d, 1 + field, `${esc(name)}：${show(was, now)}`, cls, subs);
       }
     }
     const shown = new Set([...byItem.values()].flatMap((x) => x.dialects));
@@ -487,7 +490,7 @@ function statusHtml(r: HistoryRecord | undefined): string {
 const byPlace = (a: { place: Place }, b: { place: Place }) =>
   b.place.year - a.place.year || a.place.level - b.place.level || compareCodes(a.place.code, b.place.code);
 
-/** 比對 110–115 年度的詞表（110：初級、中級、中高級；…），110 和 111、113 和 114 年度合為一次比較… */
+/** 比對 107–115 年度的詞表（107：初級、中級、中高級；…），110 和 111、113 和 114 年度合為一次比較… */
 export function scopeNote(ctx: HistoryContext): string {
   const years = ctx.snapshots.map(([y]) => y);
   // 基礎級（沒有大埔）、初級…: a level some dialect did not publish that year

@@ -17,7 +17,7 @@ const CHANGE_SECTIONS: Record<ChangeClass, [string, string]> = {
   ],
   attr: ["詞目屬性", "新增、刪除、合併，換了級別或編號，詞性或分類有更動。"],
   headword: ["詞目・讀音", "詞目改寫（換成別的字詞、增減字或調換次序）、詞目括號裡的其他寫法，或讀音有更動。"],
-  content: ["其他內容", "詞義說明、例句、翻譯或備註有更動。"],
+  content: ["其他內容", "詞義說明、例句、翻譯或備註有更動；各欄只改了空格或標點符號的，都列在「格式」（␣ 是增減的空格，⏎ 是換行）。"],
 };
 
 const loadChanges = cached((y: number) => fetchData<YearChanges>(`changes/${y}.json`));

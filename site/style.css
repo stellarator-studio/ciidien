@@ -152,6 +152,7 @@ main {
 .tabs button,
 .legend button,
 .analyze .tools button,
+.offline-act,
 .chips a,
 .filter-toggle,
 .pick,
@@ -840,6 +841,10 @@ a.fh {
   margin: 0;
 }
 
+.offline-act {
+  padding: 0.35rem 1rem;
+}
+
 .attribution {
   padding: 0.8rem 1rem;
   border-left: 3px solid var(--accent);
@@ -1024,6 +1029,12 @@ a.fh {
   padding: 0.2rem 0.5rem;
 }
 
+/* Every year in sight: a second row rather than scrolling. */
+.chips.years {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
 /* 詞表: dialects and local varieties in one row; 四縣 and 饒平 a group of joined buttons, named under it. */
 /* Too narrow for one row (phones): a group wraps whole, 饒平 and 詔安 on the second row. The
    search filters (.dialects.places) the same. */
@@ -1068,7 +1079,7 @@ a.fh {
 }
 
 /* Phones: the nine place buttons in one row (search filters and 詞表), smaller and sharing the
-   width; the other chip rows (年度, 級別) tighter, a year by its number only. */
+   width; the other chip rows (年度, 級別) tighter. */
 @media (max-width: 40rem) {
   .filters .dialects.places,
   .chips.places {
@@ -1098,8 +1109,9 @@ a.fh {
     font-size: 0.8rem;
     padding-inline: 0.35rem;
   }
-  .yr-unit {
-    display: none;
+  .chips.years a {
+    font-size: 0.8rem;
+    padding-inline: 0.3rem;
   }
 }
 
@@ -1193,6 +1205,11 @@ a.fh {
 /* 異動紀錄 page: the bullet list under the headword. */
 .wordlist.changes .code {
   grid-row: auto;
+}
+/* Up to thousands in a subgroup: each laid out as it comes in view (site/views.ts lateItems). */
+.wordlist.changes > li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 5rem;
 }
 .wordlist.changes .what,
 .wordlist.changes .hist-items {

@@ -224,3 +224,16 @@ function diffLines(x: string[], y: string[]): (0 | 1 | 2)[] {
   }
   return out;
 }
+
+/**
+ * A change of spacing or punctuation only, as `show` writes it, the spaces put in or taken out
+ * written ␣; text split into other lines as one text, the line breaks ⏎ (坐、拿 → 坐。⏎拿).
+ */
+export const formatChange = (show: (a: string, b: string) => string) => (a: string, b: string) => {
+  const moved = a.split("\n").length !== b.split("\n").length;
+  const oneLine = (s: string) => s.replace(/\n/g, "⏎");
+  return (moved ? textChange(oneLine(a), oneLine(b)) : show(a, b)).replace(
+    /(<span class="(?:hl|del)">)([^<]*)/g,
+    (_, tag: string, s: string) => tag + s.replace(/\s/g, "␣"),
+  );
+};
