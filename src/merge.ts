@@ -10,6 +10,7 @@
  * Word IDs (data/ids.tsv) are keyed by `wordKey`.
  */
 import { pushTo } from "./collections.ts";
+import { textSimilarity } from "./link.ts";
 import { compareCodes, DIALECTS, headHanzi, type DialectId, type Entry, type Level } from "./model.ts";
 import { hanziLength } from "./notation.ts";
 import { formatTsv, parseTsv } from "./tsv.ts";
@@ -39,6 +40,26 @@ export const conceptKey = (e: Pick<Entry, "year" | "level" | "code">) => `${e.ye
 export const wordKey = (concept: string, hanzi: string) => `${concept}:${hanzi}`;
 
 const dialectOrder = new Map(DIALECTS.map((d, i) => [d.id, i]));
+
+/**
+ * The entries of one place (level and code) by word. Mostly one; but 107 and 108 number each dialect
+ * on its own (中高級 11-63: 四縣 頂分人, 海陸 頂香火), and a list may use a code twice (112 饒平 中級 5-33:
+ * 蚊仔 and 生命). Together are entries with the same main hanzi or a gloss alike, or that went on to
+ * the same later concept (`later`: one of it, if any).
+ */
+export function splitByWord(entries: Entry[], later: (e: Entry) => unknown): Entry[][] {
+  const same = (a: Entry, b: Entry) =>
+    headHanzi(a) === headHanzi(b) || textSimilarity(a.gloss, b.gloss) >= 0.4 || (later(a) !== undefined && later(a) === later(b));
+  const groups: Entry[][] = [];
+  for (const e of entries) {
+    const mine = groups.filter((g) => g.some((x) => same(x, e)));
+    const all = [...mine.flat(), e];
+    const at = mine.length ? groups.indexOf(mine[0]!) : groups.length;
+    groups[at] = entries.filter((x) => all.includes(x));
+    for (const g of mine.slice(1)) groups.splice(groups.indexOf(g), 1);
+  }
+  return groups;
+}
 
 export function groupConcepts(entries: Entry[]): Concept[] {
   const byKey = new Map<string, Entry[]>();

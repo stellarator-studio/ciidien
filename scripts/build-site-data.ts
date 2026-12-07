@@ -34,7 +34,7 @@ import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
 import { fingerprint } from "../src/fingerprint.ts";
 import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, sameSound, unpublishedIn, type HistoryStep } from "../src/history.ts";
 import { editions, editionYears, linkSnapshots, previousState } from "../src/link.ts";
-import { groupConcepts, parseIds, wordKey } from "../src/merge.ts";
+import { groupConcepts, parseIds, splitByWord, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
 import { readSnapshot, readSources, snapshotYears } from "../src/snapshots.ts";
 import { parseTsv } from "../src/tsv.ts";
@@ -464,12 +464,18 @@ const yearLists: YearLists[] = [...yearsOf].slice(0, -1).map(([y, ys]) => {
 
 // 異動紀錄 of every edition with an earlier one (years published as one, under the last year). A concept goes in when one of its entries is new
 // (its level was published before), moved, merged or edited: what makes a record with a change on
-// the site; then all its entries go in, as the record lists every dialect.
+// the site; then all its entries go in, as the record lists every dialect. Different words at one
+// code are apart (splitByWord).
 /** "level|dialect" of the lists each year published */
 const publishedLists = new Map([...editionEntries].map(([y, es]) => [y, new Set(es.map((e) => `${e.level}|${e.dialect}`))]));
 /** earlier entry → the year that continues it */
 const takenIn = new Map<Entry, number>();
 for (const [y, links] of linked) for (const l of links) takenIn.set(l.from, y);
+/** The latest concept an entry continues in (is in), if any. */
+const latestConcept = (e: Entry) => {
+  const l = e.year === Number(year) ? e : latestOf.get(e);
+  return l && conceptOfEntry.get(l)!.ci;
+};
 const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
   const steps = new Map<Entry, HistoryStep[]>();
   for (const l of links) {
@@ -483,13 +489,14 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
     return ss.length > 1 || ss.some((s) => s.merged || !stayed(s.entry, e) || s.changes.some(([, k]) => k !== 5));
   };
   const concepts = groupConcepts(editionEntries.get(y)!)
-    .filter((c) => c.entries.some(changed))
-    .map((c): YearChanges["concepts"][number] => [
-      c.entries[0]!.year,
-      c.level,
-      c.code,
-      c.entries[0]!.category,
-      c.entries.map((e): ChangeEntry => {
+    .flatMap((c) => splitByWord(c.entries, latestConcept))
+    .filter((es) => es.some(changed))
+    .map((es): YearChanges["concepts"][number] => [
+      es[0]!.year,
+      es[0]!.level,
+      es[0]!.code,
+      es[0]!.category,
+      es.map((e): ChangeEntry => {
         // The record shows the text of what changed only (not in a merge, nor a field a list does
         // not publish): the rest is left empty, most of the file otherwise.
         const ss = steps.get(e) ?? [];
@@ -519,11 +526,21 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
   }
   const removed = [...gone.values()]
     .sort(([a], [b]) => a!.level - b!.level || compareCodes(a!.code, b!.code))
-    .map((es): YearChanges["removed"][number] => {
-    const [e] = es as [Entry];
-    const there = snapshots.get(e.year)!.filter((x) => x.level === e.level && x.code === e.code);
-    return [e.year, e.level, e.code, there[0]!.gloss, es.map((x) => [dIdx.get(x.dialect)!, headHanzi(x)]), there.map((x) => dIdx.get(x.dialect)!)];
-  });
+    .flatMap((es) => {
+      const [e] = es as [Entry];
+      const there = splitByWord(snapshots.get(e.year)!.filter((x) => x.level === e.level && x.code === e.code), latestConcept);
+      return there
+        .map((all) => [all.filter((x) => es.includes(x)), all] as const)
+        .filter(([mine]) => mine.length)
+        .map(([mine, all]): YearChanges["removed"][number] => [
+          e.year,
+          e.level,
+          e.code,
+          all[0]!.gloss,
+          mine.map((x) => [dIdx.get(x.dialect)!, headHanzi(x)]),
+          all.map((x) => dIdx.get(x.dialect)!),
+        ]);
+    });
   return { year: y, years: yearsOf.get(y)!, concepts, removed };
 });
 
