@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { finalRow, hasSound, initialRow, parseSyllable, pieces, sandhi, sandhiOfPieces, toneOf, toneSystem } from "../src/phonology.ts";
+import { finalRow, hasSound, initialRow, parseSyllable, pieces, sandhi, sandhiOfPieces, sandhiPlaces, toneOf, toneSystem } from "../src/phonology.ts";
 
 const syl = (s: string) => parseSyllable(s)!;
 
@@ -80,8 +80,38 @@ describe("sandhi (客語變調規則)", () => {
     expect(row("zhugˋ", ["dungˇ", "nam", "rhiab"])).toEqual(["5", "5", "5"]);
     expect(row("teu", ["gaˇ", "baiˋ", "cidˋ", "cien", "funˊ", "rhiab"])).toEqual(["53", "53", "53", "33", "33", "33"]);
     expect(row("tienˊ", ["chaˇ", "vog"])).toEqual(["33", "33"]);
-    // 卓蘭、平鎮 have no rules here
-    expect(run("raoping", "lo^ teˇ", "卓蘭、平鎮")).toEqual([undefined, undefined]);
+    expect(run("raoping", "loˋ teˇ", "新竹")).toEqual(["33", undefined]);
+  });
+
+  // 後字 陰平 上聲 陰入 陽平 陽去 陽入, as 徐貴榮's rules group them
+  const LOCAL = ["doˇ", "ban^", "tedˋ", "nenˋ", "ti", "hog"];
+  const local = (place: string, first: string) => LOCAL.map((s) => run("raoping", `${first} ${s}`, place)[0]);
+  const no = undefined;
+
+  it("饒平 卓蘭", () => {
+    expect(local("卓蘭", "semˇ")).toEqual([no, no, no, no, no, no]);
+    expect(local("卓蘭", "coi^")).toEqual(["33", "33", "33", "33", "33", "33"]);
+    expect(local("卓蘭", "nginˋ")).toEqual(["33", "33", "33", "33", "33", "33"]);
+    expect(local("卓蘭", "ten")).toEqual(["33", "33", "33", "33", "33", "33"]);
+    expect(local("卓蘭", "vugˋ")).toEqual(["5", "5", "5", "5", "5", "5"]);
+    expect(local("卓蘭", "ngied")).toEqual([no, no, no, "2", "2", "2"]);
+  });
+
+  it("饒平 平鎮", () => {
+    expect(local("平鎮", "gamˇ")).toEqual(["31", "31", "31", no, no, no]);
+    expect(local("平鎮", "fo^")).toEqual(["33", "33", "33", no, no, no]);
+    expect(local("平鎮", "piˋ")).toEqual([no, no, no, "11", "11", "11"]);
+    expect(local("平鎮", "tai")).toEqual([no, "33", "33", "33", "33", "33"]);
+    expect(local("平鎮", "zugˋ")).toEqual(["5", "5", "5", "5", "5", "5"]);
+    expect(local("平鎮", "ngied")).toEqual([no, no, no, no, no, no]);
+  });
+
+  it("knows the places with rules", () => {
+    expect(sandhiPlaces("raoping", "卓蘭、平鎮")).toEqual(["卓蘭", "平鎮"]);
+    expect(sandhiPlaces("raoping", "")).toEqual([""]);
+    expect(sandhiPlaces("sixian", "苗栗、六堆")).toEqual(["苗栗"]);
+    expect(sandhiPlaces("sixian", "南四縣")).toEqual([]);
+    expect(run("sixian", "xinˊ samˊ", "美濃")).toEqual([no, no]);
   });
 
   it("詔安: 前字變調, AA, 後字變調", () => {

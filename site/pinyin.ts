@@ -5,7 +5,7 @@
  * choice redraws them in place.
  */
 import type { DialectId } from "../src/model.ts";
-import { pieces, sandhiOfPieces, toneOf, toneSystem, type ToneDisplay, type ToneSystem } from "../src/phonology.ts";
+import { pieces, sandhiOfPieces, sandhiPlaces, toneOf, toneSystem, type Piece, type ToneDisplay, type ToneSystem } from "../src/phonology.ts";
 import { BASE, esc, ROUTE_CHANGE } from "./html.ts";
 
 const STORE = "ciidien.tones";
@@ -29,11 +29,27 @@ function markOf(sys: ToneSystem, value: string, checked: boolean): string {
   return t ? t.mark : value === "33" ? "+" : value;
 }
 
-/** A reading's HTML (no wrapper) in dialect `dialect`, variety `variety` ("" = the base). */
+/**
+ * A reading's HTML (no wrapper) in dialect `dialect`, variety `variety` ("" = the base). Of several
+ * places (「卓蘭、平鎮」) whose 連讀變調 differs, the reading of each after its name.
+ */
 export function pinyinInner(p: string, dialect: DialectId, variety = "", opts: ToneDisplay = display): string {
   if (!opts.values && !opts.sandhi) return esc(p);
-  const sys = toneSystem(dialect, variety);
   const ps = pieces(p);
+  const places = opts.sandhi ? sandhiPlaces(dialect, variety) : [];
+  if (places.length < 2) return readingIn(ps, dialect, places[0] ?? variety, opts);
+  const said = new Map<string, string[]>();
+  for (const v of places) {
+    const html = readingIn(ps, dialect, v, opts);
+    said.set(html, [...(said.get(html) ?? []), v]);
+  }
+  if (said.size === 1) return [...said.keys()][0]!;
+  return [...said].map(([html, vs]) => `<span class="pl"><span class="pln">${esc(vs.join("・"))}</span>${html}</span>`).join(" ");
+}
+
+/** A reading's pieces as one place reads them. */
+function readingIn(ps: Piece[], dialect: DialectId, variety: string, opts: ToneDisplay): string {
+  const sys = toneSystem(dialect, variety);
   const changed = opts.sandhi ? sandhiOfPieces(dialect, variety, ps) : [];
   return ps
     .map(({ text, syllable: s }, i) => {

@@ -542,6 +542,17 @@ const extraWords: ExtraWord[] = readTsv("data/mapping/extra-words.tsv").map((r):
 });
 if (new Set(extraWords.map(([id]) => id)).size !== extraWords.length) throw new Error("extra-words.tsv: an id twice");
 
+// How to split phrases the fewest words get wrong (data/mapping/segmentation.tsv).
+const cuts = readTsv("data/mapping/segmentation.tsv").map((r) => r.cut ?? "");
+const written = new Set([...words.map((w) => w[1]), ...extraWords.map((x) => x[1]), ...oldHanzi.map((o) => o[1])]);
+for (const c of cuts) {
+  const pieces = c.split("|");
+  const bad = pieces.find((p) => !p || ([...p].length > 1 && !written.has(p)));
+  if (bad !== undefined) throw new Error(`segmentation.tsv: ${c}: ${bad || "(empty)"} is not a word`);
+  if (pieces.length === 1 && !words.some((w) => w[1] === c)) throw new Error(`segmentation.tsv: ${c} is not a word of the lists (extra-words.tsv is for those)`);
+}
+if (new Set(cuts.map((c) => c.replaceAll("|", ""))).size !== cuts.length) throw new Error("segmentation.tsv: a phrase twice");
+
 const index: SiteIndex = {
   year: Number(year),
   built: new Date().toISOString().slice(0, 10),
@@ -560,6 +571,7 @@ const index: SiteIndex = {
   varietyRows,
   synonymRows,
   extraWords,
+  cuts,
   errataYears,
   editions: [...yearsOf.values()],
   oldHanzi,

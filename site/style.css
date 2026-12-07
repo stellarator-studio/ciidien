@@ -1827,6 +1827,11 @@ a.fh {
 .wordtip .hw {
   font-size: 1.15rem;
 }
+/* A note (the ⓘ of the tone table): what it is on, then the text. */
+.wordtip .nt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
 /* Shown by a tap: it stays, with a link to the word's page. */
 .wordtip.touch {
   pointer-events: auto;
@@ -1921,6 +1926,17 @@ sup.sd {
 }
 sup.sd.num {
   font-size: 0.68em;
+}
+
+/* Places reading alike but for the 連讀變調: each reading after the place's name. */
+.pl {
+  display: inline-block;
+  margin-right: 0.4em;
+}
+.pln {
+  font-size: 0.7em;
+  color: var(--muted);
+  margin-right: 0.3em;
 }
 
 /* The 聲調 menu: a pill beside the search box (like 篩選), its choices in a dropdown. Phones
@@ -2301,11 +2317,35 @@ button.cnt.outside {
   margin-left: 0.25rem;
   font-variant-numeric: tabular-nums;
 }
-.tonetab .tx {
-  font-size: 0.68rem;
-  line-height: 1.25;
-  color: var(--muted);
-  white-space: normal;
+/* ⓘ: a tone's note, on the card of site/wordtip.ts; easier to tap than it looks (::after). */
+.tnote {
+  position: relative;
+  display: inline-block;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0 0 0 0.25rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: none;
+  color: var(--accent);
+  font: italic 600 0.7rem/0.95rem Georgia, serif;
+  text-align: center;
+  vertical-align: 0.1em;
+  cursor: help;
+}
+button.tnote::after {
+  content: "";
+  position: absolute;
+  inset: -0.45rem;
+}
+.tnote:hover,
+.tnote[aria-describedby] {
+  border-color: var(--accent);
+}
+.tnote.demo {
+  margin-left: 0;
+  cursor: default;
 }
 /* The counts of 表四: small pills under the tones. */
 .matrix.tonetab button.cnt {
@@ -2415,6 +2455,16 @@ button.cnt.outside {
   font-size: 0.8rem;
   color: var(--muted);
   margin: 1.2rem 0 0.4rem;
+}
+/* 連讀變調: a tab per dialect or place, three to a line: 饒平 and its two places are the second. */
+.phonology .tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 27rem;
+}
+.phonology .tabs button {
+  padding-inline: 0.2rem;
+  white-space: nowrap;
 }
 /* 連讀變調: a card per rule, its examples in a grid, the word small and grey over the reading. */
 .rules {

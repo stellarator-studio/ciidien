@@ -225,7 +225,12 @@ export function lexiconFor(ds: Set<number>): Lexicon {
     }
     // Words this site adds, in their dialects.
     for (const [id, hanzi, eds] of idx.extraWords ?? []) if (!ds.size || eds.some((d) => ds.has(d))) words.push({ id, hanzi, level: SUPPLEMENT });
-    return makeLexicon(words);
+    // Phrases with a set split; one kept whole is a word of other dialects' lists that these use too (平常時, on 大埔's).
+    const cuts = idx.cuts ?? [];
+    const whole = new Set(cuts.filter((c) => !c.includes("|")));
+    const mine = new Set(words.map((w) => w.hanzi));
+    for (const w of idx.words) if (whole.has(w[1]) && !mine.has(w[1])) words.push({ id: w[0], hanzi: w[1], level: levelIn(w, new Set())! });
+    return makeLexicon(words, cuts);
   });
 }
 

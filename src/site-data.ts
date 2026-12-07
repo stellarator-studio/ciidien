@@ -112,6 +112,8 @@ export interface SiteIndex {
   synonymRows: SynonymRow[];
   /** words added by this site (ExtraWord) */
   extraWords: ExtraWord[];
+  /** phrases split in a set way, pieces divided by "|" (data/mapping/segmentation.tsv); without "|", a listed word every dialect's text may use */
+  cuts: string[];
   /** years with errata (errata/<year>.json) */
   errataYears: number[];
   /** every snapshot, oldest first: how far back history/ can look */

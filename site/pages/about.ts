@@ -2,6 +2,7 @@
 import { DOWNLOAD_PAGE, idx, pastYears, yearRange } from "../data.ts";
 import { BASE, esc } from "../html.ts";
 import { renderOffline } from "../offline.ts";
+import { RAOPING_SANDHI_SOURCE } from "../sounds.ts";
 import { app } from "../ui.ts";
 import { showView } from "../views.ts";
 import { RECORDINGS_SHOWN } from "../audio.ts";
@@ -37,6 +38,7 @@ export function renderAbout() {
       政府資料開放授權條款：<a href="https://data.gov.tw/license">https://data.gov.tw/license</a></p>
       <p>資料集：<a href="https://data.gov.tw/dataset/176002">客家委員會各年度認證教材詞彙及音檔</a>；原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a>。哈客網路學院已經沒有的檔案（107、108 年度，和 109 年度的中級、中高級）取自 <a href="https://web.archive.org/">Wayback Machine</a> 保存的舊檔；107 年度詔安腔初級的檔案沒有找到。</p>
 ${RECORDINGS_SHOWN ? `      <p>詞條頁的錄音是客家委員會的音檔，直接從<a href="https://elearning.hakka.gov.tw/hakka/cert/vocabulary">哈客網路學院</a>播放，本站不收錄。錄音依序念出詞條的所有讀音，每個讀音的播放鈕只播本站找出的那一段，可能切得不準。</p>` : ""}
+      <p>音韻頁的聲母、韻母、聲調和變調規則，依客家委員會《115年基礎級暨初級詞彙》書前的說明；饒平腔卓蘭、平鎮的變調規則書中沒有，依<a href="${esc(RAOPING_SANDHI_SOURCE.url)}">${esc(RAOPING_SANDHI_SOURCE.text)}</a>。</p>
       <p>本站資料經程式整理（拆分欄位、解析標示符號、配對例句與翻譯、跨腔合併），內容可能與原始檔案有出入，亦不代表客家委員會立場。請以原始檔案為準。${
         idx.errataYears.length ? `本站對原始檔所做的更正列在<a href="${BASE}errata">勘誤表</a>。` : ""
       }</p>

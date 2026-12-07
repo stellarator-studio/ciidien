@@ -86,3 +86,32 @@ describe("earlier hanzi", () => {
     expect(words("濞")).toEqual(["3|4*"]);
   });
 });
+
+describe("phrases with a set split", () => {
+  const words = ["食", "食物", "物件", "件", "看得", "得著", "看", "著", "同學", "會", "同學會", "兜", "件事", "大食", "物件事"].map((h) => w(h, 0));
+  const split = (text: string, cuts: string[]) => analyze(text, makeLexicon(words, cuts)).map((t) => (t.kind === "unknown" ? "?" : "") + t.text).join("|");
+
+  it("wins against a split of as many words", () => {
+    expect(split("食物件", [])).toBe("食物|件");
+    expect(split("食物件", ["食|物件"])).toBe("食|物件");
+  });
+
+  it("wins against fewer words for the phrase itself, characters no word covers included", () => {
+    expect(split("看得著", ["看|得|著"])).toBe("看|?得|著");
+    expect(split("有兜同學會", ["兜|同學|會"])).toBe("?有|兜|同學|會");
+    expect(split("開同學會", ["兜|同學|會"])).toBe("?開|同學會");
+  });
+
+  it("loses to fewer words across the phrase's ends", () => {
+    expect(split("大食物件事", ["食物|件"])).toBe("大食|物件事");
+  });
+
+  it("is left out when a piece is not among the words", () => {
+    expect(split("食物件", ["食|物件", "食物件"])).toBe("食|物件");
+    expect(split("看得著", ["看得著"])).toBe("看得|著");
+  });
+
+  it("is left out when the phrase is a word itself", () => {
+    expect(split("同學會", ["同學|會"])).toBe("同學會");
+  });
+});

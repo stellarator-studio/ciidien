@@ -2,12 +2,13 @@
  * Sounds of 臺灣客語拼音 as the 115 word lists explain them (115年基礎級暨初級詞彙, 表一–表四 and
  * 客語變調規則, pp. 21–36): initials, finals and syllabic consonants with the dialects having them,
  * the tones of each dialect and local variety (調型 marks and 調值 numbers), and the rules of
- * 連讀變調 that change a syllable's tone before another.
+ * 連讀變調 that change a syllable's tone before another. The book has no such rules for 饒平 卓蘭 and
+ * 平鎮: theirs are from 徐貴榮〈臺灣饒平腔客語的連讀變調（下）〉(教育部《臺灣客語辭典》, 114).
  *
  * Tone marks follow the syllable: ˊ ˇ ˋ ^ +; none = the high level tone (55) or the high checked
  * tone (5). A checked syllable (入聲) ends in -b, -d or -g.
  */
-import type { DialectId } from "./model.ts";
+import { VARIETIES, type DialectId } from "./model.ts";
 
 // ------------------------------------------------------------ inventories
 
@@ -384,7 +385,10 @@ type Rule = (tone: Tone, next: Tone, s: Syllable) => string | undefined;
 
 const is = (tone: Tone, ...names: ToneName[]) => names.includes(tone.name);
 
-/** The rules of 客語變調規則 for the dialects it gives them (pp. 27–36): 前字變調 only. */
+/**
+ * The rules of 客語變調規則 for the dialects it gives them (pp. 27–36), and of 徐貴榮's article for
+ * 饒平 卓蘭 and 平鎮 (pp. 3–5; its rules, not the values on its examples, which have slips): 前字變調 only.
+ */
 export const SANDHI: Record<string, Rule> = {
   // 陰平（24）＋陰平、去聲（55）、陽入（5）→ 陽平（11）
   sixian: (a, b) => (is(a, "陰平") && is(b, "陰平", "去聲", "陽入") ? "11" : undefined),
@@ -407,6 +411,24 @@ export const SANDHI: Record<string, Rule> = {
     if (is(a, "陰入")) return "5";
     return undefined;
   },
+  zhuolan: (a, b) => {
+    // 陰平 → 不變調；上聲、陽平、陽去 → 33；陰入 → 5
+    if (is(a, "上聲", "陽平", "陽去")) return "33";
+    if (is(a, "陰入")) return "5";
+    // 陽入＋陽平、陽去、陽入 → 2
+    if (is(a, "陽入") && is(b, "陽平", "陽去", "陽入")) return "2";
+    return undefined;
+  },
+  pingzhen: (a, b) => {
+    // 陽入 → 不變調
+    const yin = is(b, "陰平", "上聲", "陰入");
+    if (is(a, "陰平")) return yin ? "31" : undefined;
+    if (is(a, "上聲")) return yin ? "33" : undefined;
+    if (is(a, "陽平")) return yin ? undefined : "11";
+    if (is(a, "陽去")) return is(b, "陰平") ? undefined : "33";
+    if (is(a, "陰入")) return "5";
+    return undefined;
+  },
   zhaoan: (a, b, s) => {
     // 上聲 → 11，後接上聲 → 55
     if (is(a, "上聲")) return is(b, "上聲") ? "55" : "11";
@@ -418,6 +440,17 @@ export const SANDHI: Record<string, Rule> = {
     return undefined;
   },
 };
+
+/** The local varieties with rules of their own. */
+const VARIETY_SANDHI: Record<string, string> = { 卓蘭: "zhuolan", 平鎮: "pingzhen" };
+
+/** The rules one place reads by ("" or the name of the dialect's base: the base); undefined = none known. */
+function sandhiRule(dialect: DialectId, variety: string): Rule | undefined {
+  return SANDHI[!variety || variety === VARIETIES[dialect]?.[0]?.name ? dialect : (VARIETY_SANDHI[variety] ?? "")];
+}
+
+/** The places of a Form.variety (「卓蘭、平鎮」) whose 連讀變調 is known. */
+export const sandhiPlaces = (dialect: DialectId, variety: string): string[] => variety.split("、").filter((v) => sandhiRule(dialect, v));
 
 /** 詔安 後字變調 (p. 36): the second syllable changes instead, [first, second, its new 調值]. */
 export const ZHAOAN_LATER: [string, string, string, string][] = [
@@ -433,15 +466,15 @@ export const ZHAOAN_LATER: [string, string, string, string][] = [
 
 /**
  * The 調值 each syllable of a run (syllables read together, as written) takes by 前字變調, or
- * undefined where it keeps its tone. Only the base varieties have rules; three like syllables
+ * undefined where it keeps its tone. `variety` is one place (sandhiPlaces); three like syllables
  * (AAA, 靚靚靚) change in ways the rules do not give and are left alone; 詔安 AA (冷冷) reads the
  * first 55, and its 後字變調 words change the second.
  */
 export function sandhi(dialect: DialectId, variety: string, syllables: string[]): (string | undefined)[] {
   const out: (string | undefined)[] = syllables.map(() => undefined);
   const sys = toneSystem(dialect, variety);
-  const rule = SANDHI[sys.id];
-  if (!rule || variety) return out;
+  const rule = sandhiRule(dialect, variety);
+  if (!rule) return out;
   const parsed = syllables.map(parseSyllable);
   const tones = parsed.map((s) => (s ? toneOf(sys, s) : undefined));
   for (let i = 0; i + 1 < syllables.length; i++) {

@@ -7,6 +7,10 @@
  * written against their earlier hanzi (濞 for 鼻, found as the word 鼻). Patterns written with
  * 「…」 (「…兜」, 「越…越…」) match their fixed parts: a single part as a word, several parts
  * in order within the same run of Han characters, each gap one to MAX_GAP characters.
+ *
+ * Where the fewest words are the wrong ones (食物|件 for 食|物件), data/mapping/segmentation.tsv gives
+ * the split of the phrase: it wins against the phrase's other splits, not against a segmentation
+ * that needs fewer words by crossing the phrase's ends.
  */
 
 import { pushTo } from "../src/collections.ts";
@@ -28,6 +32,16 @@ export interface Lexicon {
   maxLen: number;
   /** words with two or more fixed parts, longest first */
   patterns: { parts: string[][]; word: LexWord }[];
+  /** phrases with a set split, by first character */
+  cuts: Map<string, Cut[]>;
+}
+
+interface Cut {
+  chars: string[];
+  /** length of each piece, in characters */
+  lens: number[];
+  /** a little less than the phrase's cheapest split */
+  cost: number;
 }
 
 export type Token =
@@ -49,10 +63,13 @@ const UNLEVELED_COST = 0.01;
 /** The site's own words: after the lists' words, other wordings included. */
 const SUPPLEMENT_COST = 0.02;
 const OLD_COST = 0.01;
+/** Per character, so the longer of two phrases with a set split wins; small enough that no extra word is worth it. */
+const CUT_BONUS = 0.03;
 
 const chars = (s: string) => [...s];
 
-export function makeLexicon(words: LexWord[]): Lexicon {
+/** `cuts`: phrases with their split marked by "|" (食|物件); left out when a piece of two or more characters is not among the words, or the phrase is a word itself. */
+export function makeLexicon(words: LexWord[], cuts: string[] = []): Lexicon {
   const byForm = new Map<string, LexWord[]>();
   const patterns: Lexicon["patterns"] = [];
   let maxLen = 1;
@@ -68,7 +85,17 @@ export function makeLexicon(words: LexWord[]): Lexicon {
     maxLen = Math.max(maxLen, chars(form).length);
   }
   patterns.sort((a, b) => b.parts.flat().length - a.parts.flat().length);
-  return { byForm, maxLen, patterns };
+  const lex: Lexicon = { byForm, maxLen, patterns, cuts: new Map() };
+  const set = cuts.flatMap((c): Cut[] => {
+    const pieces = c.split("|");
+    // 出|禾串, but 詔安 has 出禾串 itself on its list.
+    if (pieces.length > 1 && byForm.has(pieces.join(""))) return [];
+    if (!pieces.every((p) => chars(p).length === 1 || byForm.has(p))) return [];
+    const cs = pieces.flatMap(chars);
+    return [{ chars: cs, lens: pieces.map((p) => chars(p).length), cost: cheapest(cs, lex).cost - CUT_BONUS * cs.length }];
+  });
+  for (const c of set) pushTo(lex.cuts, c.chars[0]!, c);
+  return lex;
 }
 
 /** Lowest certified level of the words, or UNLEVELED when none is certified (SUPPLEMENT when all are the site's own). */
@@ -118,52 +145,68 @@ function patternSpans(cs: string[], lex: Lexicon): [number, number, LexWord, num
   return spans;
 }
 
-/** Tokens of one run of Han characters; `offsets[i]` is the UTF-16 offset of character i (and of the end). */
-function segmentRun(cs: string[], offsets: number[], text: string, lex: Lexicon): Token[] {
+/** Cost of a token of `len` characters that the words `ws` (none: not a word) are written as. */
+function tokenCost(ws: LexWord[] | undefined, len: number): number {
+  if (!ws) return len === 1 ? UNKNOWN_COST : Infinity;
+  return 1 + ({ [UNLEVELED]: UNLEVELED_COST, [SUPPLEMENT]: SUPPLEMENT_COST }[lowestLevel(ws)] ?? 0) + (ws.every((w) => w.old) ? OLD_COST : 0);
+}
+
+/**
+ * The cheapest split of the characters: its cost, and for each position the lengths of the tokens
+ * the split goes on with there (several for a phrase with a set split). `forced`: pattern parts, by start.
+ */
+function cheapest(cs: string[], lex: Lexicon, forced = new Map<number, [number, LexWord, number]>()): { cost: number; steps: number[][] } {
   const n = cs.length;
-  const forced = new Map<number, [number, LexWord, number]>();
   const blocked = new Array<boolean>(n).fill(false);
-  for (const [s, e, w, part] of patternSpans(cs, lex)) {
-    forced.set(s, [e, w, part]);
-    for (let x = s; x < e; x++) blocked[x] = true;
-  }
-  // best[i]: lowest cost of tokens covering cs[i..]; step[i]: length of the first of them.
+  for (const [s, [e]] of forced) blocked.fill(true, s, e);
+  // best[i]: lowest cost of tokens covering cs[i..]; steps[i]: lengths of the first of them.
   const best = new Array<number>(n + 1).fill(Infinity);
-  const step = new Array<number>(n + 1).fill(1);
+  const steps = new Array<number[]>(n + 1).fill([1]);
   best[n] = 0;
   for (let i = n - 1; i >= 0; i--) {
     const f = forced.get(i);
     if (f) {
       best[i] = 1 + best[f[0]]!;
-      step[i] = f[0] - i;
+      steps[i] = [f[0] - i];
       continue;
     }
     if (blocked[i]) continue;
     // Longest first, and only a strictly lower cost replaces it: ties go to longer words.
     for (let len = Math.min(lex.maxLen, n - i); len >= 1; len--) {
       if (blocked.slice(i, i + len).some(Boolean)) continue;
-      const ws = lex.byForm.get(cs.slice(i, i + len).join(""));
-      const cost = ws
-        ? 1 + ({ [UNLEVELED]: UNLEVELED_COST, [SUPPLEMENT]: SUPPLEMENT_COST }[lowestLevel(ws)] ?? 0) + (ws.every((w) => w.old) ? OLD_COST : 0)
-        : len === 1
-          ? UNKNOWN_COST
-          : Infinity;
+      const cost = tokenCost(lex.byForm.get(cs.slice(i, i + len).join("")), len);
       if (cost + best[i + len]! < best[i]!) {
         best[i] = cost + best[i + len]!;
-        step[i] = len;
+        steps[i] = [len];
+      }
+    }
+    for (const c of lex.cuts.get(cs[i]!) ?? []) {
+      const end = i + c.chars.length;
+      if (end > n || !c.chars.every((x, k) => cs[i + k] === x && !blocked[i + k])) continue;
+      if (c.cost + best[end]! < best[i]!) {
+        best[i] = c.cost + best[end]!;
+        steps[i] = c.lens;
       }
     }
   }
+  return { cost: best[0]!, steps };
+}
+
+/** Tokens of one run of Han characters; `offsets[i]` is the UTF-16 offset of character i (and of the end). */
+function segmentRun(cs: string[], offsets: number[], text: string, lex: Lexicon): Token[] {
+  const forced = new Map(patternSpans(cs, lex).map(([s, e, w, part]) => [s, [e, w, part] as [number, LexWord, number]]));
+  const { steps } = cheapest(cs, lex, forced);
   const out: Token[] = [];
-  for (let i = 0; i < n; ) {
-    const len = step[i]!;
-    const [start, end] = [offsets[i]!, offsets[i + len]!];
-    const t = text.slice(start, end);
-    const f = forced.get(i);
-    const ws = f ? [f[1]] : lex.byForm.get(t);
-    if (ws) out.push({ kind: "word", start, end, text: t, words: ws, level: lowestLevel(ws), ...(f ? { part: f[2] } : {}) });
-    else out.push({ kind: "unknown", start, end, text: t });
-    i += len;
+  for (let i = 0; i < cs.length; ) {
+    for (const len of steps[i]!) {
+      const [start, end] = [offsets[i]!, offsets[i + len]!];
+      const t = text.slice(start, end);
+      const f = forced.get(i);
+      const ws = f ? [f[1]] : lex.byForm.get(t);
+      if (ws) out.push({ kind: "word", start, end, text: t, words: ws, level: lowestLevel(ws), ...(f ? { part: f[2] } : {}) });
+      else out.push({ kind: "unknown", start, end, text: t });
+      i += len;
+    }
   }
   return out;
 }
