@@ -37,6 +37,8 @@ export interface SoundRow {
   spellIn?: Partial<Record<Column, string>>;
   /** 國際音標 where the book gives it */
   ipa?: string;
+  /** a final the book has only under another spelling: that one (inn: nn) */
+  under?: string;
 }
 
 /** 表一 臺灣客語聲母對照表; 28: the zero initial (no consonant). */
@@ -223,22 +225,45 @@ export function initialRow(s: Syllable): SoundRow | undefined {
 }
 
 /**
- * The row of a syllable's final: 表二, or 表三 for a syllabic consonant. A nasal vowel (…nn) is
- * row 1 nn, an ee final row 5 ee, oo is o (詔安 writes them; other dialects, where the lists
- * have them, too). Undefined if no row fits.
+ * The book's row for a final as written. It gives 詔安's nasal vowels, ee finals and oo as one row or
+ * spelling each (nn; ee; oo under o): a final with them is a row of its own here, 詔安's. Undefined if
+ * the book has no such final (ing, ob).
  */
-export function finalRow(s: Syllable): { table: "final" | "syllabic"; row: SoundRow } | undefined {
-  if (s.syllabic) {
-    const row = SYLLABIC.find((r) => r.spell === s.final);
-    return row && { table: "syllabic", row };
-  }
-  let spell = s.final;
-  if (/nn[bdg]?$/.test(spell)) spell = "nn";
-  else if (spell.includes("ee")) spell = "ee";
-  else spell = spell.replace("oo", "o");
-  const row = FINALS.find((r) => r.spell === spell);
-  return row && { table: "final", row };
+export function finalRow(final: string): SoundRow | undefined {
+  const row = FINALS.find((r) => r.spell === final);
+  if (row) return row;
+  const of = /nn[bdg]?$/.test(final) ? "nn" : final.includes("ee") ? "ee" : final.includes("oo") ? final.replace("oo", "o") : "";
+  const base = FINALS.find((r) => r.spell === of);
+  return base && { no: base.no, spell: final, in: ["zhaoan"], under: base.spell };
 }
+
+/** How finals end, in the order of their groups; "" = no consonant. */
+export const CODAS = ["", "m", "n", "ng", "nn", "b", "d", "g"] as const;
+export type Coda = (typeof CODAS)[number];
+export const codaOf = (final: string): Coda => (/(?:ng|nn|[mnbdg])$/.exec(final)?.[0] ?? "") as Coda;
+
+// The book's order, the finals it has no row for among them.
+const OPEN_ORDER = "ii i e ee a o oo u ie eu eeu ieu ia ua ai iai uai au iau io ioo oi ioi iu ui iui ue er".split(" ");
+const CLOSED_ORDER = "ii i e ie ue ee a ia ua ai uai iau o io u iu".split(" ");
+
+/**
+ * The finals by how they end, each as it is written: those of the book (but nn, which stands for the
+ * nasal vowels) and `used`, the ones the lists have.
+ */
+export function finalGroups(used: Iterable<string>): { coda: Coda; finals: string[] }[] {
+  const all = [...new Set([...FINALS.map((r) => r.spell).filter((f) => f !== "nn"), ...used])];
+  return CODAS.map((coda) => {
+    const order = coda ? CLOSED_ORDER : OPEN_ORDER;
+    const at = (f: string) => {
+      const i = order.indexOf(f.slice(0, f.length - coda.length).replace(/nn$/, ""));
+      return i < 0 ? order.length : i;
+    };
+    return { coda, finals: all.filter((f) => codaOf(f) === coda).sort((a, b) => at(a) - at(b) || a.length - b.length || a.localeCompare(b)) };
+  }).filter((g) => g.finals.length);
+}
+
+/** The 表三 row of a syllabic consonant. */
+export const syllabicRow = (final: string) => SYLLABIC.find((r) => r.spell === final);
 
 /** Whether the book gives dialect column `col` the sound of `row`. */
 export const hasSound = (row: SoundRow, col: Column) => row.in.includes(col);

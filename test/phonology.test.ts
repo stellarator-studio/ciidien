@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { finalRow, hasSound, initialRow, parseSyllable, pieces, sandhi, sandhiOfPieces, sandhiPlaces, toneChanges, toneOf, toneSystem } from "../src/phonology.ts";
+import { finalGroups, finalRow, hasSound, initialRow, parseSyllable, pieces, sandhi, sandhiOfPieces, sandhiPlaces, syllabicRow, toneChanges, toneOf, toneSystem } from "../src/phonology.ts";
 
 const syl = (s: string) => parseSyllable(s)!;
 
@@ -23,16 +23,35 @@ describe("parseSyllable", () => {
     expect(initialRow(syl("bbang"))?.no).toBe(5);
     expect(hasSound(initialRow(syl("zhiˋ"))!, "sixian")).toBe(false);
     expect(hasSound(initialRow(syl("ziuˋ"))!, "hailu")).toBe(true);
-    expect(finalRow(syl("pinn"))?.row.spell).toBe("nn");
-    // 大埔 has nasal vowels too, though the book gives them to 詔安 only
-    expect(hasSound(finalRow(syl("uainn+"))!.row, "dabu")).toBe(false);
-    expect(finalRow(syl("leeu"))?.row.spell).toBe("ee");
-    expect(finalRow(syl("loo"))?.row.no).toBe(7);
-    expect(finalRow(syl("kioo"))?.row.spell).toBe("io");
-    expect(hasSound(finalRow(syl("giai"))!.row, "south")).toBe(true);
-    expect(hasSound(finalRow(syl("giai"))!.row, "sixian")).toBe(false);
-    expect(finalRow(syl("mˋ"))).toMatchObject({ table: "syllabic" });
-    expect(finalRow(syl("hnai+"))).toBeUndefined();
+    expect(hasSound(finalRow("iai")!, "south")).toBe(true);
+    expect(hasSound(finalRow("iai")!, "sixian")).toBe(false);
+    expect(syllabicRow(syl("mˋ").final)?.no).toBe(1);
+  });
+
+  it("takes a final as written; what the book has in one row is 詔安's", () => {
+    for (const f of ["inn", "innd", "ee", "eeu", "oo", "ioo"]) {
+      expect(finalRow(f)?.spell, f).toBe(f);
+      expect(finalRow(f)?.in, f).toEqual(["zhaoan"]);
+    }
+    expect(finalRow("inn")?.under).toBe("nn");
+    expect(finalRow("ee")?.under).toBeUndefined();
+    expect(hasSound(finalRow("o")!, "dabu")).toBe(true);
+    expect(finalRow("ing")).toBeUndefined();
+    expect(finalRow("ob")).toBeUndefined();
+  });
+
+  it("groups the finals by how they end, those outside the book among them", () => {
+    const groups = new Map(finalGroups(["ing", "ob", "om", "een", "eeu", "oo", "inn", "uainn", "unnd", "nai"]).map((g) => [g.coda, g.finals]));
+    expect([...groups.keys()]).toEqual(["", "m", "n", "ng", "nn", "b", "d", "g"]);
+    expect(groups.get("")!.slice(0, 8)).toEqual(["ii", "i", "e", "ee", "a", "o", "oo", "u"]);
+    expect(groups.get("")!.slice(-2)).toEqual(["er", "nai"]);
+    expect(groups.get("m")).toEqual(["iim", "im", "em", "iem", "am", "iam", "om"]);
+    expect(groups.get("n")!.slice(0, 6)).toEqual(["iin", "in", "en", "ien", "uen", "een"]);
+    expect(groups.get("ng")![0]).toBe("ing");
+    expect(groups.get("nn")).toEqual(["inn", "uainn"]);
+    expect(groups.get("b")).toEqual(["iib", "ib", "eb", "ieb", "ab", "iab", "ob"]);
+    expect(groups.get("d")!.slice(-3)).toEqual(["ud", "unnd", "iud"]);
+    expect(groups.get("g")).toEqual(["ag", "iag", "uag", "og", "iog", "ug", "iug"]);
   });
 });
 

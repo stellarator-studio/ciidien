@@ -12,15 +12,16 @@
 import { getOr, pushTo } from "../src/collections.ts";
 import type { DialectId } from "../src/model.ts";
 import {
+  finalGroups,
   finalRow,
   FINAL_NOTES,
-  FINALS,
   hasSound,
   initialRow,
   INITIAL_NOTES,
   INITIALS,
   parseSyllable,
   SYLLABIC,
+  syllabicRow,
   SYLLABIC_NOTE,
   TONE_COLUMNS,
   toneOf,
@@ -220,8 +221,8 @@ const SANDHI_RULES: Record<string, SandhiPart> = {
 
 /**
  * The hanzi each place reads with each sound: "<place index>|<row key>" → hanzi → readings. Row
- * keys: i<no> (表一), f<no> (表二), y<no> (表三), t<tone index in the place's system>; sounds with
- * no row: ix:<initial>, fx:<final>, tx:<mark>.
+ * keys: i<no> (表一), f:<final as written>, y<no> (表三), t<tone index in the place's system>; sounds with
+ * no row: ix:<initial>, tx:<mark>.
  */
 type SoundIndex = Map<string, Map<string, Set<string>>>;
 
@@ -250,9 +251,8 @@ function soundIndex(chars: SiteChars): { places: Place[]; ix: SoundIndex } {
       const s = parseSyllable(r);
       if (pi === undefined || !s) continue;
       const ini = initialRow(s);
-      const fin = finalRow(s);
       addHanzi(ix, `${pi}|${ini ? `i${ini.no}` : `ix:${s.initial}`}`, c, r);
-      addHanzi(ix, `${pi}|${fin ? `${fin.table === "final" ? "f" : "y"}${fin.row.no}` : `fx:${s.final}`}`, c, r);
+      addHanzi(ix, `${pi}|${s.syllabic ? `y${syllabicRow(s.final)!.no}` : `f:${s.final}`}`, c, r);
       addHanzi(ix, `${pi}|${toneKey(places[pi]!, s)}`, c, r);
     }
   }
@@ -328,7 +328,7 @@ function soundTable(
                   const k = `${pi}|${key}`;
                   const inBook = !!row && hasSound(row, p.column);
                   const n = count(ix, k);
-                  if (!n && !inBook) return `<td class="none ${placeClass(p.v)}">—</td>`;
+                  if (!n && (!inBook || row.under)) return `<td class="none ${placeClass(p.v)}">—</td>`;
                   return `<td class="${placeClass(p.v)}">${countButton(ix, k, `${p.name}・${row?.spellIn?.[p.column] ?? label}`, !inBook)}</td>`;
                 })
                 .join("")}</tr>`,
@@ -341,6 +341,8 @@ function soundTable(
   )}</colgroup><thead><tr><th rowspan="2" class="corner">${corner}</th>${dialects}</tr><tr>${varieties}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
+const OUT_BADGE = `<span class="badge out">表外</span>`;
+
 /** Sounds the lists read that no row of the book has: keys `<prefix><spelling>`, most hanzi first. */
 function outsideRows(ix: SoundIndex, prefix: string, label: (s: string) => string) {
   const totals = new Map<string, number>();
@@ -350,10 +352,22 @@ function outsideRows(ix: SoundIndex, prefix: string, label: (s: string) => strin
   }
   return [...totals]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .map(([key]) => ({ key, th: `${esc(label(key.slice(prefix.length)))}<span class="badge out">表外</span>`, label: label(key.slice(prefix.length)) }));
+    .map(([key]) => ({ key, th: `${esc(label(key.slice(prefix.length)))}${OUT_BADGE}`, label: label(key.slice(prefix.length)) }));
 }
 
 const bookRows = (rows: SoundRow[], prefix: string) => rows.map((r) => ({ key: `${prefix}${r.no}`, th: spellHtml(r), label: r.spell, row: r }));
+
+/** The finals as written, a group for each way they end; one the book has not is marked 表外. */
+function finalRows(ix: SoundIndex) {
+  const used = [...ix.keys()].flatMap((k) => k.match(/\|f:(.+)$/)?.[1] ?? []);
+  return finalGroups(used).map(({ coda, finals }) => ({
+    title: coda ? `尾輔音 -${coda}` : "無尾輔音",
+    rows: finals.map((f) => {
+      const row = finalRow(f);
+      return { key: `f:${f}`, th: `${esc(f)}${row ? "" : OUT_BADGE}`, label: f, row };
+    }),
+  }));
+}
 
 /** A small ⓘ whose note shows on a card (site/wordtip.ts). */
 const noteButton = (title: string, note: string) =>
@@ -495,9 +509,8 @@ export function phonologyHtml(chars: SiteChars, part: PhonologyPart): { html: st
       : part === "finals"
         ? `<section>
         ${soundTable(places, ix, "韻母", [
-          { rows: bookRows(FINALS, "f") },
+          ...finalRows(ix),
           { title: "成音節輔音", rows: bookRows(SYLLABIC, "y") },
-          { title: "表外", outside: true, rows: outsideRows(ix, "fx:", (s) => s) },
         ])}
         ${notesHtml([...FINAL_NOTES, SYLLABIC_NOTE])}
       </section>`
