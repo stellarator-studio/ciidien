@@ -34,6 +34,7 @@ import { charReadings } from "../src/char-readings.ts";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
 import { fingerprint } from "../src/fingerprint.ts";
 import { branchesOf, buildHistory, changedFields, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsBack, unpublishedIn, type HistoryStep } from "../src/history.ts";
+import { hanziNote, hasAll } from "../src/hanzi-notes.ts";
 import { editions, editionYears, linkSnapshots, previousState } from "../src/link.ts";
 import { conceptKey, groupConcepts, parseIds, splitByWord, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
@@ -55,6 +56,7 @@ import type {
   SiteChars,
   SiteErratum,
   SiteExample,
+  SiteHanziNote,
   ExtraWord,
   HomographRow,
   SiteIndex,
@@ -462,6 +464,26 @@ const oldHanzi = [...oldHanziOf.values()]
     return [id, old, order.map(([d]) => d), order.map(([, y]) => y)];
   });
 
+// What 備註 say of single hanzi, and of which words: the entry's wordings with all the hanzi named.
+const notesOfHanzi = new Map<string, SiteHanziNote>();
+for (const c of concepts) {
+  for (const e of c.entries) {
+    const wordings = [...new Set(e.forms.map((f) => f.hanzi))];
+    const note = hanziNote(e.note, wordings);
+    for (const hanzi of note?.hanzi ?? []) {
+      const [, , rows] = getOr(notesOfHanzi, `${hanzi}|${note!.text}`, (): SiteHanziNote => [hanzi, note!.text, []]);
+      for (const w of wordings) {
+        const id = hasAll(w, note!.hanzi) ? latestWord(e, w) : 0;
+        if (!id) continue;
+        let row = rows.find(([x]) => x === id);
+        if (!row) rows.push((row = [id, []]));
+        const d = dIdx.get(e.dialect)!;
+        if (!row[1].includes(d)) row[1].push(d);
+      }
+    }
+  }
+}
+
 // 歷年用字: the hanzi each edition's words and wordings swapped against the lists before it, whether
 // or not the latest lists still have the word, the most words first.
 const hanziYears: HanziYear[] = [...linked].flatMap(([y, links]) => {
@@ -699,6 +721,7 @@ const index: SiteIndex = {
   errataYears,
   editions: [...yearsOf.values()],
   oldHanzi,
+  hanziNotes: [...notesOfHanzi.values()],
   snapshots: [...snapshots].map(([y, es]): Snapshot => {
     const levels = [...new Set(es.map((e) => e.level))].sort((a, b) => a - b);
     const missing = levels.flatMap((l) => DIALECTS.flatMap((d, di): [number, number][] => (es.some((e) => e.level === l && e.dialect === d.id) ? [] : [[l, di]])));

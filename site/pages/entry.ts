@@ -32,6 +32,7 @@ import { matchRanges } from "../example-search.ts";
 import { examplesHtml, examplesUsing, type ExampleRow, type ExampleUse } from "../examples.ts";
 import { expandSteps, historyHtml, versionOf, versionsHtml, type HistoryInput } from "../history.ts";
 import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
+import { hanziNote } from "../../src/hanzi-notes.ts";
 import { byMeaning, meaningKey, wordsDiffer } from "../meanings.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
 import { app, baseVariety, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, selectTab, SEP, shownTags, showStatus, varietyTag, wordLink } from "../ui.ts";
@@ -406,12 +407,12 @@ function selectExampleTab(sec: HTMLElement, d: number) {
   sec.dispatchEvent(new CustomEvent("tab"));
 }
 
-/** 備註 of each dialect, each once. */
+/** 備註 of each dialect, each once; not those about a hanzi, which are with it (charLinks, 單字 pages). */
 function notesHtml(details: DetailEntry[][]): string {
   const notes = new Map<number, string[]>();
   for (const detail of details) {
     for (const e of detail) {
-      if (!e[5]) continue;
+      if (!e[5] || hanziNote(e[5], e[1].map((f) => f[0]))) continue;
       const list = getOr(notes, e[0], () => []);
       if (!list.includes(e[5])) list.push(e[5]);
     }
@@ -581,7 +582,7 @@ export async function renderEntry(id: number, at?: number) {
       ${entryBar(`w/${id}`, `客語「${w[1]}」：${idx.concepts[w[2]]![3].replace(/\s*\n\s*/g, " ")}`)}
       <header>
         <h1>${esc(w[1])}</h1>
-        ${metaHtml(w, cis)}${charLinks(w[1])}${sameFormHtml(w)}
+        ${metaHtml(w, cis)}${charLinks(w[1], w)}${sameFormHtml(w)}
         ${dictionaryLink(w[1])}
       </header>
       <section><h2>華語詞義</h2>${glossHtml(w, cis, details, also, alsoDetails)}</section>

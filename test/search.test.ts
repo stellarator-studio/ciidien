@@ -42,6 +42,7 @@ describe("level filter", () => {
     snapshots: [],
     editions: [],
     oldHanzi: [],
+    hanziNotes: [],
   } as SiteIndex;
   const items = buildIndex(index);
   const found = (lv: number[]) => search(items, "發", new Set(lv), new Set()).hits.map((h) => h.word[1]);
@@ -97,6 +98,7 @@ describe("typing", () => {
     snapshots: [],
     editions: [],
     oldHanzi: [],
+    hanziNotes: [],
   } as SiteIndex;
   const items = buildIndex(index);
 
@@ -139,6 +141,7 @@ describe("earlier hanzi", () => {
     snapshots: [],
     editions: [],
     oldHanzi: [[1, "濞水", [0], [115]]],
+    hanziNotes: [],
   } as SiteIndex;
   const items = buildIndex(index);
 

@@ -85,6 +85,13 @@ export const SYNONYM_BIT = 1 << 7;
 export type OldHanzi = [number, string, number[], number[]];
 
 /**
+ * What the lists' 備註 say of a hanzi (src/hanzi-notes.ts): [hanzi, what it says ("" = 暫用字), the words
+ * it is said of [word ID, dialect indices]], in concept order. With the hanzi on 單字 pages, 暫用字 also
+ * after it on the words' pages.
+ */
+export type SiteHanziNote = [string, string, [number, number[]][]];
+
+/**
  * hanzi.json (歷年用字), one hanzi an edition swapped for another in its words and wordings, read the
  * same: [edition (its last year), earlier hanzi, hanzi instead, words], each word [word ID of the
  * latest year it continues as (0 = none), as written before, as the edition writes it, dialect indices].
@@ -135,6 +142,8 @@ export interface SiteIndex {
   editions: number[][];
   /** words written with other hanzi in earlier years (OldHanzi), by word ID */
   oldHanzi: OldHanzi[];
+  /** what 備註 say of single hanzi */
+  hanziNotes: SiteHanziNote[];
 }
 
 /**

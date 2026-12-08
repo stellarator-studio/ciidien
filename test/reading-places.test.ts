@@ -20,6 +20,7 @@ beforeAll(async () => {
   const index = {
     words,
     oldHanzi: [],
+    hanziNotes: [],
     varieties: { 3: VARIETIES.raoping },
     varietyRows: [[0, 3, 2, 2, "co tai vu^", 0], [0, 3, 4, 1, "do^ tai vu^", 1], [1, 3, 4, 3, "linˇ", 1], [1, 3, 6, 4, "gab", 1], [1, 3, 2, 6, "po^ piang", 1]],
     synonymRows: [[1, 3, 1, 5, "iedˋ"], [1, 3, 2, 5, "iedˋ"]],

@@ -95,7 +95,7 @@ const levelsOf = (w: IndexWord) =>
 /** Links to the 單字 pages of the word's hanzi that have one. */
 const charLinks = (hanzi: string) => {
   const cs = [...new Set([...hanzi])].filter((c) => chars[c]);
-  return cs.length ? `<p class="chars">單字${cs.map((c) => `<a href="${BASE}c/${encodeURIComponent(c)}">${esc(c)}</a>`).join("")}</p>` : "";
+  return cs.length ? `<p class="chars">單字${cs.map((c) => `<a href="${BASE}c/${encodeURIComponent(c)}">${esc(c)}</a>`).join(`<span class="sep">・</span>`)}</p>` : "";
 };
 
 function wordPage(w: IndexWord): Page {
