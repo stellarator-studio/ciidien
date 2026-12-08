@@ -412,7 +412,6 @@ button[aria-selected="true"],
 .readings,
 .per-dialect,
 .glosses,
-.also-list,
 .wordlist,
 .cgroups {
   list-style: none;
@@ -682,7 +681,7 @@ button.share svg {
   font-size: 0.95rem;
 }
 
-/* Under the tags: how a list writes the word in （） beside its headword (詞表寫作「屁（屁卵）」). */
+/* Under the tags: what a word this site adds is. */
 .meta-note {
   margin: 0.35rem 0 0;
   color: var(--muted);
@@ -926,16 +925,9 @@ a.fh {
   margin-right: 0.8rem;
 }
 
-.glosses > li,
-.also-list > li {
+.glosses > li {
   padding: 0.3rem 0;
   border-bottom: 1px solid var(--line);
-}
-
-.also-head {
-  margin-top: 1.2rem;
-  color: var(--muted);
-  font-size: 0.9rem;
 }
 
 .raw {
@@ -993,10 +985,6 @@ a.fh {
   color: var(--muted);
   font-size: 0.9rem;
   margin: 0.1rem 0 0;
-}
-
-.also-list .readings {
-  margin-top: 0.2rem;
 }
 
 /* ---------------------------------------------------------------- word lists */
