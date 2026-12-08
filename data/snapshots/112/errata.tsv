@@ -14,6 +14,11 @@ cell	sixian	2	17-41	街市頭（街路頭）【（街路項、街仔項）】	pi
 cell	raoping	2	18-57	學寮	examples	學尞	學寮	例句「學尞」為詞目「學寮」之誤	
 cell	raoping	3	1-83	蜒著	examples	灼傷皮膚，例如：「分蟲仔蜒著」。	灼傷皮膚，如「分蟲仔蜒著」。	「例如：」後的引號句是詞義中的短語；改為他腔的「，如「…」」寫法	
 cell	dabu	3	1-151	手丫	headword	手ㄚ	手丫	漢字「丫」誤作注音符號「ㄚ」；同條例句和 114 起的詞目為「手丫」	
+cell	sixian	3	4-80	攪	translations	秕榖	秕穀	「榖」是木部的另一個字（構樹），形近誤植；同條例句作「用風車攪穀」	
+cell	hailu	3	4-80	攪	translations	秕榖	秕穀	「榖」是木部的另一個字（構樹），形近誤植；同條例句作「用風車攪穀」	
+cell	dabu	3	4-80	攪	translations	秕榖	秕穀	「榖」是木部的另一個字（構樹），形近誤植；同條例句作「用風車攪穀」	
+cell	raoping	3	4-80	攪	translations	秕榖	秕穀	「榖」是木部的另一個字（構樹），形近誤植；同條例句作「用風車攪穀」	
+cell	zhaoan	3	4-80	攪	translations	秕榖	秕穀	「榖」是木部的另一個字（構樹），形近誤植；同條例句作「用風車攪穀」	
 cell	dabu	3	4-154	攝	examples	包起或捲起，\n例如	包起或捲起。\n例如	詞義結尾為逗號；饒平 4-154 為句號	
 cell	dabu	3	8-175	丫叉	headword	ㄚ叉	丫叉	漢字「丫」誤作注音符號「ㄚ」；114 起同編號為「丫叉」	
 cell	dabu	3	8-175	丫叉	examples	ㄚ叉	丫叉	漢字「丫」誤作注音符號「ㄚ」；114 起同編號為「丫叉」	

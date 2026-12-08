@@ -5,6 +5,11 @@ cell	hailu	1	8-13	吠	pos1	名詞	動詞	詞性誤植；詞義「（狗的）叫
 cell	zhaoan	1	11-18	橋	pinyin	kioˋ	kiooˋ	「橋」的 kiooˋ 少一個 o；112、115 作 kiooˋ	
 cell	raoping	2	18-57	學寮	examples	學尞	學寮	例句「學尞」為詞目「學寮」之誤	
 cell	raoping	3	1-83	蜒著	examples	灼傷皮膚，例如：「分蟲仔蜒著」。	灼傷皮膚，如「分蟲仔蜒著」。	「例如：」後的引號句是詞義中的短語；改為他腔的「，如「…」」寫法	
+cell	sixian	3	4-80	攪	translations	秕榖	秕穀	「榖」是木部的另一個字（構樹），形近誤植；同條例句作「用風車攪穀」	
+cell	hailu	3	4-80	攪	translations	秕榖	秕穀	「榖」是木部的另一個字（構樹），形近誤植；同條例句作「用風車攪穀」	
+cell	dabu	3	4-80	攪	translations	秕榖	秕穀	「榖」是木部的另一個字（構樹），形近誤植；同條例句作「用風車攪穀」	
+cell	raoping	3	4-80	攪	translations	秕榖	秕穀	「榖」是木部的另一個字（構樹），形近誤植；同條例句作「用風車攪穀」	
+cell	zhaoan	3	4-80	攪	translations	秕榖	秕穀	「榖」是木部的另一個字（構樹），形近誤植；同條例句作「用風車攪穀」	
 cell	dabu	3	4-154	攝	examples	包起或捲起，\n例如	包起或捲起。\n例如	詞義結尾為逗號；饒平 4-154 為句號	
 cell	raoping	3	8-210	屋簷（屋簷頭）【屋簷（屋簷下）】	pinyin	vugˋ rhaimˋ	vugˋ rhiamˋ	卓蘭「屋簷」的 rhaimˋ 為 rhiamˋ 之誤（i、a 顛倒）；同條卓蘭「屋簷下」作 vugˋ rhiamˋ haˇ	
 cell	zhaoan	3	9-161	酪酪	pinyin	1oo	loo	數字 1 誤植為 l	
