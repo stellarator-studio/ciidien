@@ -11,8 +11,12 @@
  * Where the fewest words are the wrong ones (食物|件 for 食|物件), data/mapping/segmentation.tsv gives
  * the split of the phrase: it wins against the phrase's other splits, not against a segmentation
  * that needs fewer words by crossing the phrase's ends.
+ *
+ * Characters that stand for a hanzi (造字, 相容漢字, 注音符號: src/char-fixes.ts) are read as that hanzi; the
+ * token has the text as it is, and as it should be (`fixed`).
  */
 
+import { fixesIn, type CharFixes } from "../src/char-fixes.ts";
 import { pushTo } from "../src/collections.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 
@@ -48,12 +52,12 @@ export type Token =
   /** non-Han text: punctuation, spaces, Latin letters */
   | { kind: "text"; start: number; end: number; text: string }
   /** a Han character no word covers */
-  | { kind: "unknown"; start: number; end: number; text: string }
+  | { kind: "unknown"; start: number; end: number; text: string; fixed?: string }
   /**
    * one or more words written the same (homographs); `level` is the lowest of them.
    * `part`: for a pattern, which of its fixed parts (0 = first, counted once per occurrence)
    */
-  | { kind: "word"; start: number; end: number; text: string; words: LexWord[]; level: number; part?: number };
+  | { kind: "word"; start: number; end: number; text: string; words: LexWord[]; level: number; part?: number; fixed?: string };
 
 export type WordToken = Extract<Token, { kind: "word" }>;
 
@@ -194,7 +198,7 @@ function cheapest(cs: string[], lex: Lexicon, forced = new Map<number, [number, 
   return { cost: best[0]!, steps };
 }
 
-/** Tokens of one run of Han characters; `offsets[i]` is the UTF-16 offset of character i (and of the end). */
+/** Tokens of one run of Han characters, as they are read; `offsets[i]` is the UTF-16 offset of character i (and of the end). */
 function segmentRun(cs: string[], offsets: number[], text: string, lex: Lexicon): Token[] {
   const forced = new Map(patternSpans(cs, lex).map(([s, e, w, part]) => [s, [e, w, part] as [number, LexWord, number]]));
   const { steps } = cheapest(cs, lex, forced);
@@ -203,10 +207,12 @@ function segmentRun(cs: string[], offsets: number[], text: string, lex: Lexicon)
     for (const len of steps[i]!) {
       const [start, end] = [offsets[i]!, offsets[i + len]!];
       const t = text.slice(start, end);
+      const read = cs.slice(i, i + len).join("");
+      const fixed = read === t ? {} : { fixed: read };
       const f = forced.get(i);
-      const ws = f ? [f[1]] : lex.byForm.get(t);
-      if (ws) out.push({ kind: "word", start, end, text: t, words: ws, level: lowestLevel(ws), ...(f ? { part: f[2] } : {}) });
-      else out.push({ kind: "unknown", start, end, text: t });
+      const ws = f ? [f[1]] : lex.byForm.get(read);
+      if (ws) out.push({ kind: "word", start, end, text: t, words: ws, level: lowestLevel(ws), ...(f ? { part: f[2] } : {}), ...fixed });
+      else out.push({ kind: "unknown", start, end, text: t, ...fixed });
       i += len;
     }
   }
@@ -214,7 +220,8 @@ function segmentRun(cs: string[], offsets: number[], text: string, lex: Lexicon)
 }
 
 /** Tokens covering the whole text, in order; offsets are UTF-16 indices into `text`. */
-export function analyze(text: string, lex: Lexicon): Token[] {
+export function analyze(text: string, lex: Lexicon, fixes?: CharFixes): Token[] {
+  const fixed = fixes && fixesIn(text, fixes);
   const out: Token[] = [];
   let run: string[] = [];
   let offsets: number[] = [];
@@ -230,9 +237,15 @@ export function analyze(text: string, lex: Lexicon): Token[] {
   };
   let pos = 0;
   for (const c of text) {
-    if (HAN.test(c)) {
+    const read = fixed?.get(pos) ?? c;
+    // One to be deleted goes with the hanzi before it.
+    if (!read && run.length) {
+      pos += c.length;
+      continue;
+    }
+    if (HAN.test(read)) {
       flushOther(pos);
-      run.push(c);
+      run.push(read);
       offsets.push(pos);
     } else {
       flushRun(pos);

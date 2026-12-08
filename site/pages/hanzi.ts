@@ -6,6 +6,7 @@
 import { pushTo } from "../../src/collections.ts";
 import { codePoint } from "../../src/errata.ts";
 import type { HanziYear, SiteHanziNote, UnicodeEntry, UnicodeFix } from "../../src/site-data.ts";
+import { charCount } from "../../src/unicode-fixes.ts";
 import { cachedOnce, changeYears, dialectName, editionLabel, fetchData, glossOf, hanziChanges, hanziNotes, idx, levelsIn, varietyName, wordsById } from "../data.ts";
 import { hanziGroups, type HanziPair } from "../hanzi-years.ts";
 import { dialectChip, esc } from "../html.ts";
@@ -24,7 +25,7 @@ const loadUnicode = cachedOnce(() => fetchData<UnicodeFix[]>("unicode.json"));
 const TABS: [string, string, () => string, string][] = [
   ["years", "歷年用字", () => hanziHref(), "各年度的詞把哪個字換成哪個字，所有年度一起看"],
   ["provisional", "暫用字", provisionalHref, "詞表的備註說是暫用字的字，和用到它的詞"],
-  ["unicode", "Unicode 修正", unicodeHref, "原始檔的造字和相容漢字改成哪個 Unicode 漢字"],
+  ["unicode", "Unicode 修正", unicodeHref, "原始檔的造字、相容漢字、注音符號和形近字改成哪個 Unicode 漢字"],
 ];
 /** Heading of the 用字 pages, with their tabs. */
 const hanziHead = (tab: "years" | "provisional" | "unicode") => `<h1>用字</h1>
@@ -91,20 +92,27 @@ export async function renderHanzi(c?: string) {
   await showView();
 }
 
-/** The card of one number: the entries of an edition where this site replaced the character, or (`bySource`) its files have it right by now. */
-function fixCard([, from, to, reason]: UnicodeFix, y: number, entries: UnicodeEntry[], bySource: boolean): string {
-  const entry = ([id, headword, level, code, fields, ds]: UnicodeEntry) =>
-    `<li>${codeHtml(level, code)}${wordLink(id, headword)}<span class="ds">${[...new Set(fields.map((f) => esc(FIELD_NAME[f] ?? f)))].join("、")}・${dialectsHtml(ds)}</span></li>`;
+/** UnicodeFix's kinds shown with the character itself: 注音符號 for hanzi, and hanzi that look the same, which this site leaves as the files have them. */
+const BOPOMOFO = 2;
+const LOOKALIKE = 3;
+const charOf = (code: string) => String.fromCodePoint(parseInt(code.slice(2), 16));
+const fixName = (kind: number, bySource: boolean) => (bySource ? "原檔改正" : kind === LOOKALIKE ? "原檔未改" : "本站修正");
+
+/** The card of one number: the entries of an edition that have the character in its files, or (`bySource`) its files have it right by now. */
+function fixCard([kind, code, to, reason]: UnicodeFix, y: number, entries: UnicodeEntry[], bySource: boolean): string {
+  const entry = ([id, headword, level, code, fields, ds, n]: UnicodeEntry) =>
+    `<li>${codeHtml(level, code)}${wordLink(id, headword)}<span class="ds">${[...new Set(fields.map((f) => esc(FIELD_NAME[f] ?? f)))].join("、")}・${dialectsHtml(ds)}${n > 1 ? `・${n} 字` : ""}</span></li>`;
+  const from = kind >= BOPOMOFO ? `${charOf(code)} ${code}` : code;
   const why = bySource ? `前一版的原檔是 ${from}，這一版的原檔${to ? `自己改成「${esc(to)}」` : "自己刪掉了"}。` : esc(reason);
-  return `<p class="nt">${editionLabel(y)} 年度　${bySource ? "原檔改正" : "本站修正"}　${from}<span class="arrow">→</span>${to ? `${esc(to)} ${codePoint(to)}` : "刪除"}　${entries.length} 詞條</p>${
+  return `<p class="nt">${editionLabel(y)} 年度　${fixName(kind, bySource)}　${from}<span class="arrow">→</span>${to ? `${esc(to)} ${codePoint(to)}` : "刪除"}　${charCount(entries)} 字，${entries.length} 詞條</p>${
     why ? `<p class="why">${why}</p>` : ""
   }<ul>${entries.map(entry).join("")}</ul>`;
 }
 
 /**
- * Unicode 修正: a row for a character of the source files, those now the same hanzi together; 造字, then
- * compatibility ideographs. A filled number: entries this site put right; a framed one with ✓: entries
- * the edition's own files put right.
+ * Unicode 修正: a row for a character of the source files, those now the same hanzi together; 造字,
+ * compatibility ideographs, 注音符號, then hanzi that look the same. A filled number: characters the edition's own files put right; one in a
+ * dashed frame: those still in its files, which this site put right, but for the last.
  */
 export async function renderUnicode() {
   document.title = "Unicode 修正｜植碘 ciidien";
@@ -114,16 +122,17 @@ export async function renderUnicode() {
   const shown: Parameters<typeof fixCard>[] = [];
   const number = (r: UnicodeFix, y: number, entries: UnicodeEntry[], bySource: boolean) => {
     if (!entries.length) return "";
-    const label = `${editionLabel(y)} 年度 ${r[1]} → ${r[2] || "刪除"}，${bySource ? "原檔改正" : "本站修正"} ${entries.length} 詞條`;
-    return countButton(shown.push([r, y, entries, bySource]) - 1, entries.length, label, bySource ? "✓" : "", bySource ? " by-source" : "");
+    const n = charCount(entries);
+    const label = `${editionLabel(y)} 年度 ${r[1]} → ${r[2] || "刪除"}，${fixName(r[0], bySource)} ${n} 字`;
+    return countButton(shown.push([r, y, entries, bySource]) - 1, n, label, "", bySource ? "" : " by-site");
   };
   const row = (r: UnicodeFix) => {
-    const [, from, to, , ys] = r;
+    const [kind, from, to, , ys] = r;
     const cell = (y: number) => {
       const [, ours = [], theirs = []] = ys.find((x) => x[0] === y) ?? [];
       return number(r, y, ours, false) + number(r, y, theirs, true);
     };
-    return `<tr><th scope="row"><code>${from}</code><span class="arrow">→</span>${to ? hanziLink(to) : `<span class="gone">刪除</span>`}</th>${years.map((y) => `<td>${cell(y)}</td>`).join("")}</tr>`;
+    return `<tr><th scope="row">${kind >= BOPOMOFO ? charOf(from) : ""}<code>${from}</code><span class="arrow">→</span>${to ? hanziLink(to) : `<span class="gone">刪除</span>`}</th>${years.map((y) => `<td>${cell(y)}</td>`).join("")}</tr>`;
   };
   const table = (kind: number, corner: string) => {
     const groups = new Map<string, UnicodeFix[]>();
@@ -133,10 +142,10 @@ export async function renderUnicode() {
   app().innerHTML = `
     <article class="lists hanzi-page">
       ${hanziHead("unicode")}
-      <p class="status">原始檔裡不是一般 Unicode 漢字的字元，改成了哪個字。數字是詞條數，點選列出。</p>
+      <p class="status">原始檔裡不是一般 Unicode 漢字的字元，或是選錯碼位的字，改成了哪個字。數字是字數，同一個字元在原始檔裡出現幾次就算幾字（各腔的詞表分開算），點選列出詞條。</p>
       <ul class="fix-legend">
-        <li><span class="cnt">12</span><span><b>本站修正</b>：那一年度的原檔還是這個字元，本站換成漢字</span></li>
-        <li><span class="cnt by-source">✓12</span><span><b>原檔改正</b>：前一版還是這個字元，那一年度的原檔自己改好了</span></li>
+        <li><span class="cnt by-site">12</span><span><b>本站修正</b>：那一年度的原檔還是這個字元，本站換成漢字</span></li>
+        <li><span class="cnt">12</span><span><b>原檔改正</b>：前一版還是這個字元，那一年度的原檔自己改好了</span></li>
       </ul>
       <h2>造字</h2>
       <p class="note">造字用的是 Unicode 的私用區，碼位代表什麼字由各人電腦裡的字型決定，沒有那套字型就顯示成空白或別的字。本站對照其他年度、其他腔的同一詞條，改成 Unicode 已經收錄的漢字；「刪除」是詞目或例句多出的造字。</p>
@@ -144,6 +153,12 @@ export async function renderUnicode() {
       <h2>相容漢字</h2>
       <p class="note">相容漢字是為了和舊編碼互相轉換而重複收錄的字，字形和一般的漢字相同，碼位不同，不改會搜尋不到。</p>
       ${table(1, "相容漢字")}
+      <h2>注音符號</h2>
+      <p class="note">該寫漢字的地方，原始檔用了字形相近的注音符號，本站改成漢字。</p>
+      ${table(BOPOMOFO, "注音符號")}
+      <h2>形近字</h2>
+      <p class="note">字形幾乎相同、其實是兩個字，原始檔選錯了碼位。除了勘誤表列出的，這一類本站照原檔保留：虛線框是那一年度的原檔還沒改的字數。</p>
+      ${table(LOOKALIKE, "形近字")}
       ${cardHtml("修正的詞條")}
     </article>`;
   setupCard((i) => fixCard(...shown[i]!));

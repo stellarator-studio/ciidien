@@ -227,12 +227,12 @@ export function initialRow(s: Syllable): SoundRow | undefined {
 /**
  * The book's row for a final as written. It gives 詔安's nasal vowels, ee finals and oo as one row or
  * spelling each (nn; ee; oo under o): a final with them is a row of its own here, 詔安's. Undefined if
- * the book has no such final (ing, ob).
+ * the book has no such final (ing, ob; a nasal vowel with a stop, innd: its nn only follows the vowel).
  */
 export function finalRow(final: string): SoundRow | undefined {
   const row = FINALS.find((r) => r.spell === final);
   if (row) return row;
-  const of = /nn[bdg]?$/.test(final) ? "nn" : final.includes("ee") ? "ee" : final.includes("oo") ? final.replace("oo", "o") : "";
+  const of = /nn$/.test(final) ? "nn" : final.includes("ee") ? "ee" : final.includes("oo") ? final.replace("oo", "o") : "";
   const base = FINALS.find((r) => r.spell === of);
   return base && { no: base.no, spell: final, in: ["zhaoan"], under: base.spell };
 }

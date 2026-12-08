@@ -34,16 +34,18 @@ export interface Erratum {
   from: string;
   to: string;
   reason: string;
+  /** of pua and compat: how many times the cell has the character */
+  count?: number;
 }
 
-const COLUMNS = ["kind", "dialect", "level", "code", "headword", "field", "from", "to", "reason"] as const;
+const COLUMNS = ["kind", "dialect", "level", "code", "headword", "field", "from", "to", "reason", "count"] as const;
 
 export function formatErrata(rows: Erratum[]): string {
-  return formatTsv(COLUMNS, rows);
+  return formatTsv(COLUMNS, rows.map((r) => ({ ...r, count: r.count ?? "" })));
 }
 
 export function parseErrata(tsv: string): Erratum[] {
-  return parseTsv<(typeof COLUMNS)[number]>(tsv).map((r) => ({ ...r, level: Number(r.level) as Level }) as Erratum);
+  return parseTsv<(typeof COLUMNS)[number]>(tsv).map(({ count, ...r }) => ({ ...r, level: Number(r.level) as Level, ...(count ? { count: Number(count) } : {}) }) as Erratum);
 }
 
 /** A character's code point as the errata write it: 「U+E700」. */

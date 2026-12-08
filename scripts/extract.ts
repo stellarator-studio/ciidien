@@ -210,7 +210,7 @@ function collectErrata(
   }
   const evidence = new Map(fixes.puaRows.map((r) => [puaChar(r), r]));
   for (const h of fixes.replaced) {
-    const where = { ...at(h.dialect, h.level, h.code), field: h.field, from: codePoint(h.char) };
+    const where = { ...at(h.dialect, h.level, h.code), field: h.field, from: codePoint(h.char), count: h.count };
     if (isPrivateUse(h.char)) {
       const r = evidence.get(h.char);
       errata.push({ kind: "pua", ...where, to: r?.replacement ?? "", reason: r?.evidence ?? "" });
@@ -387,7 +387,7 @@ function main(): void {
     for (const d of DIALECTS) console.log(`  ${d.name}: ${entries.filter((e) => e.dialect === d.id).length}`);
     console.log(`  categories fixed from codes: ${categoriesFixed.length}`);
     console.log(`  parts of speech taken from the other dialects: ${posFixed.length}`);
-    console.log(`  private-use characters and compatibility ideographs replaced: ${replaced.length}`);
+    console.log(`  private-use characters and compatibility ideographs replaced: ${replaced.reduce((n, h) => n + h.count, 0)}`);
     if (pdfFilled) console.log(`  PDF entries with characters filled from the headword: ${pdfFilled}`);
     console.log(`  errata: ${errata.length}`);
     console.log(`  issues: ${issues.length}`);

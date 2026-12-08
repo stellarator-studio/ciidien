@@ -3,6 +3,7 @@
  * the files loaded when a page needs them, and questions about words, concepts and editions that
  * every page asks.
  */
+import { fixChars, type CharFixes } from "../src/char-fixes.ts";
 import { getOr, pushTo } from "../src/collections.ts";
 import { SYNONYM_BIT, type DetailChunk, type ExtraWord, type DetailEntry, type HistoryBranch, type HistoryChunk, type IndexWord, type OldHanzi, type PackedHistoryStep, type SiteExample, type SiteHanziNote, type SiteIndex, type YearLists } from "../src/site-data.ts";
 import { makeLexicon, type HomographRule, type LexWord, type Lexicon } from "./analyze.ts";
@@ -45,6 +46,11 @@ export function wordsByHanzi(): Map<string, IndexWord[]> {
 let hanziTable: OldHanziTable | undefined;
 /** Earlier hanzi one by one (濞 → 鼻): built when first asked for. */
 export const hanziChanges = () => (hanziTable ??= oldHanziTable(idx));
+let fixes: CharFixes | undefined;
+/** 造字 and 注音符號 of the source files → the hanzi instead (SiteIndex.charFixes). */
+export const charFixes = () => (fixes ??= new Map(idx.charFixes));
+/** What is searched for a query: 造字, 相容漢字 and 注音符號 as the hanzi they stand for, trimmed. */
+export const searchedAs = (query: string) => fixChars(query, charFixes()).trim() || query.trim();
 /** word ID → [concept, dialect, variety] where it is a local variety's headword but not the dialect's */
 export const varietyHeads = new Map<number, [number, number, number][]>();
 /** word ID → [concept, dialect, lists (bits as in SynonymRow)] where it is in （） beside a headword */

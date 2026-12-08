@@ -1536,6 +1536,17 @@ a.fh {
   padding: 0;
   list-style: none;
 }
+.old-fix code,
+.word-card .fixed {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.old-fix code {
+  margin-left: 0.2rem;
+}
+.word-card .fixed {
+  margin: 0 0 0.3rem;
+}
 .old-fix .arrow,
 .old-fix .n {
   margin: 0 0.2rem;
@@ -2413,13 +2424,13 @@ sup.sd.num {
 .hanzi-years .cnt.open {
   border-color: var(--accent);
 }
-/* Put right by the edition's own files, not by this site. */
-.hanzi-page .cnt.by-source {
-  border: 1px dashed var(--accent);
+/* Put right by this site: the edition's own files still have it wrong. */
+.hanzi-page .cnt.by-site {
+  border: 1px dashed var(--del);
   background: none;
-  color: var(--accent);
+  color: var(--del);
 }
-.hanzi-page .cnt.by-source:is(:hover, .open) {
+.hanzi-page .cnt.by-site:is(:hover, .open) {
   border-style: solid;
 }
 .fix-legend {
@@ -2508,6 +2519,14 @@ sup.sd.num {
   font-size: 0.85rem;
   color: var(--muted);
 }
+/* Room for three digits in a column. */
+@media (max-width: 34rem) {
+  .hanzi-years.unicode .cnt {
+    min-width: 1.8rem;
+    padding-inline: 0.15rem;
+    font-size: 0.75rem;
+  }
+}
 @media (max-width: 22rem) {
   .hanzi-years.unicode th:first-child {
     width: 6.2rem;
@@ -2517,7 +2536,8 @@ sup.sd.num {
   }
   .hanzi-years.unicode .cnt {
     min-width: 1.6rem;
-    padding-inline: 0.2rem;
+    padding-inline: 0.05rem;
+    font-size: 0.7rem;
   }
 }
 .hanzi-words .code {

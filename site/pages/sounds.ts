@@ -1,6 +1,6 @@
 /** 音韻 (/phonology), 單字 (/c/<hanzi>) and the 字卡 above the search results (site/sounds.ts). */
 import type { IndexWord, SiteChars } from "../../src/site-data.ts";
-import { cachedOnce, dialectName, fetchData, hanziChanges, hanziNotes } from "../data.ts";
+import { cachedOnce, dialectName, fetchData, hanziChanges, hanziNotes, searchedAs } from "../data.ts";
 import { esc } from "../html.ts";
 import { presentHanzi } from "../old-hanzi.ts";
 import { selectedDialects } from "../prefs.ts";
@@ -41,7 +41,7 @@ export async function showCharCard(q: string, ds: Set<number>) {
   }
   // Still the query shown?
   const r = parseRoute();
-  if (r.page !== "search" || (r.q ?? "").trim() !== q) return;
+  if (r.page !== "search" || searchedAs(r.q ?? "") !== q) return;
   const shown = new Map<string, string>();
   for (const c of cs) {
     if (chars[c]) shown.set(c, "");
