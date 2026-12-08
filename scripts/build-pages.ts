@@ -98,6 +98,9 @@ const charLinks = (hanzi: string) => {
   return cs.length ? `<p class="chars">單字${cs.map((c) => `<a href="${BASE}c/${encodeURIComponent(c)}">${esc(c)}</a>`).join(`<span class="sep">・</span>`)}</p>` : "";
 };
 
+/** A gloss as a sentence: many already end with 。. */
+const sentence = (gloss: string) => gloss.trim().replace(/(?<![。！？])$/, "。");
+
 const mentionGlosses = new Map(idx.mentionGlosses);
 
 function wordPage(w: IndexWord): Page {
@@ -107,7 +110,7 @@ function wordPage(w: IndexWord): Page {
   const rs = readings(w);
   const levelText = levels.map((l) => idx.levels[l]).join("、");
   const description = oneLine(
-    `客語「${hanzi}」，華語：${gloss}。${rs.map(([d, p]) => `${dialectName(d)} ${p}`).join("；")}${levelText ? `（客語能力認證${levelText}詞彙）` : ""}`,
+    `客語「${hanzi}」，華語：${sentence(gloss)}${rs.map(([d, p]) => `${dialectName(d)} ${p}`).join("；")}${levelText ? `（客語能力認證${levelText}詞彙）` : ""}`,
   );
   const body = `
     <article class="entry">
