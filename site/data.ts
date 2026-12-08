@@ -4,7 +4,7 @@
  * every page asks.
  */
 import { getOr, pushTo } from "../src/collections.ts";
-import { SYNONYM_BIT, type DetailChunk, type ExtraWord, type DetailEntry, type HistoryBranch, type HistoryChunk, type IndexWord, type OldHanzi, type PackedHistoryStep, type SiteExample, type SiteIndex, type YearLists } from "../src/site-data.ts";
+import { SYNONYM_BIT, type DetailChunk, type ExtraWord, type DetailEntry, type HistoryBranch, type HistoryChunk, type IndexWord, type OldHanzi, type PackedHistoryStep, type SiteExample, type SiteHanziNote, type SiteIndex, type YearLists } from "../src/site-data.ts";
 import { makeLexicon, type HomographRule, type LexWord, type Lexicon } from "./analyze.ts";
 import type { HistoryContext } from "./history.ts";
 import { BASE } from "./html.ts";
@@ -27,6 +27,10 @@ export const extraWords = new Map<number, ExtraWord>();
 const foldedInto = new Map<string, IndexWord>();
 /** word ID → its earlier hanzi (SiteIndex.oldHanzi) */
 export const oldHanzi = new Map<number, OldHanzi[]>();
+/** word ID → its gloss when not its concept's (SiteIndex.mentionGlosses) */
+const mentionGlosses = new Map<number, string>();
+/** hanzi → what the lists' 備註 say of it (SiteIndex.hanziNotes) */
+export const hanziNotes = new Map<string, SiteHanziNote[]>();
 let byHanzi: Map<string, IndexWord[]> | undefined;
 /** The words written each way, by level, those without one last: built when first asked for. */
 export function wordsByHanzi(): Map<string, IndexWord[]> {
@@ -86,6 +90,8 @@ export async function loadIndex(): Promise<void> {
     for (const ci of w[7] ?? []) foldedInto.set(`${ci}|${w[1]}`, w);
   }
   for (const r of idx.oldHanzi) pushTo(oldHanzi, r[0], r);
+  for (const [id, g] of idx.mentionGlosses) mentionGlosses.set(id, g);
+  for (const r of idx.hanziNotes) pushTo(hanziNotes, r[0], r);
   for (const x of idx.extraWords ?? []) extraWords.set(x[0], x);
   for (const [ci, d, mask, id, , head] of idx.varietyRows) {
     if (!head) continue;
@@ -230,8 +236,8 @@ function mainReadingIn(w: IndexWord, ci: number, d: number): string {
   return r ? r[1] : readingIn(w, d);
 }
 
-/** Gloss of the word's own concept. */
-export const glossOf = (w: IndexWord) => idx.concepts[w[2]]![3];
+/** The word's gloss: that of its own concept, or what is said of it there. */
+export const glossOf = (w: IndexWord) => mentionGlosses.get(w[0]) ?? idx.concepts[w[2]]![3];
 
 /** Levels of every concept where the word is on the list of the dialects (empty = every dialect). */
 export const levelsIn = (w: IndexWord, ds: Set<number>) =>

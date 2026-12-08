@@ -1,12 +1,12 @@
 /** 音韻 (/phonology), 單字 (/c/<hanzi>) and the 字卡 above the search results (site/sounds.ts). */
-import type { SiteChars } from "../../src/site-data.ts";
-import { cachedOnce, fetchData, hanziChanges } from "../data.ts";
+import type { IndexWord, SiteChars } from "../../src/site-data.ts";
+import { cachedOnce, dialectName, fetchData, hanziChanges, hanziNotes } from "../data.ts";
 import { esc } from "../html.ts";
 import { presentHanzi } from "../old-hanzi.ts";
 import { selectedDialects } from "../prefs.ts";
 import { navigate, parseRoute } from "../route.ts";
 import { charCardHtml, charHref, charPageHtml, PHONOLOGY_PARTS, phonologyHtml } from "../sounds.ts";
-import { app, loadForPage } from "../ui.ts";
+import { app, loadForPage, SEP } from "../ui.ts";
 import { showView } from "../views.ts";
 
 const loadChars = cachedOnce(() => fetchData<SiteChars>("chars.json"));
@@ -51,10 +51,20 @@ export async function showCharCard(q: string, ds: Set<number>) {
   box.innerHTML = cards.length > 1 ? `<div class="charcards">${cards.join("")}</div>` : (cards[0] ?? "");
 }
 
-/** Links to the 單字 pages of a word's hanzi (each once), under its headword. */
-export function charLinks(hanzi: string): string {
+/**
+ * 「暫用字」 after a hanzi the lists' 備註 say is only for the time being in word `w`; whose lists, on
+ * hover and on the hanzi's page.
+ */
+function provisionalBadge(c: string, w: IndexWord): string {
+  const ds = hanziNotes.get(c)?.find(([, text]) => !text)?.[2].find(([id]) => id === w[0])?.[1];
+  if (!ds) return "";
+  return `<span class="badge prov" title="${esc(`${ds.map(dialectName).join("、")}詞表的備註：「${c}」是暫用字`)}">暫用字</span>`;
+}
+
+/** Links to the 單字 pages of a word's hanzi (each once), under its headword; `w`: the word, for what is said of them in it. */
+export function charLinks(hanzi: string, w?: IndexWord): string {
   const cs = [...new Set([...hanzi].filter((c) => ONE_HANZI.test(c)))];
-  return cs.length ? `<p class="chars">單字${cs.map((c) => `<a href="${charHref(c)}">${esc(c)}</a>`).join("")}</p>` : "";
+  return cs.length ? `<p class="chars">單字${cs.map((c) => `<a href="${charHref(c)}">${esc(c)}</a>${w ? provisionalBadge(c, w) : ""}`).join(SEP)}</p>` : "";
 }
 
 /** The 音韻 page at its part (/phonology/<part>; 聲母 when none or unknown). */

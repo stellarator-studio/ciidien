@@ -2263,9 +2263,21 @@ sup.sd.num {
   color: var(--muted);
 }
 .entry .chars a {
-  margin-left: 0.4rem;
   font-size: 1.05rem;
   text-decoration: none;
+}
+.entry .chars:not(.same-form) a:first-of-type {
+  margin-left: 0.4rem;
+}
+/* 暫用字, after the hanzi it is said of. */
+.entry .chars .badge.prov {
+  margin: 0 0 0 0.25rem;
+  padding: 0 0.3rem;
+  font-size: 0.7rem;
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  vertical-align: 0.1em;
 }
 
 /* 同形詞: the other words written the same, each with its level and meaning; as many as fit a line. */

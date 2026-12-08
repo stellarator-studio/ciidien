@@ -22,6 +22,15 @@ describe("sandhiGraph", () => {
     expect(arrows("zhaoan")).toEqual(["陽平→中平調", "上聲→陰平", "上聲→陽去", "陽去→中平調", "陰入→高促調", "陰入-ø→陽去", "陽入→中促調"]);
   });
 
+  it("marks only the tones of the place: 33 is + in 海陸, no mark in 饒平 and 詔安", () => {
+    expect(sandhiGraphSvg("hailu", "海陸", "hailu")).toContain("v+<tspan");
+    for (const [id, d, v] of PLACES.filter(([, d]) => d === "raoping" || d === "zhaoan")) {
+      const svg = sandhiGraphSvg(id, id, d, v);
+      expect(svg, id).toMatch(/>v<tspan[^>]*>33</);
+      expect(svg, id).not.toContain("+");
+    }
+  });
+
   it("has a spot of its own for every node", () => {
     const used = new Set<string>();
     for (const [id, d, v] of PLACES) {

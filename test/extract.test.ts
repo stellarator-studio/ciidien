@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractSheet, glossLineExamples, glossMentions, headerField, inlineExamples, joinLines, matchFullStop, pairExamples, sheetLevel, splitGlossExamples, tidyText } from "../src/extract.ts";
+import { extractSheet, glossLineExamples, headerField, inlineExamples, joinLines, matchFullStop, pairExamples, sheetLevel, splitGlossExamples, tidyText } from "../src/extract.ts";
 import type { Sheet } from "../src/raw/spreadsheet.ts";
 
 describe("headers", () => {
@@ -44,22 +44,6 @@ describe("gloss and examples", () => {
       { text: "第二句", translation: "第二譯" },
     ]);
     expect(issues).toEqual([]);
-  });
-
-  it("finds wordings with the same meaning named in the gloss", () => {
-    expect(glossMentions("比如，亦可說「比論、比論講、可比」")).toEqual(["比論", "比論講", "可比"]);
-    expect(glossMentions("表事態嚴重，糟糕了！又作「壞哩（吔）」。")).toEqual(["壞哩", "壞吔"]);
-    expect(glossMentions("煩人囉嗦事特別多。也可說「漦鼻極（盡）多」。")).toEqual(["漦鼻極多", "漦鼻盡多"]);
-    expect(glossMentions("迷失了方向，亦有「鬼打牆」一說。")).toEqual(["鬼打牆"]);
-    expect(glossMentions("很難看；亦可說「毋好䀴相（毋好看相／毋好䀴相）」。")).toEqual(["毋好䀴相", "毋好看相"]);
-    expect(glossMentions("感到不自在的感覺。另言「虐虐削削」。")).toEqual(["虐虐削削"]);
-    expect(glossMentions("和諧，另言「和和挼挼」，意思相同。")).toEqual(["和和挼挼"]);
-    expect(glossMentions("沾水使溼；另言「搵溼」即沾溼。")).toEqual([]);
-    // Other words or meanings, not the headword's synonyms.
-    expect(glossMentions("裝死；又如「詐睡」為裝睡")).toEqual([]);
-    expect(glossMentions("鑿井。又「頓空仔」即鑿洞。")).toEqual([]);
-    expect(glossMentions("嘲諷、挖苦。亦可用「㸐人」表示用尖酸刻薄的話去挑釁人。")).toEqual([]);
-    expect(glossMentions("常說「豬肚面時時變」，亦有說「春天面時時變」。")).toEqual([]);
   });
 
   it("finds examples on extra gloss lines", () => {

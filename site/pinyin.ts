@@ -32,9 +32,9 @@ function load(): ToneDisplay {
 /** A 調值 as the book writes it: underlined for the short 入聲 of 大埔 and 詔安. */
 export const toneValueHtml = (sys: ToneSystem, value: string, checked: boolean) => (sys.underline && checked ? `<u>${value}</u>` : value);
 
-/** The mark of a 調值 in the system (33 is + where the dialect has no tone of 33); "" = none. */
+/** The mark of a 調值 in the system; "" = none: 55 and 5, and a value only 連讀變調 gives (饒平 33), which is no tone of the system. */
 export const markOf = (sys: ToneSystem, value: string, checked: boolean): string =>
-  sys.tones.find((x) => x.value === value && x.checked === checked)?.mark ?? (value === "33" ? "+" : "");
+  sys.tones.find((x) => x.value === value && x.checked === checked)?.mark ?? "";
 
 /** v, or vd for a checked syllable (入聲), as the book writes the tones. */
 export const rhyme = (checked: boolean) => (checked ? "vd" : "v");

@@ -95,12 +95,14 @@ const levelsOf = (w: IndexWord) =>
 /** Links to the 單字 pages of the word's hanzi that have one. */
 const charLinks = (hanzi: string) => {
   const cs = [...new Set([...hanzi])].filter((c) => chars[c]);
-  return cs.length ? `<p class="chars">單字${cs.map((c) => `<a href="${BASE}c/${encodeURIComponent(c)}">${esc(c)}</a>`).join("")}</p>` : "";
+  return cs.length ? `<p class="chars">單字${cs.map((c) => `<a href="${BASE}c/${encodeURIComponent(c)}">${esc(c)}</a>`).join(`<span class="sep">・</span>`)}</p>` : "";
 };
+
+const mentionGlosses = new Map(idx.mentionGlosses);
 
 function wordPage(w: IndexWord): Page {
   const [id, hanzi, ci] = w;
-  const gloss = idx.concepts[ci]![3];
+  const gloss = mentionGlosses.get(id) ?? idx.concepts[ci]![3];
   const levels = levelsOf(w);
   const rs = readings(w);
   const levelText = levels.map((l) => idx.levels[l]).join("、");

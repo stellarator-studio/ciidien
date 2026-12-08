@@ -34,7 +34,7 @@ import {
 } from "../src/phonology.ts";
 import type { SiteChars } from "../src/site-data.ts";
 import { groupReadings, readingSimilarity, type CharGroup, type CharReading, type ReadingSimilarity } from "./char-groups.ts";
-import { dialectName, hanziChanges, idx, varietyName, wordsById } from "./data.ts";
+import { dialectName, hanziChanges, hanziNotes, idx, varietyName, wordsById } from "./data.ts";
 import { BASE, esc, wordHref } from "./html.ts";
 import type { HanziChange } from "./old-hanzi.ts";
 import { pinyinSpan, rhyme, toneHtml, toneValueHtml } from "./pinyin.ts";
@@ -508,7 +508,7 @@ export function phonologyHtml(chars: SiteChars, part: PhonologyPart): { html: st
       </section>
       <section><h2>連讀變調</h2>
         <p class="note">「聲調」選單（搜尋框旁）開啟「變調」後，全站的讀音依這些規則標出前字變調（→ 變調後）。六堆、美濃書中沒有規則，不計算；卓蘭、平鎮書中也沒有，另依教育部《臺灣客語辭典》的文章，只用在詞表【】中另外標音的讀音，兩地讀音相同而變調不同時分別標出。看的是同一個說法裡相連的音節；斜線、標點隔開的不算相連。</p>
-        <p class="note">圖中圓圈是前字的聲調，箭頭從本調指向變調後的聲調，線旁的小字是後字的聲調，後字是其中之一才這樣變；聲調寫法同上表（v 舒聲、vd 入聲）。沒有箭頭出去的聲調，和沒有列出的後字，都不變調。虛線圈是這一腔單字調沒有的調值。每個字只依本調變一次，不會沿著箭頭再變下去。</p>
+        <p class="note">圖中圓圈是前字的聲調，箭頭從本調指向變調後的聲調，線旁的小字是後字的聲調，後字是其中之一才這樣變；聲調寫法同上表（v 舒聲、vd 入聲）。沒有箭頭出去的聲調，和沒有列出的後字，都不變調。虛線圈是這一腔單字調沒有的調值，沒有調型符號，只寫調值。每個字只依本調變一次，不會沿著箭頭再變下去。</p>
         ${sandhiRules()}
       </section>
       <section class="tcorr"><h2>聲調對應</h2>
@@ -746,6 +746,23 @@ function hanziChangesHtml(c: string): string {
   return `${part("舊用字", (before.get(c) ?? []).map((x) => row(x.hanzi, c, x)))}${part("改用他字", (now.get(c) ?? []).map((x) => row(c, x.hanzi, x)))}`;
 }
 
+/** What 備註 say of the hanzi itself, its parts or what the dictionaries write (字形：丙＋一), under it. */
+const hanziNotesHtml = (c: string) =>
+  (hanziNotes.get(c) ?? [])
+    .filter(([, text]) => text)
+    .map(([, text]) => `<p class="meta-note">${esc(text)}</p>`)
+    .join("");
+
+/** The words in which the lists' 備註 say the hanzi is 暫用字, by the dialects that say so. */
+function provisionalHtml(c: string): string {
+  const byDialects = new Map<string, number[]>();
+  for (const [, text, words] of hanziNotes.get(c) ?? []) if (!text) for (const [id, ds] of words) pushTo(byDialects, ds.map(dialectName).join("、"), id);
+  if (!byDialects.size) return "";
+  return `<h2>暫用字</h2><ul class="char-changes">${[...byDialects]
+    .map(([names, ids]) => `<li><p class="chp"><span class="old-note">${esc(names)}詞表的備註說「${esc(c)}」在${ids.length > 1 ? "這些" : "這個"}詞裡是暫用字</span></p>${wordsHtml(c, ids)}</li>`)
+    .join("")}</ul>`;
+}
+
 /** Each tab of `root` shows its panel when pressed. */
 function setupTabs(root: HTMLElement) {
   root.querySelectorAll<HTMLElement>("[data-tab]").forEach((b) => b.addEventListener("click", () => selectTab(root, b.dataset.tab!)));
@@ -770,11 +787,11 @@ export function charPageHtml(chars: SiteChars, c: string, prefer?: number): { ht
   const html = `
     <article class="entry charpage">
       ${entryBar(`c/${encodeURIComponent(c)}`, `客語「${c}」字的讀音`)}
-      <header><h1 class="bigchar">${esc(c)}</h1></header>
+      <header><h1 class="bigchar">${esc(c)}</h1>${hanziNotesHtml(c)}</header>
       <div class="tabs" role="tablist">${tab("all", "全部")}${dialects.map((d) => tab(String(d), dialectName(d))).join("")}</div>
       ${panel("all", allPanel(c, groups))}
       ${dialects.map((d) => panel(String(d), dialectPanel(c, groups, d))).join("")}
-      ${hanziChangesHtml(c)}
+      ${provisionalHtml(c)}${hanziChangesHtml(c)}
       <p class="status"><a href="${BASE}?q=${encodeURIComponent(c)}">搜尋含「${esc(c)}」的詞</a></p>
     </article>`;
   return { html, ready: (root) => setupTabs(root.querySelector<HTMLElement>("article.charpage")!) };

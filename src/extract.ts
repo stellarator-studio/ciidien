@@ -1,6 +1,7 @@
 /** Turn 客委會 vocabulary sheets into normalised entries. */
+import { glossMentions } from "./gloss.ts";
 import { DIALECTS, LEVELS, type DialectId, type Entry, type Example, type Issue, type Level, type UnpublishedField } from "./model.ts";
-import { hanziLength, parseForms, PRIVATE_USE, type ParseOptions } from "./notation.ts";
+import { parseForms, PRIVATE_USE, type ParseOptions } from "./notation.ts";
 import type { Sheet } from "./raw/spreadsheet.ts";
 
 export type Field =
@@ -114,51 +115,6 @@ export function inlineExamples(gloss: string): string[] {
 export function glossLineExamples(gloss: string): { gloss: string; examples: string[] } {
   const [first = "", ...rest] = gloss.split("\n");
   return { gloss: first.trim(), examples: rest.map((l) => l.trim().replace(EXAMPLE_MARK, "")).filter(Boolean) };
-}
-
-/**
- * Gloss phrases that introduce another wording with the same meaning. Excluded on
- * purpose: 又如「詐睡」為裝睡 (other words), 又「頓空仔」即鑿洞 / 亦可用「㸐人」表示…
- * (other meanings), 亦有說「春天面時時變」 (variant of a quoted saying), 亦叫「一掖」 (a usage).
- */
-const SAME_MEANING = /(?:亦可說|也可以說|也可說|亦可作|亦可做|也可做|又寫作|也寫做|也叫做|也可稱為|又稱為|也稱|又作|亦作|也有說|也有人用|亦有|另言)\s*「/g;
-
-/**
- * 另言「…」 names a wording of the same meaning only when nothing follows but the end of the
- * sentence or 意思相同: 「另言「虐虐削削」。」; 「另言「搵溼」即沾溼」 is a related word.
- */
-const SAME_AFTER_LINGYAN = /^\s*($|[。；]|，?(意思|意義)相同)/;
-
-/**
- * Expand per-character alternatives: 「漦鼻極（盡）多」 → 漦鼻極多, 漦鼻盡多;
- * several split by ／: 「毋好䀴相（毋好看相／毋好䀴相）」 → 毋好䀴相, 毋好看相.
- */
-function expandAlternatives(s: string): string[] {
-  const m = /（([^（）]+)）/.exec(s);
-  if (!m) return [s];
-  const before = s.slice(0, m.index);
-  const after = s.slice(m.index + m[0].length);
-  const chars = [...before];
-  const swapped = m[1]!.split("／").map((alt) => chars.slice(0, Math.max(0, chars.length - [...alt].length)).join("") + alt);
-  return [...new Set([before, ...swapped].flatMap((x) => expandAlternatives(x + after)))];
-}
-
-/** Wordings named in the gloss as having the same meaning: 「懷疑，亦可說「狐疑」」 → ["狐疑"]. */
-export function glossMentions(gloss: string): string[] {
-  const out: string[] = [];
-  for (const m of gloss.matchAll(SAME_MEANING)) {
-    // The quote right after the marker, and any more joined by 、 or 或: 「比論、比論講、可比」, 「A」或「B」.
-    const tail = gloss.slice(m.index + m[0].length - 1);
-    const quotes = /^「([^」]+)」(?:\s*[、或]\s*「([^」]+)」)*/.exec(tail);
-    if (!quotes) continue;
-    if (m[0].startsWith("另言") && !SAME_AFTER_LINGYAN.test(tail.slice(quotes[0].length))) continue;
-    for (const q of quotes[0].matchAll(/「([^」]+)」/g)) {
-      for (const part of q[1]!.split("、")) {
-        for (const w of expandAlternatives(part.trim())) if (hanziLength(w) > 0 && !out.includes(w)) out.push(w);
-      }
-    }
-  }
-  return out;
 }
 
 function lines(s: string): string[] {

@@ -34,6 +34,8 @@ import { charReadings } from "../src/char-readings.ts";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
 import { fingerprint } from "../src/fingerprint.ts";
 import { branchesOf, buildHistory, changedFields, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsBack, unpublishedIn, type HistoryStep } from "../src/history.ts";
+import { mentionGloss, newExamples, splitGloss } from "../src/gloss.ts";
+import { hanziNote, hasAll } from "../src/hanzi-notes.ts";
 import { editions, editionYears, linkSnapshots, previousState } from "../src/link.ts";
 import { conceptKey, groupConcepts, parseIds, splitByWord, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
@@ -55,6 +57,7 @@ import type {
   SiteChars,
   SiteErratum,
   SiteExample,
+  SiteHanziNote,
   ExtraWord,
   HomographRow,
   SiteIndex,
@@ -143,6 +146,9 @@ function recordingOf(e: Entry): number[] | 0 | 1 | undefined {
 const concepts = groupConcepts(entries);
 /** Examples as the site has them: [text, translation, tag]. */
 const siteExamples = (e: Entry): [string, string, string][] => e.examples.map((x) => [x.text, x.translation, x.tag ?? ""]);
+
+/** An entry's gloss apart from the examples quoted in it. */
+const glossParts = (e: Entry) => splitGloss(e.gloss, e.forms.map((f) => f.hanzi));
 
 /** The categories of some entries, each once, by number (「1人體與醫療」). */
 const categoriesOf = (es: Entry[]) => [...new Set(es.map((e) => e.category).filter(Boolean))].sort((a, b) => parseInt(a) - parseInt(b) || a.localeCompare(b));
@@ -238,7 +244,7 @@ concepts.forEach((c, ci) => {
   const pos = c.entries.every((e) => e.pos.join() === first.pos.join())
     ? posOf(first)
     : DIALECTS.map((d) => posOf(c.entries.find((e) => e.dialect === d.id)));
-  indexConcepts.push([c.level, c.code, catIdx.get(first.category) ?? -1, first.gloss, pos]);
+  indexConcepts.push([c.level, c.code, catIdx.get(first.category) ?? -1, glossParts(first).meaning, pos]);
   // Dialects whose entry has only a variety wording: that variety's headword, not the dialect's.
   const baseless = new Set(c.entries.filter(varietyOnly).map((e) => e.dialect));
   for (const w of c.words) {
@@ -316,7 +322,8 @@ concepts.forEach((c, ci) => {
     return d;
   });
   for (const e of c.entries) {
-    for (const [text, translation, tag] of siteExamples(e)) {
+    const quoted = newExamples(glossParts(e), e.examples.map((x) => x.text)).map(([text, says]): [string, string, string] => [text, says, ""]);
+    for (const [text, translation, tag] of [...siteExamples(e), ...quoted]) {
       const tr = translation === text ? "" : translation;
       const x = getOr(examples, [ci, text, tr, tag].join("\u0001"), (): SiteExample => (tag ? [ci, 0, text, tr, tag] : [ci, 0, text, tr]));
       x[1] |= 1 << dIdx.get(e.dialect)!;
@@ -462,6 +469,33 @@ const oldHanzi = [...oldHanziOf.values()]
     return [id, old, order.map(([d]) => d), order.map(([, y]) => y)];
   });
 
+// Words only a gloss names, with more said of them there: that is their gloss (甘甘: 來自「甘」詞條，強調甘的滋味。).
+const mentionGlosses = words.flatMap((w): [number, string][] => {
+  if (w[3].length || !w[6]?.length) return [];
+  const text = concepts[w[2]]!.entries.map((e) => mentionGloss(e.gloss, headHanzi(e), w[1])).find(Boolean);
+  return text ? [[w[0], text]] : [];
+});
+
+// What 備註 say of single hanzi, and of which words: the entry's wordings with all the hanzi named.
+const notesOfHanzi = new Map<string, SiteHanziNote>();
+for (const c of concepts) {
+  for (const e of c.entries) {
+    const wordings = [...new Set(e.forms.map((f) => f.hanzi))];
+    const note = hanziNote(e.note, wordings);
+    for (const hanzi of note?.hanzi ?? []) {
+      const [, , rows] = getOr(notesOfHanzi, `${hanzi}|${note!.text}`, (): SiteHanziNote => [hanzi, note!.text, []]);
+      for (const w of wordings) {
+        const id = hasAll(w, note!.hanzi) ? latestWord(e, w) : 0;
+        if (!id) continue;
+        let row = rows.find(([x]) => x === id);
+        if (!row) rows.push((row = [id, []]));
+        const d = dIdx.get(e.dialect)!;
+        if (!row[1].includes(d)) row[1].push(d);
+      }
+    }
+  }
+}
+
 // 歷年用字: the hanzi each edition's words and wordings swapped against the lists before it, whether
 // or not the latest lists still have the word, the most words first.
 const hanziYears: HanziYear[] = [...linked].flatMap(([y, links]) => {
@@ -531,7 +565,7 @@ const yearLists: YearLists[] = [...yearsOf].slice(0, -1).map(([y, ys]) => {
     }
     const later = c.entries.map((e) => latestOf.get(e)).find(Boolean);
     const lci = later ? conceptOfEntry.get(later)!.ci : -1;
-    const gloss = c.entries[0]!.gloss;
+    const gloss = glossParts(c.entries[0]!).meaning;
     return [c.level, c.code, cats.indexOf(c.entries[0]!.category), lci >= 0 && indexConcepts[lci]![3] === gloss ? null : gloss, lci, rows];
   });
   return {
@@ -699,6 +733,8 @@ const index: SiteIndex = {
   errataYears,
   editions: [...yearsOf.values()],
   oldHanzi,
+  mentionGlosses,
+  hanziNotes: [...notesOfHanzi.values()],
   snapshots: [...snapshots].map(([y, es]): Snapshot => {
     const levels = [...new Set(es.map((e) => e.level))].sort((a, b) => a - b);
     const missing = levels.flatMap((l) => DIALECTS.flatMap((d, di): [number, number][] => (es.some((e) => e.level === l && e.dialect === d.id) ? [] : [[l, di]])));
