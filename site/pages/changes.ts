@@ -15,7 +15,7 @@ const CHANGE_SECTIONS: Record<ChangeClass, [string, string]> = {
     "用字",
     "詞目或例句把某個字換成同音的另一個字，例如 濞 → 鼻：詞目的讀音不變；例句沒有標音，兩個字要在詞表的讀音裡同音（不計聲調）。依換了哪個字分群，多的在前。",
   ],
-  attr: ["詞目屬性", "新增、刪除、合併（幾個詞條併成一條，含同一個詞在各腔的編號不同、後來統一的），換了級別或編號，詞性或分類有更動。"],
+  attr: ["詞目屬性", "新增、刪除、合併（幾個詞條併成一條，含同一個詞在各腔的編號不同、後來統一的）、分割（一條分成幾條，含各腔原本同一條、後來分到不同編號的；分到原有的另一條也算分割，不算合併），換了級別或編號，詞性或分類有更動。"],
   headword: ["詞目・讀音", "詞目改寫（換成別的字詞、增減字或調換次序）、詞目括號裡的其他寫法，或讀音有更動。"],
   content: ["其他內容", "詞義說明、例句、翻譯或備註有更動；各欄只改了空格或標點符號的，都列在「格式」（␣ 是增減的空格，⏎ 是換行）。"],
 };
@@ -56,7 +56,6 @@ export async function renderChanges(year: number | undefined, level: number, d: 
       year: cy,
       level: l,
       code,
-      detail: true,
       entries: entries.map(([dd, , , raw, gloss, examples, pos, note, packed]) => ({
         version: { d: dd, raw, gloss, examples, pos, note, category },
         steps: expandSteps(packed, { level: l, code, raw }),

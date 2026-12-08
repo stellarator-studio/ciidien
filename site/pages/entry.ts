@@ -1,7 +1,7 @@
 /** The entry page of a word (/w/<id>). */
 import { getOr, pushTo } from "../../src/collections.ts";
 import { categoryName } from "../../src/model.ts";
-import type { DetailEntry, ExtraWord, IndexWord, SiteExample, PackedHistoryStep, SiteForm } from "../../src/site-data.ts";
+import type { DetailEntry, ExtraWord, IndexWord, SiteExample, SiteForm } from "../../src/site-data.ts";
 import { addReadings, splitAlso } from "../also.ts";
 import {
   certified,
@@ -33,7 +33,7 @@ import {
 } from "../data.ts";
 import { matchRanges } from "../example-search.ts";
 import { examplesHtml, examplesUsing, type ExampleRow, type ExampleUse } from "../examples.ts";
-import { expandSteps, historyHtml, placeLabel, versionOf, versionsHtml, type HistoryInput, type Version } from "../history.ts";
+import { expandSteps, historyHtml, versionOf, versionsHtml, type HistoryInput } from "../history.ts";
 import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
 import { byMeaning, wordsDiffer } from "../meanings.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
@@ -48,23 +48,21 @@ import { here, navigate } from "../route.ts";
 import { entryBar } from "../share.ts";
 
 /**
- * A concept's entries and their earlier versions for 異動紀錄 (site/history.ts), the same on the
- * entry page and the 異動紀錄 page. With the concept's details the record says what changed in each
- * field; without (`dialects` only, to sort the 異動紀錄 page) it names the fields.
+ * A concept's entries and their earlier versions, and what was split off from those, for 資料來源
+ * (site/history.ts).
  */
-function historyInput(ci: number, packed: PackedHistoryStep[][], entries: DetailEntry[] | number[], word?: HistoryInput["word"]): HistoryInput {
+function historyInput(ci: number, { steps: packed, branches }: Awaited<ReturnType<typeof loadHistory>>, entries: DetailEntry[], word: HistoryInput["word"]): HistoryInput {
   const [level, code, cat] = idx.concepts[ci]!;
-  const detail = entries.length > 0 && typeof entries[0] !== "number";
   return {
     level,
     code,
-    detail,
     word,
+    branches: branches.map(([y, l, c, hanzi, id, text, category, steps]) => {
+      const version = { ...versionOf(text), category };
+      return { place: { year: y, level: l, code: c }, word: [hanzi, id], version, steps: expandSteps(steps, { level: l, code: c, raw: version.raw }) };
+    }),
     entries: entries.map((e, j) => {
-      const version: Version =
-        typeof e === "number"
-          ? { d: e, raw: [headwordOf(ci, e)?.[1] ?? "", ""], gloss: "", examples: [], pos: [], note: "" }
-          : { ...versionOf(e), category: idx.categories[cat] ?? "" };
+      const version = { ...versionOf(e), category: idx.categories[cat] ?? "" };
       return { version, steps: expandSteps(packed[j] ?? [], { level, code, raw: version.raw }) };
     }),
   };
@@ -607,7 +605,7 @@ export async function renderEntry(id: number, at?: number) {
   const sourceItem = (ci: number, detail: DetailEntry[], note: string, withRecord: boolean) => {
     const [level, code] = idx.concepts[ci]!;
     const place = { year: idx.year, level, code };
-    return versionsHtml(hctx, `${esc(placeLabel(hctx, place))}${note}`, detail.map(versionOf), withRecord ? past.recordAt(place) : undefined);
+    return versionsHtml(hctx, place, note, detail.map(versionOf), withRecord ? past.recordAt(place) : undefined);
   };
   const sources = timelineHtml(
     [

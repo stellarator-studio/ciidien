@@ -897,6 +897,24 @@ a.fh {
   fill: var(--accent);
   stroke: none;
 }
+/* What was split off, or merged from another word: a dashed line; another word's entry: a hollow dot. */
+.tl-line .aside {
+  stroke-dasharray: 3 3;
+}
+.tl-line circle.aside {
+  fill: var(--bg);
+  stroke: var(--accent);
+  stroke-dasharray: none;
+}
+/* Its row, linked to that word: nothing to unfold, so it starts where the others' text does. */
+.src-out {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+  padding: 0.3rem 0 0.3rem 1.05rem;
+  border-bottom: 1px solid var(--line);
+}
 /* Levels: the heading, its 異動 and 原文 indented under it, and what each says indented under its label. */
 .source details > .hist-in,
 .source details > .orig {
@@ -1628,8 +1646,15 @@ a.fh {
   padding: 0.3rem 0 0.5rem;
   color: var(--fg);
 }
-.orig .badge.dc {
+.orig .badge.dc,
+.src-place .badge.dc {
   font-size: 0.7rem;
+}
+.src-place .badge.dc {
+  margin: 0;
+}
+.src-place .badge.dc + .badge.dc {
+  margin-left: 0.2rem;
 }
 .orig dl {
   display: grid;
