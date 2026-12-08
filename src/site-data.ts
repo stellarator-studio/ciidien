@@ -97,6 +97,9 @@ export type HanziYear = [number, string, string, [number, string, string, number
  */
 export type Snapshot = [number, number[], [number, number][]?];
 
+/** [word ID, before, after, translation]: patterns of what is around the word; "" or left out at the end: whatever it is. */
+export type HomographRow = [id: number, before?: string, after?: string, translation?: string];
+
 export interface SiteIndex {
   year: number;
   built: string;
@@ -122,6 +125,8 @@ export interface SiteIndex {
   extraWords: ExtraWord[];
   /** phrases split in a set way, pieces divided by "|" (data/mapping/segmentation.tsv); without "|", a listed word every dialect's text may use */
   cuts: string[];
+  /** when homographs mean which of them, in order (data/mapping/homographs.tsv) */
+  homographs: HomographRow[];
   /** years with errata (errata/<year>.json) */
   errataYears: number[];
   /** every snapshot, oldest first: how far back history/ can look */

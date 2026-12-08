@@ -55,6 +55,7 @@ import type {
   SiteErratum,
   SiteExample,
   ExtraWord,
+  HomographRow,
   SiteIndex,
   Snapshot,
   SplitInto,
@@ -634,6 +635,18 @@ for (const c of cuts) {
 }
 if (new Set(cuts.map((c) => c.replaceAll("|", ""))).size !== cuts.length) throw new Error("segmentation.tsv: a phrase twice");
 
+// Which of the words written the same an example means (data/mapping/homographs.tsv).
+const homographs = readTsv("data/mapping/homographs.tsv").map((r): HomographRow => {
+  const id = finalTarget(Number(r.id));
+  const written = (w?: IndexWord) => w?.[1].replaceAll("…", "");
+  if (written(wordById.get(id)) !== r.hanzi) throw new Error(`homographs.tsv: ${r.id} is not ${r.hanzi}`);
+  if (words.filter((w) => written(w) === r.hanzi).length < 2) throw new Error(`homographs.tsv: ${r.hanzi} is one word only`);
+  const row: HomographRow = [id, r.before ?? "", r.after ?? "", r.translation ?? ""];
+  for (const x of row.slice(1)) new RegExp(x as string, "u");
+  while (row.length > 1 && !row.at(-1)) row.pop();
+  return row;
+});
+
 const index: SiteIndex = {
   year: Number(year),
   built,
@@ -653,6 +666,7 @@ const index: SiteIndex = {
   synonymRows,
   extraWords,
   cuts,
+  homographs,
   errataYears,
   editions: [...yearsOf.values()],
   oldHanzi,

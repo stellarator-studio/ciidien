@@ -55,6 +55,8 @@ export type Token =
    */
   | { kind: "word"; start: number; end: number; text: string; words: LexWord[]; level: number; part?: number };
 
+export type WordToken = Extract<Token, { kind: "word" }>;
+
 const HAN = /\p{Script=Han}/u;
 const ELLIPSIS = "…";
 const MAX_GAP = 12;
@@ -241,6 +243,54 @@ export function analyze(text: string, lex: Lexicon): Token[] {
   flushRun(pos);
   flushOther(pos);
   return out;
+}
+
+/**
+ * When homographs mean one of them (data/mapping/homographs.tsv): what is before and after it in the
+ * sentence, and in its translation; undefined: whatever it is.
+ */
+export interface HomographRule {
+  id: number;
+  before?: RegExp;
+  after?: RegExp;
+  translation?: RegExp;
+}
+
+/** A word in its sentence. */
+export interface WordContext {
+  before: string;
+  after: string;
+  translation: string;
+}
+
+/**
+ * The one word meant by homographs, as far as can be told: one `own` says is the sentence's own (an
+ * example of 落「幢」 is about that one); of those read in the dialect (`reads`; of all when none is) the
+ * first of the `rules` that fits; then a certified one before others, the lowest level first, the site's
+ * own words last, earlier hanzi after the present ones.
+ */
+export function pickHomograph(
+  words: LexWord[],
+  own: (id: number) => boolean,
+  reads: (id: number) => boolean,
+  rules: HomographRule[] = [],
+  at: WordContext = { before: "", after: "", translation: "" },
+): LexWord | undefined {
+  const first = (pool: LexWord[], keep: (id: number) => boolean) => {
+    const kept = pool.filter((w) => keep(w.id));
+    return kept.length ? kept : pool;
+  };
+  const pool = first(words, own);
+  const read = first(pool, reads);
+  if (read.length > 1 && !read.some((w) => own(w.id))) {
+    const fits = (r: HomographRule) => (!r.before || r.before.test(at.before)) && (!r.after || r.after.test(at.after)) && (!r.translation || r.translation.test(at.translation));
+    for (const r of rules) {
+      const w = read.find((x) => x.id === r.id);
+      if (w && fits(r)) return w;
+    }
+  }
+  const rank = (w: LexWord) => (w.level === UNLEVELED ? 9 : w.level === SUPPLEMENT ? 19 : w.level) + (w.old ? 10 : 0);
+  return read.reduce<LexWord | undefined>((best, w) => (best && rank(best) <= rank(w) ? best : w), undefined);
 }
 
 /** The token at a caret position: the one containing it, else the word ending right before it. */
