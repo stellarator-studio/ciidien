@@ -247,10 +247,13 @@ function mainReadingIn(w: IndexWord, ci: number, d: number): string {
 export const glossOf = (w: IndexWord) => mentionGlosses.get(w[0]) ?? idx.concepts[w[2]]![3];
 
 /** Levels of every concept where the word is on the list of the dialects (empty = every dialect). */
-export const levelsIn = (w: IndexWord, ds: Set<number>) =>
-  [...new Set(listedConcepts(w).filter((ci) => listedIn(w, ci).some((d) => ds.size === 0 || ds.has(d))).map((ci) => idx.concepts[ci]![0]))].sort(
+export function levelsIn(w: IndexWord, ds: Set<number>): number[] {
+  // Most words are headwords in one concept only (the home page asks this of every word).
+  if (!w[8] && !varietyHeads.has(w[0]) && !synonymHeads.has(w[0])) return w[5].some((d) => ds.size === 0 || ds.has(d)) ? [idx.concepts[w[2]]![0]] : [];
+  return [...new Set(listedConcepts(w).filter((ci) => listedIn(w, ci).some((d) => ds.size === 0 || ds.has(d))).map((ci) => idx.concepts[ci]![0]))].sort(
     (a, b) => a - b,
   );
+}
 
 /**
  * Lowest level of the word as a headword of the dialects (empty = every dialect); UNLEVELED when
@@ -259,7 +262,9 @@ export const levelsIn = (w: IndexWord, ds: Set<number>) =>
 function levelIn(w: IndexWord, ds: Set<number>): number | undefined {
   const levels = levelsIn(w, ds);
   if (levels.length) return levels[0];
-  return dialectsOf(w).some((d) => ds.size === 0 || ds.has(d)) ? UNLEVELED : undefined;
+  const has = (d: number) => ds.size === 0 || ds.has(d);
+  // The dialects of dialectsOf, without listing them (asked of every word for the text analysis).
+  return w[3].some(([d]) => has(d)) || w[5].some(has) || w[6]?.some(has) ? UNLEVELED : undefined;
 }
 
 /** hanzi → when it is which of the words written so (data/mapping/homographs.tsv), in order. */

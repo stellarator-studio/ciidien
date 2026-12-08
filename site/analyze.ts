@@ -62,6 +62,7 @@ export type Token =
 export type WordToken = Extract<Token, { kind: "word" }>;
 
 const HAN = /\p{Script=Han}/u;
+const ALL_HAN = /^\p{Script=Han}+$/u;
 const ELLIPSIS = "…";
 const MAX_GAP = 12;
 const UNKNOWN_COST = 1.5;
@@ -81,7 +82,7 @@ export function makeLexicon(words: LexWord[], cuts: string[] = []): Lexicon {
   let maxLen = 1;
   for (const w of words) {
     const parts = w.hanzi.split(ELLIPSIS).filter(Boolean);
-    if (!parts.length || !parts.every((p) => chars(p).every((c) => HAN.test(c)))) continue;
+    if (!parts.length || !parts.every((p) => ALL_HAN.test(p))) continue;
     if (parts.length > 1) {
       patterns.push({ parts: parts.map(chars), word: w });
       continue;

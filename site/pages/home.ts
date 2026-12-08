@@ -50,7 +50,11 @@ function seeded(seed: number) {
 }
 
 /** Today in the reader's time zone, as YYYY-MM-DD. */
-const today = () => new Date().toLocaleDateString("sv");
+function today(): string {
+  // By hand: the first toLocaleDateString loads the locale, slow on a phone at start-up.
+  const d = new Date();
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+}
 
 /**
  * `n` words of the day from the words on the lists of the dialects `ds` (empty: every dialect), of
@@ -58,9 +62,14 @@ const today = () => new Date().toLocaleDateString("sv");
  * all day and the first of 25 are the 5 and the 1.
  */
 function dailyWords(n: number, ds: Set<number>, lv: Set<number>, date = today()): IndexWord[] {
-  const listed = idx.words.filter((w) => levelsIn(w, ds).length);
-  const ofLevels = listed.filter((w) => levelsIn(w, ds).some((l) => lv.has(l)));
-  const pool = lv.size && ofLevels.length ? ofLevels : listed;
+  const listed: IndexWord[] = [];
+  const ofLevels: IndexWord[] = [];
+  for (const w of idx.words) {
+    const levels = levelsIn(w, ds);
+    if (levels.length) listed.push(w);
+    if (levels.some((l) => lv.has(l))) ofLevels.push(w);
+  }
+  const pool = ofLevels.length ? ofLevels : listed;
   let seed = 0;
   for (const c of date) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) | 0;
   const random = seeded(seed);

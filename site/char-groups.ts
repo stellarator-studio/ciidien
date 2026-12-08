@@ -165,22 +165,27 @@ export function readingSimilarity(
   // tone of a dialect → tone of another → words shared
   const pairings = new Map<string, Map<string, number>>();
   const totals = new Map<string, number>();
+  const pair = (ta: string, tb: string, db: number, n: number) => {
+    const m = getOr(pairings, ta, () => new Map<string, number>());
+    m.set(tb, (m.get(tb) ?? 0) + n);
+    const tk = `${ta}>${db}`;
+    totals.set(tk, (totals.get(tk) ?? 0) + n);
+  };
   for (const rows of Object.values(chars)) {
-    const base = rows.filter(([, v]) => !v);
-    for (const a of base)
-      for (const b of base) {
-        if (a[0] === b[0]) continue;
-        const pa = parts(a);
-        const pb = parts(b);
-        if (!pa || !pb) continue;
-        const ids = new Set(b[3]);
-        const s = a[3].filter((id) => ids.has(id)).length;
-        if (!s) continue;
-        const m = getOr(pairings, pa.tone, () => new Map<string, number>());
-        m.set(pb.tone, (m.get(pb.tone) ?? 0) + s);
-        const tk = `${pa.tone}>${b[0]}`;
-        totals.set(tk, (totals.get(tk) ?? 0) + s);
+    const base = rows.flatMap((r) => {
+      const tone = r[1] ? undefined : parts(r)?.tone;
+      return tone ? [{ d: r[0], tone, ids: r[3] }] : [];
+    });
+    base.forEach((b, i) => {
+      if (!i) return;
+      const ids = new Set(b.ids);
+      for (const a of base.slice(0, i)) {
+        const n = a.d === b.d ? 0 : a.ids.reduce((k, id) => (ids.has(id) ? k + 1 : k), 0);
+        if (!n) continue;
+        pair(a.tone, b.tone, b.d, n);
+        pair(b.tone, a.tone, a.d, n);
       }
+    });
   }
   const share = (ta: string, tb: string, db: number) => (pairings.get(ta)?.get(tb) ?? 0) / (totals.get(`${ta}>${db}`) || 1);
 

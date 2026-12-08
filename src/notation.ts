@@ -547,5 +547,7 @@ export function pinyinAlternatives(pinyin: string, length?: number, limit = Infi
 
 /** Lowercase, tone marks removed, alternatives kept: for search indexing. */
 export function toneless(pinyin: string): string {
-  return pinyin.toLowerCase().replace(/[ˊˇˋ^+ˆ˖]/g, "").replace(/\s+/g, " ").trim();
+  const s = pinyin.toLowerCase().replace(/[ˊˇˋ^+ˆ˖]+/g, "");
+  // Only what is typed has other spaces than one between syllables.
+  return /^\s|\s$|\s\s|[^\S ]/.test(s) ? s.replace(/\s+/g, " ").trim() : s;
 }
