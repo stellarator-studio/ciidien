@@ -230,6 +230,8 @@ export interface ReplacedChar {
   code: string;
   field: Field;
   char: string;
+  /** how many times the cell has it */
+  count: number;
 }
 
 export interface SheetResult {
@@ -307,11 +309,13 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
   let fixes: Correction[] = [];
   let rowIssues: string[] = [];
   const replaced: ReplacedChar[] = [];
-  /** "field|char" of those in the current row */
-  let rowReplaced = new Set<string>();
+  /** field → character → how many, of those in the current row */
+  let rowReplaced = new Map<Field, Map<string, number>>();
   const get = (row: string[], f: Field) => {
     const raw = col.has(f) ? (row[col.get(f)!] ?? "") : "";
-    for (const ch of raw.match(REPLACED) ?? []) if (isPrivateUse(ch) || ch.normalize("NFC") !== ch) rowReplaced.add(`${f}|${ch}`);
+    const chars = new Map<string, number>();
+    for (const ch of raw.match(REPLACED) ?? []) if (isPrivateUse(ch) || ch.normalize("NFC") !== ch) chars.set(ch, (chars.get(ch) ?? 0) + 1);
+    if (chars.size) rowReplaced.set(f, chars); // a cell may be read twice
     const cleaned = clean(raw);
     const cell = TEXT_FIELDS.has(f) ? tidyText(cleaned) : cleaned;
     const list = fixes.filter((c) => (c.field === f && col.has(f)) || (c.field === "examples" && f === "glossExamples"));
@@ -322,7 +326,7 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
     const row = sheet.rows[r]!;
     fixes = [];
     rowIssues = [];
-    rowReplaced = new Set();
+    rowReplaced = new Map();
     const code = get(row, "code");
     fixes = mine.filter((c) => c.code === code);
     if (!code && !get(row, "headword")) continue;
@@ -385,10 +389,7 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
       raw: { headword, pinyin },
     });
     for (const detail of new Set(rowIssues)) issues.push({ where, kind: detail.split(":")[0]!, detail });
-    for (const k of rowReplaced) {
-      const [field, char] = k.split("|") as [Field, string];
-      replaced.push({ code, field, char });
-    }
+    for (const [field, chars] of rowReplaced) for (const [char, count] of chars) replaced.push({ code, field, char, count });
   }
   for (const c of pending) issues.push({ where: `${dialect} ${LEVELS[level]} ${c.code}`, kind: "correction not applied", detail: `no such entry (${c.field})` });
   const unpublished = unpublishedFields((f) => col.has(f));
