@@ -682,17 +682,52 @@ button.share svg {
   font-size: 0.95rem;
 }
 
-/* Under the tags: how a list writes the word in （） beside its headword (詞表寫作「屁（屁卵）」),
-   and 舊用字, its earlier hanzi (a hanzi's too, on its page). */
-.meta-note,
-.old-hanzi {
+/* Under the tags: how a list writes the word in （） beside its headword (詞表寫作「屁（屁卵）」). */
+.meta-note {
   margin: 0.35rem 0 0;
   color: var(--muted);
   font-size: 0.95rem;
 }
-.old-hanzi .old-hz {
-  color: var(--fg);
-  font-size: 1.05rem;
+
+/* An earlier writing (更改用字) among the other wordings, on a line of its own. */
+.readings .wdcol .form.old {
+  display: block;
+  color: var(--muted);
+}
+.badge.old {
+  margin-right: 0.25rem;
+  padding: 0 0.3rem;
+  font-size: 0.7rem;
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  vertical-align: 0.1em;
+}
+.old-note {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+/* Beside a word of two hanzi on phones; the year never broken. */
+.form.old .old-note {
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+/* 單字: the words whose hanzi changed, under 濞 → 鼻. */
+.char-changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.char-changes > li {
+  padding: 0.3rem 0;
+}
+.char-changes .chp {
+  margin: 0;
+}
+.char-changes .arrow {
+  margin: 0 0.2rem;
+  color: var(--muted);
+  font-weight: 400;
 }
 
 a.fh {

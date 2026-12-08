@@ -36,9 +36,10 @@ import type { SiteChars } from "../src/site-data.ts";
 import { groupReadings, readingSimilarity, type CharGroup, type CharReading, type ReadingSimilarity } from "./char-groups.ts";
 import { dialectName, hanziChanges, idx, varietyName, wordsById } from "./data.ts";
 import { BASE, esc, wordHref } from "./html.ts";
+import type { HanziChange } from "./old-hanzi.ts";
 import { pinyinSpan, rhyme, toneHtml, toneValueHtml } from "./pinyin.ts";
 import { sandhiGraphSvg } from "./sandhi-graph.ts";
-import { chipGroup, oldHanziItem, placeClass, placeColumns, placeGroups, placeHeads, selectTab, SEP } from "./ui.ts";
+import { changedYear, chipGroup, placeClass, placeColumns, placeGroups, placeHeads, selectTab, SEP } from "./ui.ts";
 import { entryBar } from "./share.ts";
 
 /** A column of the tables: a dialect, or one of its places (苗栗 六堆 美濃, 新竹 卓蘭 平鎮). */
@@ -731,10 +732,18 @@ function dialectPanel(c: string, groups: CharGroup[], d: number): string {
     .join("")}</ul>`;
 }
 
-/** The hanzi written before where `c` is now, each with the latest year a list changed it: 「舊用字：濞（115 年度改）」. */
-function oldHanziHtml(c: string): string {
-  const olds = hanziChanges().before.get(c) ?? [];
-  return olds.length ? `<p class="old-hanzi">舊用字：${olds.map((x) => oldHanziItem(x.hanzi, x.year, c)).join("、")}</p>` : "";
+/**
+ * The words whose hanzi the lists changed, as written now: those with `c`, by the hanzi they had before
+ * (舊用字 濞 → 鼻: 鼻水), and those that had `c`, by what they have instead (改用他字 咈 → 㧾: 亂㧾); each
+ * with the latest year a list changed one.
+ */
+function hanziChangesHtml(c: string): string {
+  const { before, now, inUse } = hanziChanges();
+  const hanzi = (x: string) => (x !== c && inUse.has(x) ? `<a href="${charHref(x)}">${esc(x)}</a>` : esc(x));
+  const row = (from: string, to: string, x: HanziChange) =>
+    `<li><p class="chp"><b>${hanzi(from)}<span class="arrow">→</span>${hanzi(to)}</b> <span class="old-note">${x.words.length} 詞，${changedYear(x.year, c)}改</span></p>${wordsHtml(to, x.words)}</li>`;
+  const part = (title: string, rows: string[]) => (rows.length ? `<h2>${title}</h2><ul class="char-changes">${rows.join("")}</ul>` : "");
+  return `${part("舊用字", (before.get(c) ?? []).map((x) => row(x.hanzi, c, x)))}${part("改用他字", (now.get(c) ?? []).map((x) => row(c, x.hanzi, x)))}`;
 }
 
 /** Each tab of `root` shows its panel when pressed. */
@@ -761,10 +770,11 @@ export function charPageHtml(chars: SiteChars, c: string, prefer?: number): { ht
   const html = `
     <article class="entry charpage">
       ${entryBar(`c/${encodeURIComponent(c)}`, `客語「${c}」字的讀音`)}
-      <header><h1 class="bigchar">${esc(c)}</h1>${oldHanziHtml(c)}</header>
+      <header><h1 class="bigchar">${esc(c)}</h1></header>
       <div class="tabs" role="tablist">${tab("all", "全部")}${dialects.map((d) => tab(String(d), dialectName(d))).join("")}</div>
       ${panel("all", allPanel(c, groups))}
       ${dialects.map((d) => panel(String(d), dialectPanel(c, groups, d))).join("")}
+      ${hanziChangesHtml(c)}
       <p class="status"><a href="${BASE}?q=${encodeURIComponent(c)}">搜尋含「${esc(c)}」的詞</a></p>
     </article>`;
   return { html, ready: (root) => setupTabs(root.querySelector<HTMLElement>("article.charpage")!) };

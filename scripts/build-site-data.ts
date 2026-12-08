@@ -408,17 +408,22 @@ const oldHanziOf = new Map<string, OldHanzi>();
 for (const [e, steps] of history) {
   const { c } = conceptOfEntry.get(e)!;
   const current = new Set(c.words.map((w) => w.hanzi));
-  /** `old` was written by step `i`; the year it changed is that of the version after it, when that has it no longer. */
+  /** `old` was written by step `i`; the year it changed is that of the first version after it without it. */
   const add = (old: string, now: string, i: number) => {
     const key = ids.get(wordKey(c.key, now));
     const id = key === undefined ? undefined : finalTarget(key);
     if (id === undefined || !wordById.has(id) || current.has(old)) return;
-    const row = getOr(oldHanziOf, `${id}|${old}`, (): OldHanzi => [id, old, [], 0]);
+    const row = getOr(oldHanziOf, `${id}|${old}`, (): OldHanzi => [id, old, [], []]);
     const d = dIdx.get(e.dialect)!;
-    if (!row[2].includes(d)) row[2].push(d);
-    const { parent } = steps[i]!;
-    const later = parent < 0 ? e : steps[parent]!.entry;
-    if (!later.forms.some((f) => f.hanzi === old)) row[3] = Math.max(row[3], later.year);
+    if (!row[2].includes(d)) row[3][row[2].push(d) - 1] = 0;
+    let at = i;
+    let later: Entry;
+    do {
+      at = steps[at]!.parent;
+      later = at < 0 ? e : steps[at]!.entry;
+    } while (at >= 0 && later.forms.some((f) => f.hanzi === old));
+    const k = row[2].indexOf(d);
+    row[3][k] = Math.max(row[3][k]!, later.year);
   };
   const swappedOnly: boolean[] = [];
   steps.forEach((s, i) => {
@@ -430,8 +435,12 @@ for (const [e, steps] of history) {
     for (const [was, now] of rewrittenForms(s.entry, e)) if (!swappedOnly[i] || was !== old) add(was, now, i);
   });
 }
-const oldHanzi = [...oldHanziOf.values()].sort((a, b) => a[0] - b[0]);
-for (const [, , ds] of oldHanzi) ds.sort((a, b) => a - b);
+const oldHanzi = [...oldHanziOf.values()]
+  .sort((a, b) => a[0] - b[0])
+  .map(([id, old, ds, years]): OldHanzi => {
+    const order = ds.map((d, i) => [d, years[i]!] as const).sort((a, b) => a[0] - b[0]);
+    return [id, old, order.map(([d]) => d), order.map(([, y]) => y)];
+  });
 
 // 歷年用字: the hanzi each edition's words and wordings swapped against the lists before it, whether
 // or not the latest lists still have the word, the most words first.

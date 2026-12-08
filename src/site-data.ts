@@ -79,10 +79,10 @@ export const SYNONYM_BIT = 1 << 7;
 /**
  * A word's earlier hanzi (更改用字: some hanzi swapped one for one, read the same, 濞 → 鼻), a
  * headword's or another wording's: [word ID of the latest, earlier hanzi, dialect indices, the
- * latest year a list changed it]. Found by
- * search; listed on the word's page, not a word of its own.
+ * latest year each of those dialects' lists changed it]. Found by search; listed on the word's page
+ * among the other wordings, not a word of its own.
  */
-export type OldHanzi = [number, string, number[], number];
+export type OldHanzi = [number, string, number[], number[]];
 
 /**
  * hanzi.json (歷年用字), one hanzi an edition swapped for another in its words and wordings, read the

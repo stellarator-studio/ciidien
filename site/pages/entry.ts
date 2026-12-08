@@ -117,6 +117,21 @@ function wordingsHtml(cis: number[], d: number, forms: SiteForm[], wordHanzi: st
   return items.map((x, i) => `<span class="form">${x}${i < items.length - 1 ? SEP : ""}</span>`).join("");
 }
 
+/**
+ * The hanzi dialect `d` wrote word `x` with before (更改用字), among its other wordings: 「[舊用字] 濞水
+ * 115 年度」, the year linked to the 歷年用字 of a hanzi that changed. Searching them finds the word.
+ */
+function oldWordingsHtml(x: IndexWord, d: number): string {
+  const now = [...x[1]];
+  return (oldHanzi.get(x[0]) ?? [])
+    .filter(([, , ds]) => ds.includes(d))
+    .map(([, hanzi, ds, years]) => {
+      const c = now.find((y, i) => y !== [...hanzi][i])!;
+      return `<span class="form old">${oldHanziItem(hanzi, years[ds.indexOf(d)]!, c)}</span>`;
+    })
+    .join("");
+}
+
 /** Two lists of wordings (wordingsHtml) as one. */
 const joinWordings = (a: string, b: string) => (a && b ? `${a.replace(/<\/span>$/, `${SEP}</span>`)}${b}` : a || b);
 
@@ -138,9 +153,11 @@ const readingRow = (d: number, lines: string[], wordings: string) =>
 /**
  * Readings of the word in one dialect, one line per group of varieties reading it alike (the
  * dialect's base first: 饒平 新竹 tagged once varieties show), and the dialect's other wordings
- * beside them; `more`: forms of its other entries with the same meaning (咬: 四縣 囓 too).
+ * beside them, its earlier hanzi last; `more`: forms of its other entries with the same meaning (咬:
+ * 四縣 囓 too).
  */
-function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: string, wordHanzi: string, recs?: Recordings, more: SiteForm[] = []): string {
+function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: string, x: IndexWord, recs?: Recordings, more: SiteForm[] = []): string {
+  const wordHanzi = x[1];
   const base = baseVariety(d, forms);
   // The base's readings: its main forms (another hanzi only for a variant the word folds in) and
   // any synonym written as the word.
@@ -161,23 +178,23 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
   return readingRow(
     d,
     [...lines.map((l) => `${shownTags(d, l.tags).map(varietyTag).join("")}${l.html}`), ...(whole ? [whole] : [])],
-    joinWordings(
+    `${joinWordings(
       wordingsHtml(cis, d, forms, wordHanzi, false, recs),
       wordingsHtml(cis, d, more.filter((f) => !forms.some((g) => g[0] === f[0])), wordHanzi),
-    ),
+    )}${oldWordingsHtml(x, d)}`,
   );
 }
 
 /**
  * A dialect that has the word only as another wording: its readings of the word, and the entries'
- * other wordings (the dialect's headword …) unless `wordings` is false. `entryForms`: every form of
- * the dialect's entries, to tag base forms.
+ * other wordings (the dialect's headword …), its earlier hanzi last, unless `wordings` is false.
+ * `entryForms`: every form of the dialect's entries, to tag base forms.
  */
-function alternateRow(cis: number[], d: number, forms: SiteForm[], entryForms: SiteForm[], wordHanzi: string, wordings = true, recs?: Recordings): string {
+function alternateRow(cis: number[], d: number, forms: SiteForm[], entryForms: SiteForm[], x: IndexWord, wordings = true, recs?: Recordings): string {
   const base = baseVariety(d, entryForms);
   const tag = (v: string) => (v || base ? varietyTag(v || base) : "");
   const html = forms.map((f) => `<span class="form">${tag(f[2])}${readingHtml(f, d, recs)}</span>`).join(SEP);
-  return readingRow(d, [html], wordings ? wordingsHtml(cis, d, entryForms, wordHanzi, true, recs) : "");
+  return readingRow(d, [html], wordings ? wordingsHtml(cis, d, entryForms, x[1], true, recs) + oldWordingsHtml(x, d) : "");
 }
 
 const mentionedRow = (ds: number[]) => `<li class="mentioned">${ds.map(dialectName).join("、")}的詞義說明提到這個說法，原資料沒有標音。</li>`;
@@ -225,9 +242,9 @@ function wordRows(cis: number[], x: IndexWord, details: DetailEntry[][], merged?
     const recs = recordingsOf(recorded);
     const extra = merged?.forms.get(d) ?? [];
     const withExtra = (fs: SiteForm[][]) => addReadings(x[1], mergeForms([...fs, extra]), merged?.readings.get(d) ?? []);
-    if (heads.length) rows.push(dialectRows(cis, d, withExtra(heads.map((e) => e[1])), heads[0]![6][1], x[1], recs, others ? [...altEntries.flat(), ...rest] : []));
+    if (heads.length) rows.push(dialectRows(cis, d, withExtra(heads.map((e) => e[1])), heads[0]![6][1], x, recs, others ? [...altEntries.flat(), ...rest] : []));
     else if (alts.length || extra.length) {
-      rows.push(alternateRow(cis, d, withExtra(alts), [...altEntries.flat(), ...rest, ...(merged?.entryForms.get(d) ?? [])], x[1], true, recs));
+      rows.push(alternateRow(cis, d, withExtra(alts), [...altEntries.flat(), ...rest, ...(merged?.entryForms.get(d) ?? [])], x, true, recs));
     } else if (rest.length) rows.push(readingRow(d, [`<span class="fp none">—</span>`], wordingsHtml(cis, d, rest, x[1])));
   });
   const mentioned = [...new Set([...cis.flatMap((ci) => roleIn(x, ci).mentioned), ...(merged?.mentioned ?? [])])].sort((a, b) => a - b);
@@ -250,13 +267,14 @@ const headsUsing = (ci: number, hanzi: string, detail: DetailEntry[]) => {
 };
 
 /**
- * Another concept where `hanzi` is a synonym, local wording or gloss mention with the same
+ * Another concept where `w` is a synonym, local wording or gloss mention with the same
  * meaning, shown with the gloss: its headwords, a chip for each dialect that has the wording
  * there, its gloss, and the rows of the dialects whose reading differs from the word's own
  * (`kept`); the other readings are in the word's rows under 各腔對照.
  */
-function alsoInGroup(ci: number, hanzi: string, detail: DetailEntry[], kept: Map<number, SiteForm[]>): string {
-  const rows = detail.filter((e) => kept.has(e[0])).map((e) => alternateRow([ci], e[0], kept.get(e[0])!, e[1], hanzi, false));
+function alsoInGroup(ci: number, w: IndexWord, detail: DetailEntry[], kept: Map<number, SiteForm[]>): string {
+  const hanzi = w[1];
+  const rows = detail.filter((e) => kept.has(e[0])).map((e) => alternateRow([ci], e[0], kept.get(e[0])!, e[1], w, false));
   const heads = headsUsing(ci, hanzi, detail);
   const chips = [...new Set(usersIn(detail, hanzi))].sort((a, b) => a - b).map((d) => dialectChip(dialectName(d))).join("");
   const gloss = idx.concepts[ci]![3];
@@ -315,15 +333,6 @@ function glossHtml(w: IndexWord, cis: number[], details: DetailEntry[][]): strin
   };
   if (ownGlosses.length === 1 && !otherGlosses.length) return `<p class="gloss">${linesHtml(ownGlosses[0]!)}</p>`;
   return `<ul class="glosses">${[...ownGlosses.map(ownItem), ...otherGlosses.map(otherItem)].join("")}</ul>`;
-}
-
-/** The word's earlier hanzi (更改用字), each with the latest year a list changed it: 「舊用字：濞（115 年度改）」. Searching them finds this word. */
-function oldHanziHtml(id: number): string {
-  const rows = oldHanzi.get(id);
-  if (!rows?.length) return "";
-  const now = [...wordsById.get(id)![1]];
-  const items = rows.map(([, hanzi, , year]) => oldHanziItem(hanzi, year, now.find((c, i) => c !== [...hanzi][i])!));
-  return `<p class="old-hanzi" title="以前的詞表寫法不同、讀音相同（更改用字）；不另立詞條">舊用字：${items.join("、")}</p>`;
 }
 
 /** 同形詞: the other words written the same, each with its level and meaning (鼻 鼻子, 聞、嗅, 鼻涕). */
@@ -582,7 +591,7 @@ export async function renderEntry(id: number, at?: number) {
     ? [...byMeaning([...cis, ...also], glossOf).map(meaningGroup), ...words.map((x, i) => (i && !alsoHeads.includes(x) ? wordGroup(x, i) : ""))].join("")
     : words.map(wordGroup).join("");
   const alsoHtml = also.length
-    ? `<h3 class="also-head">也是其他詞目的說法</h3><ul class="also-list">${also.map((c, i) => alsoInGroup(c, w[1], alsoDetails[i]!, alsoKept[i]!)).join("")}</ul>`
+    ? `<h3 class="also-head">也是其他詞目的說法</h3><ul class="also-list">${also.map((c, i) => alsoInGroup(c, w, alsoDetails[i]!, alsoKept[i]!)).join("")}</ul>`
     : "";
 
   // 資料來源: the source text of each list entry, this year's first, then the earlier years' (the
@@ -618,7 +627,7 @@ export async function renderEntry(id: number, at?: number) {
       ${entryBar(`w/${id}`, `客語「${w[1]}」：${idx.concepts[w[2]]![3].replace(/\s*\n\s*/g, " ")}`)}
       <header>
         <h1>${esc(w[1])}</h1>
-        ${metaHtml(w, cis)}${oldHanziHtml(id)}${charLinks(w[1])}${sameFormHtml(w)}
+        ${metaHtml(w, cis)}${charLinks(w[1])}${sameFormHtml(w)}
         ${dictionaryLink(w[1])}
       </header>
       <section><h2>華語詞義</h2>${glossHtml(w, cis, details)}${alsoHtml}</section>
