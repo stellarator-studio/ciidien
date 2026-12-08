@@ -1,12 +1,14 @@
 /**
  * 連讀變調 of one place as a state diagram: a node per tone, an arrow to the tone it changes to,
- * labelled with the 調類 of the syllable after it. Nodes and arrows come from the rules the readings
+ * the tones of the syllable after it small beside it. Tones go by mark and 調值 (vˊ 24, vd for
+ * 入聲), the 調類 small and grey in the nodes only. Nodes and arrows come from the rules the readings
  * follow (src/phonology.ts toneChanges); only where the nodes stand is set by hand here, a tone at
  * the same place in every diagram.
  */
 import type { DialectId } from "../src/model.ts";
-import { toneChanges, toneSystem, type ToneChange } from "../src/phonology.ts";
+import { toneChanges, toneSystem, type ToneChange, type ToneSystem } from "../src/phonology.ts";
 import { esc } from "./html.ts";
+import { markOf, rhyme } from "./pinyin.ts";
 
 /** 調值 that a change gives and no tone of the place has, by their shape. */
 const SHAPES: Record<string, string> = { "33": "中平調", "55": "高平調", "5": "高促調", "3": "中促調" };
@@ -66,56 +68,66 @@ export const SPOTS: Record<string, [number, number]> = {
   中促調: [3, 2],
 };
 
-/** A node's radius, and the line height of the labels, in the diagram's units (360 across). */
-const R = 24;
-const LINE = 13;
+/** In the diagram's units (360 across): a node's radius, between columns and rows, a label's lines, from an arrow to its label. */
+const R = 25;
+const COLUMN = 94;
+const ROW = 120;
+const LINE = 12;
+const SIDE = 6;
 
-/** 「＋任何」, 「＋陰平以外」, or the 調類, `n` to a line. */
-function labelLines({ before, except }: ToneChange, n: number): string[] {
-  if (!except.length) return ["＋任何"];
-  if (except.length === 1) return [`＋${except[0]}`, "以外"];
-  const lines: string[] = [];
-  for (let i = 0; i < before.length; i += n) lines.push(before.slice(i, i + n).join(" "));
-  return [`＋${lines[0]}`, ...lines.slice(1)];
+/** 「vˊ 24」 in the diagram, the 調值 underlined where the book does (toneValueHtml). */
+const toneSvg = (sys: ToneSystem, { value, checked }: { value: string; checked: boolean }) =>
+  `${rhyme(checked)}${esc(markOf(sys, value, checked))}<tspan dx="1.5"${sys.underline && checked ? ` text-decoration="underline"` : ""}>${value}</tspan>`;
+
+/** The lines of an arrow's label: the tones after, 「任何」, or the one tone it is not (「vˇ 11」「以外」). */
+function labelLines(sys: ToneSystem, { before, except }: ToneChange): string[] {
+  if (!except.length) return ["任何"];
+  if (except.length === 1) return [toneSvg(sys, except[0]!), "以外"];
+  return before.map((t) => toneSvg(sys, t));
 }
 
 /** The diagram of a place named `name`; `id`: its own among the page's diagrams. */
 export function sandhiGraphSvg(id: string, name: string, dialect: DialectId, variety = ""): string {
   const { nodes, edges } = sandhiGraph(dialect, variety);
-  const { underline } = toneSystem(dialect, variety);
-  const at = (n: GraphNode): [number, number] => {
-    const [col, row] = SPOTS[n.key]!;
-    return [26 + col * 94, 60 + row * 112];
-  };
-  const arrow = ({ from, to, change }: GraphEdge) => {
-    const [x1, y1] = at(from);
-    const [x2, y2] = at(to);
+  const sys = toneSystem(dialect, variety);
+  const rowOf = (n: GraphNode) => SPOTS[n.key]![1];
+  const isLevel = (e: GraphEdge) => rowOf(e.from) === rowOf(e.to);
+  const heightOf = (e: GraphEdge) => labelLines(sys, e.change).length * LINE;
+  // Room over the first row and under the last: the nodes, or the labels of their level arrows.
+  const room = (row: number) => Math.max(R, ...edges.filter((e) => isLevel(e) && rowOf(e.from) === row).map((e) => SIDE + heightOf(e))) + 4;
+  const last = Math.max(...nodes.map(rowOf));
+  const top = room(0);
+  const at = (n: GraphNode): [number, number] => [R + 2 + SPOTS[n.key]![0] * COLUMN, top + rowOf(n) * ROW];
+  const arrow = (e: GraphEdge) => {
+    const [x1, y1] = at(e.from);
+    const [x2, y2] = at(e.to);
     const len = Math.hypot(x2 - x1, y2 - y1);
     const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len];
     // Two tones changing to each other: the arrows side by side, each with its label outside.
-    const both = edges.some((e) => e.from === to && e.to === from);
+    const both = edges.some((o) => o.from === e.to && o.to === e.from);
     const off = both ? 8 : 0;
     const [ox, oy] = [uy * off, -ux * off];
     const gap = Math.sqrt(R * R - off * off);
     const point = (x: number, y: number, k: number) => `${(x + ox + ux * k).toFixed(1)} ${(y + oy + uy * k).toFixed(1)}`;
     const [mx, my] = [(x1 + x2) / 2 + ox, (y1 + y2) / 2 + oy];
-    const level = y1 === y2;
+    const lines = labelLines(sys, e.change);
+    const h = heightOf(e);
+    // A level arrow's label stands over it in the first row, else under it; an upright one's at its right, the
+    // one going back at its left; a slanting one's where its upper side is: there it is clear of the line.
     const upright = x1 === x2;
-    const lines = labelLines(change, level ? 1 : 2);
-    const rest = (lines.length - 1) * LINE;
-    // A level arrow's label stands outside the two rows: over it in the first, else under it. An
-    // upright one's stands at its right, the one going back at its left; a slanting one's over it.
     const left = upright ? both && ox < 0 : ux * uy < 0;
-    const side = left ? -7 : 7;
-    const [x, y] = level ? [mx, SPOTS[from.key]![1] === 0 ? my - 7 - rest : my + 16] : [mx + side, upright ? my + 4 - rest / 2 : my - 3 - rest];
-    const text = lines.map((l, i) => `<tspan x="${x.toFixed(1)}" y="${(y + i * LINE).toFixed(1)}">${esc(l)}</tspan>`).join("");
-    return `<path class="sg-arrow" marker-end="url(#sg-${id})" d="M${point(x1, y1, gap)}L${point(x2, y2, -gap - 3)}"/><text class="sg-label${level ? "" : left ? " left" : " right"}">${text}</text>`;
+    const beside = SIDE + (upright ? 0 : (Math.abs(ux / uy) * h) / 2);
+    const [x, y, anchor] = isLevel(e)
+      ? [mx, rowOf(e.from) === 0 ? my - SIDE - h : my + SIDE, "middle"]
+      : [left ? mx - beside : mx + beside, my - h / 2, left ? "end" : "start"];
+    return `<path class="sg-arrow" marker-end="url(#sg-${id})" d="M${point(x1, y1, gap)}L${point(x2, y2, -gap - 3)}"/><g class="sg-label ${anchor}">${lines
+      .map((l, i) => `<text x="${x.toFixed(1)}" y="${(y + i * LINE + 9.5).toFixed(1)}">${l}</text>`)
+      .join("")}</g>`;
   };
   const circle = (n: GraphNode) => {
     const [x, y] = at(n);
-    const short = underline && n.checked ? ` text-decoration="underline"` : "";
-    return `<g class="sg-node${n.own ? "" : " new"}"><circle cx="${x}" cy="${y}" r="${R}"/><text x="${x}" y="${y - 2}">${esc(n.key)}</text><text class="sg-value" x="${x}" y="${y + 14}"${short}>${n.value}</text></g>`;
+    return `<g class="sg-node${n.own ? "" : " new"}"><circle cx="${x}" cy="${y}" r="${R}"/><text class="sg-tone" x="${x}" y="${y + 3}">${toneSvg(sys, n)}</text><text class="sg-name" x="${x}" y="${y + 15}">${esc(n.key)}</text></g>`;
   };
-  const height = Math.max(...nodes.map((n) => at(n)[1])) + R + 28;
+  const height = top + last * ROW + room(last);
   return `<svg class="sandhi-graph" viewBox="0 0 360 ${height}" role="img" aria-label="${esc(`${name}變調圖，內容同下面的規則`)}"><defs><marker id="sg-${id}" viewBox="0 0 8 8" refX="5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8Z"/></marker></defs>${edges.map(arrow).join("")}${nodes.map(circle).join("")}</svg>`;
 }

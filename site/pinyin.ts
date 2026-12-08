@@ -32,11 +32,16 @@ function load(): ToneDisplay {
 /** A 調值 as the book writes it: underlined for the short 入聲 of 大埔 and 詔安. */
 export const toneValueHtml = (sys: ToneSystem, value: string, checked: boolean) => (sys.underline && checked ? `<u>${value}</u>` : value);
 
-/** The mark of a 調值 in the system (33 is + where the dialect has no tone of 33), else the number. */
-function markOf(sys: ToneSystem, value: string, checked: boolean): string {
-  const t = sys.tones.find((x) => x.value === value && x.checked === checked && x.mark);
-  return t ? t.mark : value === "33" ? "+" : value;
-}
+/** The mark of a 調值 in the system (33 is + where the dialect has no tone of 33); "" = none. */
+export const markOf = (sys: ToneSystem, value: string, checked: boolean): string =>
+  sys.tones.find((x) => x.value === value && x.checked === checked)?.mark ?? (value === "33" ? "+" : "");
+
+/** v, or vd for a checked syllable (入聲), as the book writes the tones. */
+export const rhyme = (checked: boolean) => (checked ? "vd" : "v");
+
+/** A tone as the book writes it, mark (after v or vd) and 調值, 「vˊ 24」: how 音韻 names the tones, the 調類 grey beside it. */
+export const toneHtml = (sys: ToneSystem, value: string, checked: boolean) =>
+  `<span class="tone">${rhyme(checked)}${esc(markOf(sys, value, checked))} ${toneValueHtml(sys, value, checked)}</span>`;
 
 /** The tag of places (卓蘭・平鎮) reading alike, with where they are. */
 function placeTag(dialect: DialectId, names: string[]): string {
@@ -73,7 +78,7 @@ function readingIn(ps: Piece[], dialect: DialectId, variety: string): string {
       const to = changed[i];
       if (display.values) return `${esc(s.letters)}<sup class="tv">${short(tone.value)}${to ? `<span class="sd">→${short(to)}</span>` : ""}</sup>`;
       if (!to) return esc(text);
-      const m = markOf(sys, to, s.checked);
+      const m = markOf(sys, to, s.checked) || to;
       return `${esc(text)}<sup class="sd${/\d/.test(m) ? " num" : ""}">→${esc(m)}</sup>`;
     })
     .join("");
