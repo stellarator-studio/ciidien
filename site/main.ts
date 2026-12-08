@@ -17,6 +17,7 @@ import { renderChar, renderPhonology } from "./pages/sounds.ts";
 import { setupToneControls } from "./pinyin.ts";
 import { oldAddress, onRender, parseRoute, render, setupNavigation } from "./route.ts";
 import { setupOffline } from "./offline.ts";
+import { setupShare } from "./share.ts";
 import { $, loadFailed, showStatus } from "./ui.ts";
 import { setupWordTips } from "./wordtip.ts";
 import { setupViews } from "./views.ts";
@@ -128,6 +129,7 @@ async function boot() {
   setupToneControls();
   setupWordTips();
   setupAudio();
+  setupShare();
   trackSearchBarHeight();
   onRender(renderPage);
   setupNavigation();

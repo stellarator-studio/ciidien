@@ -564,6 +564,38 @@ button[aria-selected="true"],
   font-size: 0.95rem;
 }
 
+/* 返回 and 分享 above a word or 單字 page (site/share.ts) */
+.entry-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+button.share {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+button.share:hover {
+  border-color: var(--accent);
+}
+button.share svg {
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .gloss {
   font-size: 1.1rem;
   margin: 0;

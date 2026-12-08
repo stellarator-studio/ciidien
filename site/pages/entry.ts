@@ -45,6 +45,7 @@ import { clipsOf, exampleClip, playButton, RECORDINGS_SHOWN, recordingsOf, type 
 import { drawInBatches, exampleHitHtml } from "./search.ts";
 import { charLinks } from "./sounds.ts";
 import { here, navigate } from "../route.ts";
+import { entryBar } from "../share.ts";
 
 /**
  * A concept's entries and their earlier versions for 異動紀錄 (site/history.ts), the same on the
@@ -467,7 +468,7 @@ async function renderExtraEntry([id, hanzi, ds]: ExtraWord) {
   document.title = `${hanzi}｜植碘 ciidien`;
   app().innerHTML = `
     <article class="entry">
-      <a class="back" href="${BASE}" data-back>← 返回</a>
+      ${entryBar(`w/${id}`, `客語「${hanzi}」`)}
       <header>
         <h1>${esc(hanzi)}</h1>
         <p class="meta">${levelChip(SUPPLEMENT)}${ds.map((d) => dialectChip(dialectName(d))).join("")}</p>
@@ -614,7 +615,7 @@ export async function renderEntry(id: number, at?: number) {
   document.title = `${w[1]}｜植碘 ciidien`;
   app().innerHTML = `
     <article class="entry">
-      <a class="back" href="${BASE}" data-back>← 返回</a>
+      ${entryBar(`w/${id}`, `客語「${w[1]}」：${idx.concepts[w[2]]![3].replace(/\s*\n\s*/g, " ")}`)}
       <header>
         <h1>${esc(w[1])}</h1>
         ${metaHtml(w, cis)}${oldHanziHtml(id)}${charLinks(w[1])}${sameFormHtml(w)}
