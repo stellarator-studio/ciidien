@@ -37,7 +37,7 @@ import { fingerprint } from "../src/fingerprint.ts";
 import { branchesOf, buildHistory, changedFields, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsBack, unpublishedIn, type HistoryStep } from "../src/history.ts";
 import { mentionGloss, newExamples, splitGloss } from "../src/gloss.ts";
 import { hanziNote, hasAll } from "../src/hanzi-notes.ts";
-import { editions, editionYears, linkSnapshots, previousState } from "../src/link.ts";
+import { editions, editionYears, linkSnapshots, previousState, readOverrides } from "../src/link.ts";
 import { conceptKey, groupConcepts, parseIds, splitByWord, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
 import { readSnapshot, readSources, snapshotYears } from "../src/snapshots.ts";
@@ -106,7 +106,8 @@ const entries = snapshots.get(Number(year))!;
 const editionEntries = editions(snapshots);
 const yearsOf = editionYears(editionEntries);
 if (yearsOf.get(Number(year))!.length > 1) throw new Error(`the latest edition must be one year (src/model.ts EDITIONS): ${yearsOf.get(Number(year))!.join("+")}`);
-const linked = linkSnapshots(editionEntries);
+const overrides = parseTsv<"dialect" | "from" | "from_hanzi" | "to" | "to_hanzi">(readFileSync(join(ROOT, "data/mapping/link-overrides.tsv"), "utf8"));
+const linked = linkSnapshots(editionEntries, readOverrides(overrides, editionEntries));
 const sound = sameSound(snapshots);
 const sources = readSources(SNAP, year);
 /** fields some year's list does not publish (111 高級: translations), not changes in 異動紀錄 */

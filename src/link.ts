@@ -17,12 +17,13 @@
  * A later entry may continue several earlier ones: two entries merged into one (睡「睡覺」 and
  * 睡「睡；躺」 → 睡「睡；躺」). An earlier entry goes on as one later entry, and also, when it was split, as
  * later ones that would be new otherwise (`splitFrom`: 插「插；理會」 → 插「理會」 and 插「插」).
+ * What the rules get wrong is set by hand (data/mapping/link-overrides.tsv, `readOverrides`), before them.
  */
 import { getOr, pushTo } from "./collections.ts";
 import { DIALECTS, EDITIONS, headHanzi, oldBeginnerList, sameLevel, type Entry } from "./model.ts";
 import { hanziLength, pinyinAlternatives, toneless } from "./notation.ts";
 
-export type LinkRule = "same place" | "same word" | "alternate" | "same code" | "concept" | "meaning" | "split";
+export type LinkRule = "same place" | "same word" | "alternate" | "same code" | "concept" | "meaning" | "split" | "override";
 export type LinkKind = "same" | "moved" | "renamed";
 
 export interface Link {
@@ -43,6 +44,12 @@ export interface YearLinks {
   added: Entry[];
   /** Earlier entries no later one continues. */
   removed: Entry[];
+}
+
+/** Set by hand: `from` goes on as `to`; without `to` as nothing in that edition, without `from` `to` is new. */
+export interface LinkOverride {
+  from?: Entry;
+  to?: Entry;
 }
 
 /** Level and code; the old 初級's codes (oldBeginnerList) are not the new ones. */
@@ -144,7 +151,7 @@ function splitFrom(a: Entry, main: Entry, b: Entry): number {
   return part(SENSES, false) || (headHanzi(a) === headHanzi(main) && part(/[；;\n、]/, true)) ? glossSim(a, b) : 0;
 }
 
-export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
+export function linkYears(older: Entry[], newer: Entry[], overrides: LinkOverride[] = []): YearLinks {
   const links: Link[] = [];
   const linkedFrom = new Set<Entry>();
   const linkedTo = new Map<Entry, Link[]>();
@@ -156,6 +163,10 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
     linkedFrom.add(from);
     pushTo(linkedTo, to, l);
   };
+
+  for (const { from, to } of overrides) if (from && to) link(from, to, "override");
+  /** entries the rules leave alone: ended, or new, by hand */
+  const apart = new Set(overrides.flatMap(({ from, to }) => (from && to ? [] : [from ?? to!])));
 
   /**
    * One pass: each still unlinked earlier entry takes its best candidate. Unlinked later entries
@@ -188,8 +199,8 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
   };
 
   const dialects = DIALECTS.map(({ id }) => {
-    const news = newer.filter((e) => e.dialect === id);
-    return { olds: older.filter((e) => e.dialect === id), news, byPlace: new Map(news.map((e) => [place(e), e])) };
+    const news = newer.filter((e) => e.dialect === id && !apart.has(e));
+    return { olds: older.filter((e) => e.dialect === id && !apart.has(e)), news, byPlace: new Map(news.map((e) => [place(e), e])) };
   });
   for (const { olds, news, byPlace } of dialects) {
     const byMain = new Map<string, Entry[]>();
@@ -322,6 +333,33 @@ export function previousState(snapshots: Map<number, Entry[]>, year: number): En
 const list = (e: Entry) => `${e.level}|${e.dialect}`;
 
 /**
+ * The rows of data/mapping/link-overrides.tsv, by edition (`editions`): `from` and `to` are places
+ * (year:level:code, 111:4:2-198), from_hanzi and to_hanzi the main hanzi there, so that a row no longer
+ * right for the data is noticed. `to` only a year (112): `from` goes on as nothing in its edition. No
+ * `from`: `to` is new.
+ */
+export function readOverrides(rows: Record<"dialect" | "from" | "from_hanzi" | "to" | "to_hanzi", string>[], snapshots: Map<number, Entry[]>): Map<number, LinkOverride[]> {
+  const out = new Map<number, LinkOverride[]>();
+  for (const r of rows) {
+    const fail = (why: string): never => {
+      throw new Error(`link-overrides.tsv: ${r.dialect} ${r.from} ${r.from_hanzi} → ${r.to} ${r.to_hanzi}: ${why}`);
+    };
+    const find = (at: string, hanzi: string): Entry => {
+      const [y, level, code] = at.split(":");
+      const found = [...snapshots.values()].flat().filter((e) => e.year === Number(y) && e.dialect === r.dialect && e.level === Number(level) && e.code === code && headHanzi(e) === hanzi);
+      return found.length === 1 ? found[0]! : fail(`${found.length} entries at ${at} ${hanzi}`);
+    };
+    const year = Number(r.to.split(":")[0]);
+    const edition = [...snapshots].find(([y, es]) => y === year || es.some((e) => e.year === year))?.[0] ?? fail(`no edition of ${year}`);
+    const from = r.from ? find(r.from, r.from_hanzi) : undefined;
+    const to = r.to.includes(":") ? find(r.to, r.to_hanzi) : undefined;
+    if (!from && !to) fail("neither an earlier entry nor a later one");
+    pushTo(out, edition, { ...(from && { from }), ...(to && { to }) });
+  }
+  return out;
+}
+
+/**
  * The links of every year (the site: every edition, `editions`) to the state just before it
  * (previousState), oldest year first.
  * - A year that publishes only some lists (113: 高級; 114: 基礎級–中高級) does not take an earlier
@@ -330,8 +368,9 @@ const list = (e: Entry) => `${e.level}|${e.dialect}`;
  *   114 中高級). Whether the next list continues it: that year linked on its own.
  * - An earlier entry a year has continued is not offered to the later years again (發脹 113 高級
  *   is in force before 115 too, but 114 has taken it).
+ * - `overrides`: what was set by hand (readOverrides), per year.
  */
-export function linkSnapshots(snapshots: Map<number, Entry[]>): Map<number, Link[]> {
+export function linkSnapshots(snapshots: Map<number, Entry[]>, overrides = new Map<number, LinkOverride[]>()): Map<number, Link[]> {
   const years = [...snapshots.keys()].sort((a, b) => a - b);
   const lists = new Map(years.map((y) => [y, new Set(snapshots.get(y)!.map(list))]));
   /**
@@ -339,10 +378,17 @@ export function linkSnapshots(snapshots: Map<number, Entry[]>): Map<number, Link
    * 初級), linked with nothing left out
    */
   const keeps = new Map<number, Set<Entry>>();
+  /** The year's overrides; an earlier entry of one must be in force before it. */
+  const inForce = (z: number) => {
+    const own = overrides.get(z) ?? [];
+    const before = new Set(own.length ? previousState(snapshots, z) : []);
+    for (const { from } of own) if (from && !before.has(from)) throw new Error(`link-overrides.tsv: ${from.year}:${from.level}:${from.code} ${headHanzi(from)} is not in the lists just before ${z}`);
+    return own;
+  };
   const keptBy = (z: number) => {
     let k = keeps.get(z);
     if (!k) {
-      k = new Set(linkYears(previousState(snapshots, z), snapshots.get(z)!).links.filter((l) => sameLevel(l.from, l.to)).map((l) => l.from));
+      k = new Set(linkYears(previousState(snapshots, z), snapshots.get(z)!, inForce(z)).links.filter((l) => sameLevel(l.from, l.to)).map((l) => l.from));
       keeps.set(z, k);
     }
     return k;
@@ -355,8 +401,10 @@ export function linkSnapshots(snapshots: Map<number, Entry[]>): Map<number, Link
   const out = new Map<number, Link[]>();
   for (const y of years.slice(1)) {
     const own = lists.get(y)!;
-    const older = previousState(snapshots, y).filter((e) => !taken.has(e) && (own.has(list(e)) || !listedLater(e, y)));
-    const { links } = linkYears(older, snapshots.get(y)!);
+    const set = inForce(y);
+    const pinned = new Set(set.flatMap(({ from }) => (from ? [from] : [])));
+    const older = previousState(snapshots, y).filter((e) => !taken.has(e) && (pinned.has(e) || own.has(list(e)) || !listedLater(e, y)));
+    const { links } = linkYears(older, snapshots.get(y)!, set);
     for (const l of links) taken.add(l.from);
     out.set(y, links);
   }
