@@ -5,6 +5,7 @@
  */
 import { fixChars, type CharFixes } from "../src/char-fixes.ts";
 import { getOr, pushTo } from "../src/collections.ts";
+import { unpackIndex, type PackedIndex } from "../src/pack-index.ts";
 import { SYNONYM_BIT, type DetailChunk, type ExtraWord, type DetailEntry, type HistoryBranch, type HistoryChunk, type IndexWord, type OldHanzi, type PackedHistoryStep, type SiteExample, type SiteHanziNote, type SiteIndex, type YearLists } from "../src/site-data.ts";
 import { makeLexicon, type HomographRule, type LexWord, type Lexicon } from "./analyze.ts";
 import type { HistoryContext } from "./history.ts";
@@ -89,7 +90,7 @@ export function cachedOnce<V>(load: () => Promise<V>): () => Promise<V> {
 
 /** Loads index.json and builds the lookups on it. */
 export async function loadIndex(): Promise<void> {
-  idx = await fetchData<SiteIndex>("index.json");
+  idx = unpackIndex(await fetchData<PackedIndex>("index.json"));
   for (const w of idx.words) {
     wordsById.set(w[0], w);
     for (const ci of conceptsOf(w)) pushTo(wordsByConcept, ci, w);
@@ -246,10 +247,13 @@ function mainReadingIn(w: IndexWord, ci: number, d: number): string {
 export const glossOf = (w: IndexWord) => mentionGlosses.get(w[0]) ?? idx.concepts[w[2]]![3];
 
 /** Levels of every concept where the word is on the list of the dialects (empty = every dialect). */
-export const levelsIn = (w: IndexWord, ds: Set<number>) =>
-  [...new Set(listedConcepts(w).filter((ci) => listedIn(w, ci).some((d) => ds.size === 0 || ds.has(d))).map((ci) => idx.concepts[ci]![0]))].sort(
+export function levelsIn(w: IndexWord, ds: Set<number>): number[] {
+  // Most words are headwords in one concept only (the home page asks this of every word).
+  if (!w[8] && !varietyHeads.has(w[0]) && !synonymHeads.has(w[0])) return w[5].some((d) => ds.size === 0 || ds.has(d)) ? [idx.concepts[w[2]]![0]] : [];
+  return [...new Set(listedConcepts(w).filter((ci) => listedIn(w, ci).some((d) => ds.size === 0 || ds.has(d))).map((ci) => idx.concepts[ci]![0]))].sort(
     (a, b) => a - b,
   );
+}
 
 /**
  * Lowest level of the word as a headword of the dialects (empty = every dialect); UNLEVELED when
@@ -258,7 +262,9 @@ export const levelsIn = (w: IndexWord, ds: Set<number>) =>
 function levelIn(w: IndexWord, ds: Set<number>): number | undefined {
   const levels = levelsIn(w, ds);
   if (levels.length) return levels[0];
-  return dialectsOf(w).some((d) => ds.size === 0 || ds.has(d)) ? UNLEVELED : undefined;
+  const has = (d: number) => ds.size === 0 || ds.has(d);
+  // The dialects of dialectsOf, without listing them (asked of every word for the text analysis).
+  return w[3].some(([d]) => has(d)) || w[5].some(has) || w[6]?.some(has) ? UNLEVELED : undefined;
 }
 
 /** hanzi → when it is which of the words written so (data/mapping/homographs.tsv), in order. */
@@ -288,6 +294,11 @@ export function lexiconFor(ds: Set<number>): Lexicon {
       const w = wordsById.get(id);
       const mine = ds.size ? olds.filter((d) => ds.has(d)) : olds;
       const level = w && mine.length ? levelIn(w, new Set(mine)) : undefined;
+      if (level !== undefined) words.push({ id, hanzi, level, old: true });
+    }
+    // Those other dialects still write (饒平 已, 異 before), when every dialect chosen changed them.
+    for (const [id, hanzi, olds] of idx.dialectOldHanzi) {
+      const level = ds.size && [...ds].every((d) => olds.includes(d)) ? levelIn(wordsById.get(id)!, ds) : undefined;
       if (level !== undefined) words.push({ id, hanzi, level, old: true });
     }
     // Words this site adds, in their dialects.

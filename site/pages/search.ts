@@ -28,7 +28,7 @@ import { chosenPlaces, dialectScope, saveDialects, saveVarieties, selectedDialec
 import { here, navigate, parseRoute, render, searchHref, type Route } from "../route.ts";
 import { indexBatches, Searcher, SUPPLEMENT, UNLEVELED, type Hit, type Indexed } from "../search.ts";
 import { $, app, chip, levelBadge, levelChip, loadFailed, placeGroups, posBadge, readingsHtml, wordLink } from "../ui.ts";
-import { savedShown, saveView, showView, viewShown } from "../views.ts";
+import { comingBack, savedShown, saveView, showView, viewShown } from "../views.ts";
 import { renderHome } from "./home.ts";
 import { showCharCard } from "./sounds.ts";
 
@@ -322,7 +322,7 @@ export function renderSearch(typed: string, lv: Set<number>, examples: boolean) 
     $("#charcard").innerHTML = "";
     return void renderExampleResults(q, lv, ds, scope, asFixed, arriving, shown);
   }
-  void showCharCard(q.trim(), ds);
+  const card = showCharCard(q.trim(), ds);
   const { hits: all, total: found } = getSearcher().search(q, lv, ds);
   const hits = all.slice(0, RESULT_LIMIT);
   // The site's own words: the one typed in full before the list's words, others after them.
@@ -337,7 +337,10 @@ export function renderSearch(typed: string, lv: Set<number>, examples: boolean) 
     [...exact.map((x) => () => extraHtml(x)), ...hits.map((h) => () => resultHtml(h, ds, vm)), ...rest.map((x) => () => extraHtml(x))],
     arriving,
   );
-  shown();
+  // Coming back, the 字卡 above the results first, so the scroll lands right.
+  if (!arriving || !comingBack()) return shown();
+  const addr = here();
+  void card.then(() => here() === addr && shown());
 }
 
 /** The example sentences having the query (site/example-search.ts), examples.json loaded first. */

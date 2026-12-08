@@ -8,6 +8,8 @@ const words = ["鼻", "鼻水", "鼻流流", "藥房", "誠實", "成功", "達�
 const table = oldHanziTable({
   words,
   oldHanzi: [
+    // once another wording beside it: no hanzi changed
+    [9, "鼻阿", [0], [109], 1],
     [1, "濞", [0], [112]],
     [2, "濞水", [0], [112]],
     [2, "濞水", [1], [115]],
@@ -26,6 +28,7 @@ describe("oldHanziTable", () => {
     expect(table.before.get("鼻")).toEqual([{ hanzi: "濞", words: [1, 2, 3], year: 115 }]);
     expect(table.now.get("着")!.map((x) => x.hanzi)).toEqual(["到", "著"]);
     expect(table.now.has("水")).toBe(false);
+    expect(table.now.has("阿")).toBe(false);
   });
 });
 

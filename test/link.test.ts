@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { editions, editionYears, linkSnapshots, linkYears, previousState, textSimilarity, type Link } from "../src/link.ts";
+import { editions, editionYears, linkSnapshots, linkYears, previousState, readOverrides, textSimilarity, type Link } from "../src/link.ts";
 import type { DialectId, Entry, Form, Level } from "../src/model.ts";
 
 function entry(year: number, dialect: DialectId, level: Level, code: string, forms: (string | Form)[], gloss: string, pinyin = "x"): Entry {
@@ -180,6 +180,31 @@ describe("previousState", () => {
     ]);
     expect(previousState(snaps, 115).map((x) => `${x.year}/${x.level}`)).toEqual(["114/0", "114/3", "113/4"]);
     expect(previousState(snaps, 114).map((x) => `${x.year}/${x.level}`)).toEqual(["113/4"]);
+  });
+});
+
+describe("readOverrides", () => {
+  const e = (year: number, code: string, hanzi: string, gloss = hanzi) => entry(year, "dabu", 4, code, [hanzi], gloss, "x");
+  const snaps = new Map([
+    [111, [e(111, "2-198", "貓爪癢"), e(111, "2-1", "甲"), e(111, "2-2", "乙")]],
+    [112, [e(112, "2-90", "貓爪癢"), e(112, "2-1", "甲"), e(112, "2-3", "丙", "不同")]],
+  ]);
+  const row = (from: string, from_hanzi: string, to: string, to_hanzi = "") => ({ dialect: "dabu", from, from_hanzi, to, to_hanzi });
+  const linked = (...rows: ReturnType<typeof row>[]) => linkSnapshots(snaps, readOverrides(rows, snaps)).get(112)!.map((l) => `${l.from.code} → ${l.to.code} ${l.rule}`);
+
+  it("by the rules when nothing is set", () => {
+    expect(linked()).toEqual(["2-1 → 2-1 same place", "2-198 → 2-90 same word"]);
+  });
+
+  it("an entry that goes on as nothing, one that is new, and one that goes on as another", () => {
+    expect(linked(row("111:4:2-198", "貓爪癢", "112"))).toEqual(["2-1 → 2-1 same place"]);
+    expect(linked(row("", "", "112:4:2-90", "貓爪癢"))).toEqual(["2-1 → 2-1 same place"]);
+    expect(linked(row("111:4:2-2", "乙", "112:4:2-3", "丙"))).toEqual(["2-2 → 2-3 override", "2-1 → 2-1 same place", "2-198 → 2-90 same word"]);
+  });
+
+  it("a row the data has no entry for is an error", () => {
+    expect(() => linked(row("111:4:2-198", "貓挨癢", "112"))).toThrow("0 entries at 111:4:2-198 貓挨癢");
+    expect(() => linked(row("111:4:2-198", "貓爪癢", "120"))).toThrow("no edition of 120");
   });
 });
 

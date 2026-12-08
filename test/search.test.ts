@@ -42,6 +42,8 @@ describe("level filter", () => {
     snapshots: [],
     editions: [],
     oldHanzi: [],
+    dialectOldHanzi: [],
+    exampleHanzi: "",
     hanziNotes: [],
     mentionGlosses: [], charFixes: [],
   } as SiteIndex;
@@ -99,6 +101,8 @@ describe("typing", () => {
     snapshots: [],
     editions: [],
     oldHanzi: [],
+    dialectOldHanzi: [],
+    exampleHanzi: "",
     hanziNotes: [],
     mentionGlosses: [], charFixes: [],
   } as SiteIndex;
@@ -143,6 +147,8 @@ describe("earlier hanzi", () => {
     snapshots: [],
     editions: [],
     oldHanzi: [[1, "濞水", [0], [115]]],
+    dialectOldHanzi: [],
+    exampleHanzi: "",
     hanziNotes: [],
     mentionGlosses: [], charFixes: [],
   } as SiteIndex;

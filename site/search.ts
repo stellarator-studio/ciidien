@@ -1,5 +1,5 @@
 /** Client-side search over merged words. */
-import { pushTo } from "../src/collections.ts";
+import { getOr, pushTo } from "../src/collections.ts";
 import { hanziLength, pinyinAlternatives, toneless } from "../src/notation.ts";
 import type { IndexWord, SiteIndex } from "../src/site-data.ts";
 
@@ -40,7 +40,7 @@ export interface Hit {
  * removed, each with a space before and after.
  */
 export function readings(pinyin: string, length: number, limit = 16): string[] {
-  const plain = pinyin.replace(/[、，,]/g, " ");
+  const plain = /[、，,]/.test(pinyin) ? pinyin.replace(/[、，,]/g, " ") : pinyin;
   // Most readings have no alternatives (the search index is built from some 40,000 of them at
   // start-up, so this path is kept cheap).
   if (!plain.includes("/")) return [` ${toneless(plain)} `];
@@ -61,6 +61,8 @@ export function* indexBatches(index: SiteIndex, size = 500): Generator<Indexed[]
   for (const [ci, , , id] of index.synonymRows) pushTo(synonymConcepts, id, ci);
   const old = new Map<number, [number, string][]>();
   for (const [id, hanzi, ds] of index.oldHanzi) for (const d of ds) pushTo(old, id, [d, hanzi]);
+  const partsOf = new Map<string, string[]>();
+  const parts = (gloss: string) => getOr(partsOf, gloss, () => gloss.split(/[，、；;。．\s（）()「」]+/).filter(Boolean));
   const item = (w: IndexWord): Indexed => {
     const certified = w[5].length > 0 || varietyHeads.has(w[0]) || synonymConcepts.has(w[0]);
     const concepts = [...new Set([w[2], ...(w[8] ?? []).map(([c]) => c), ...(synonymConcepts.get(w[0]) ?? [])])].map((c) => index.concepts[c]!);
@@ -72,7 +74,7 @@ export function* indexBatches(index: SiteIndex, size = 500): Generator<Indexed[]
     const dialects = [...new Set([...w[3].map(([d]) => d), ...(w[6] ?? []), ...(w[8] ?? []).flatMap(([, , m]) => m)])];
     // Only certified words are found by their gloss: the others share it with their headword.
     const glossText = certified ? gloss : "";
-    return { w, level: certified ? Math.min(...levels) : UNLEVELED, levels, dialects, gloss: glossText, glossParts: glossText.split(/[，、；;。．\s（）()「」]+/).filter(Boolean), pinyin, old: old.get(w[0]) ?? [] };
+    return { w, level: certified ? Math.min(...levels) : UNLEVELED, levels, dialects, gloss: glossText, glossParts: parts(glossText), pinyin, old: old.get(w[0]) ?? [] };
   };
   for (let i = 0; i < index.words.length; i += size) yield index.words.slice(i, i + size).map(item);
 }

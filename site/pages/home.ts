@@ -34,8 +34,8 @@ const ACCURACY: [string, string, string][] = [
   ["詞目、拼音、詞義、例句", "未逐條核對", `由程式從客委會原始檔轉錄，發現的原檔錯誤更正後列在<a href="${BASE}errata">勘誤表</a>`],
   ["例句斷詞", "約 97%", "抽 100 句，3 句把詞切錯（已修正同類的）；另有 6.5% 的字不在任何詞裡，標成灰色"],
   ["例句的詞連到哪個詞條", "同形詞約 90%", "抽 200 個有同形詞的詞（「落」有落下、幢、疊…），約 18 個連錯；這種詞占例句用詞的 19%，其他的詞寫法只有一個詞條"],
-  ["歷年詞條的承接、合併、分割", "約 99%", "編號或寫法變過的抽 160 筆，1 筆可疑；編號和寫法都沒變的沒有抽查"],
-  ["歷年用字", "約 90%", "抽 100 筆，約 10 筆可能是換了說法，不是改字"],
+  ["歷年詞條的承接、合併、分割", "約 99%", "編號或寫法變過的抽 160 筆，1 筆可疑（已修正）；編號和寫法都沒變的沒有抽查"],
+  ["歷年用字", "約 99%", "約 900 筆全部和歷年讀音比對，拿掉 10 筆換了說法的；還有約 5 筆讀音前後不一，無法確定是不是改字"],
   ["跨腔合併、單字讀音分組、連讀變調、音韻", "未驗證", "由程式依規則推得；聲韻和變調規則依客委會詞彙書前的說明"],
 ];
 
@@ -50,7 +50,11 @@ function seeded(seed: number) {
 }
 
 /** Today in the reader's time zone, as YYYY-MM-DD. */
-const today = () => new Date().toLocaleDateString("sv");
+function today(): string {
+  // By hand: the first toLocaleDateString loads the locale, slow on a phone at start-up.
+  const d = new Date();
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+}
 
 /**
  * `n` words of the day from the words on the lists of the dialects `ds` (empty: every dialect), of
@@ -58,9 +62,14 @@ const today = () => new Date().toLocaleDateString("sv");
  * all day and the first of 25 are the 5 and the 1.
  */
 function dailyWords(n: number, ds: Set<number>, lv: Set<number>, date = today()): IndexWord[] {
-  const listed = idx.words.filter((w) => levelsIn(w, ds).length);
-  const ofLevels = listed.filter((w) => levelsIn(w, ds).some((l) => lv.has(l)));
-  const pool = lv.size && ofLevels.length ? ofLevels : listed;
+  const listed: IndexWord[] = [];
+  const ofLevels: IndexWord[] = [];
+  for (const w of idx.words) {
+    const levels = levelsIn(w, ds);
+    if (levels.length) listed.push(w);
+    if (levels.some((l) => lv.has(l))) ofLevels.push(w);
+  }
+  const pool = ofLevels.length ? ofLevels : listed;
   let seed = 0;
   for (const c of date) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) | 0;
   const random = seeded(seed);

@@ -30,6 +30,20 @@ describe("oldWritings", () => {
     expect(now("藥坊")).toBe("藥房");
   });
 
+  it("leaves a hanzi the latest examples write, unless a word had it", () => {
+    const t = { ...table, inExamples: new Set(["着"]) };
+    const olds = (text: string) => oldWritings(analyze(text, lex), t, (id) => HANZI[id]).map((o) => o.text);
+    expect(olds("好着")).toEqual([]);
+    expect(olds("寒着")).toEqual(["寒着"]);
+  });
+
+  it("leaves 款款 where it is another word", () => {
+    const l = makeLexicon([{ id: 1, hanzi: "包袱", level: 0 }, { id: 2, hanzi: "款款", level: 0, old: true }]);
+    const olds = (text: string) => oldWritings(analyze(text, l), table, () => "寬寬").map((o) => o.text);
+    expect(olds("款款來")).toEqual(["款款"]);
+    expect(olds("包袱款款")).toEqual([]);
+  });
+
   it("writes each part of a pattern", () => {
     expect(now("愈好愈流")).toBe("越好越流");
   });

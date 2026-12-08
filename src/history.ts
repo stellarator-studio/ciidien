@@ -126,6 +126,26 @@ export function rewrittenForms(earlier: Entry, later: Entry): [string, string][]
   return out;
 }
 
+/** Two wordings of a dialect some list has side by side, read otherwise (wordingsApart): "dialect|one|other", both ways. */
+export type WordingsApart = Set<string>;
+
+/**
+ * The wordings some list has side by side with hanzi swapped and other syllables: 四縣 無幾多時 gidˋ【無一多時
+ * idˋ】. They are two wordings: when a later list has only one, with the other's reading under it, no hanzi
+ * was changed for another (一 → 幾). Two writings of one reading (桔醬（橘醬）) are not.
+ */
+export function wordingsApart(entries: Iterable<Entry>): WordingsApart {
+  const out: WordingsApart = new Set();
+  for (const e of entries) {
+    const read = new Map<string, Set<string>>();
+    for (const f of e.forms) for (const r of readingsOf(f)) if (r) getOr(read, f.hanzi, () => new Set<string>()).add(toneless(r));
+    for (const [a, x] of read) {
+      for (const [b, y] of read) if (a !== b && hanziSwaps(a, b) && ![...x].some((r) => y.has(r))) out.add(`${e.dialect}|${a}|${b}`);
+    }
+  }
+  return out;
+}
+
 /**
  * The hanzi swapped line by line, when the texts have as many lines and each is the same or has
  * hanzi swapped; otherwise undefined.

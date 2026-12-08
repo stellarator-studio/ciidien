@@ -1,7 +1,7 @@
 /**
  * data/ (latest snapshot + ids.tsv) → site/public/data/
  *
- *   index.json            search index: concepts and merged words
+ *   index.json            search index: concepts and merged words (packed, src/pack-index.ts)
  *   concepts/<n>.json     entry details, CHUNK concepts per file
  *   examples.json         every example sentence once, for searching them
  *   errata/<year>.json    the source fixes of each edition (src/model.ts EDITIONS, under its last year)
@@ -29,16 +29,18 @@
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { getOr, pushTo } from "../src/collections.ts";
 import { spokenReadings } from "../src/audio.ts";
 import { charReadings } from "../src/char-readings.ts";
 import { ERRATUM_KINDS, parseErrata, type Erratum } from "../src/errata.ts";
 import { fingerprint } from "../src/fingerprint.ts";
-import { branchesOf, buildHistory, changedFields, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsBack, unpublishedIn, type HistoryStep } from "../src/history.ts";
+import { branchesOf, buildHistory, changedFields, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsBack, unpublishedIn, wordingsApart, type HistoryStep } from "../src/history.ts";
 import { mentionGloss, newExamples, splitGloss } from "../src/gloss.ts";
 import { hanziNote, hasAll } from "../src/hanzi-notes.ts";
-import { editions, editionYears, linkSnapshots, previousState } from "../src/link.ts";
+import { editions, editionYears, linkSnapshots, previousState, readOverrides } from "../src/link.ts";
 import { conceptKey, groupConcepts, parseIds, splitByWord, wordKey } from "../src/merge.ts";
+import { packIndex, unpackIndex, type PackedIndex } from "../src/pack-index.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
 import { readSnapshot, readSources, snapshotYears } from "../src/snapshots.ts";
 import { parseTsv } from "../src/tsv.ts";
@@ -106,7 +108,8 @@ const entries = snapshots.get(Number(year))!;
 const editionEntries = editions(snapshots);
 const yearsOf = editionYears(editionEntries);
 if (yearsOf.get(Number(year))!.length > 1) throw new Error(`the latest edition must be one year (src/model.ts EDITIONS): ${yearsOf.get(Number(year))!.join("+")}`);
-const linked = linkSnapshots(editionEntries);
+const overrides = parseTsv<"dialect" | "from" | "from_hanzi" | "to" | "to_hanzi">(readFileSync(join(ROOT, "data/mapping/link-overrides.tsv"), "utf8"));
+const linked = linkSnapshots(editionEntries, readOverrides(overrides, editionEntries));
 const sound = sameSound(snapshots);
 const sources = readSources(SNAP, year);
 /** fields some year's list does not publish (111 高級: translations), not changes in 異動紀錄 */
@@ -434,6 +437,8 @@ concepts.forEach((c, ci) => {
 // or a merge; and any earlier wording the latest entry writes with other hanzi, read the same
 // (rewrittenForms), whatever else changed. Hanzi the concept still has as a word of its own are left out.
 const oldHanziOf = new Map<string, OldHanzi>();
+/** those another dialect still has, of the dialects that changed them: "word ID|earlier hanzi" → row */
+const dialectOldOf = new Map<string, [number, string, number[]]>();
 for (const [e, steps] of history) {
   const { c } = conceptOfEntry.get(e)!;
   const current = new Set(c.words.map((w) => w.hanzi));
@@ -441,9 +446,14 @@ for (const [e, steps] of history) {
   const add = (old: string, now: string, i: number) => {
     const key = ids.get(wordKey(c.key, now));
     const id = key === undefined ? undefined : finalTarget(key);
-    if (id === undefined || !wordById.has(id) || current.has(old)) return;
-    const row = getOr(oldHanziOf, `${id}|${old}`, (): OldHanzi => [id, old, [], []]);
+    if (id === undefined || !wordById.has(id)) return;
     const d = dIdx.get(e.dialect)!;
+    if (current.has(old)) {
+      const ds = getOr(dialectOldOf, `${id}|${old}`, (): [number, string, number[]] => [id, old, []])[2];
+      if (!ds.includes(d) && !e.forms.some((f) => f.hanzi === old)) ds.push(d);
+      return;
+    }
+    const row = getOr(oldHanziOf, `${id}|${old}`, (): OldHanzi => [id, old, [], []]);
     if (!row[2].includes(d)) row[3][row[2].push(d) - 1] = 0;
     let at = i;
     let later: Entry;
@@ -470,6 +480,14 @@ const oldHanzi = [...oldHanziOf.values()]
     const order = ds.map((d, i) => [d, years[i]!] as const).sort((a, b) => a[0] - b[0]);
     return [id, old, order.map(([d]) => d), order.map(([, y]) => y)];
   });
+
+const dialectOldHanzi = [...dialectOldOf.values()].filter(([id, old, ds]) => ds.length && wordById.get(id)![1] !== old);
+
+// Hanzi of them the latest words no longer have but several examples do.
+const inWords = new Set(words.flatMap((w) => [w[1], ...w[4].map(([, h]) => h)]).flatMap((h) => [...h]));
+const inExamples = new Map<string, number>();
+for (const x of examples.values()) for (const c of new Set(x[2])) inExamples.set(c, (inExamples.get(c) ?? 0) + 1);
+const exampleHanzi = [...new Set(oldHanzi.flatMap((r) => [...r[1]]))].filter((c) => !inWords.has(c) && (inExamples.get(c) ?? 0) > 1).join("");
 
 // Words only a gloss names, with more said of them there: that is their gloss (甘甘: 來自「甘」詞條，強調甘的滋味。).
 const mentionGlosses = words.flatMap((w): [number, string][] => {
@@ -499,8 +517,13 @@ for (const c of concepts) {
 }
 
 // 歷年用字: the hanzi each edition's words and wordings swapped against the lists before it, whether
-// or not the latest lists still have the word, the most words first.
-const hanziYears: HanziYear[] = [...linked].flatMap(([y, links]) => {
+// or not the latest lists still have the word, the most words first. Not those only of words of which
+// one of two wordings was left out (wordingsApart: 無幾多時【無一多時】).
+const apart = wordingsApart([...snapshots.values()].flat());
+/** two hanzi, sorted, some word was changed between */
+const pairOf = (p: string, q: string) => [p, q].sort().join("");
+const hanziPairs = new Set<string>();
+const allHanziYears: HanziYear[] = [...linked].flatMap(([y, links]) => {
   /** "old hanzi + new hanzi" → "earlier|later wording" → its row */
   const swaps = new Map<string, Map<string, HanziYear[3][number]>>();
   for (const l of links) {
@@ -515,6 +538,7 @@ const hanziYears: HanziYear[] = [...linked].flatMap(([y, links]) => {
         const row = getOr(getOr(swaps, p + q, () => new Map()), `${a}|${b}`, (): HanziYear[3][number] => [0, a, b, []]);
         row[0] ||= latestWord(l.to, b);
         if (!row[3].includes(d)) row[3].push(d);
+        if (!apart.has(`${l.to.dialect}|${a}|${b}`)) hanziPairs.add(pairOf(p, q));
       }
     }
   }
@@ -527,6 +551,10 @@ const hanziYears: HanziYear[] = [...linked].flatMap(([y, links]) => {
     })
     .sort((a, b) => b[3].length - a[3].length || a[1].localeCompare(b[1]));
 });
+const hanziYears = allHanziYears.filter(([, p, q]) => hanziPairs.has(pairOf(p, q)));
+/** pairs left out of it: a word's earlier writing with one is still found, its hanzi are not 舊用字 of each other */
+const notChanged = new Set(allHanziYears.map(([, p, q]) => pairOf(p, q)).filter((k) => !hanziPairs.has(k)));
+for (const row of oldHanzi) if (hanziSwaps(row[1], wordById.get(row[0])![1])?.some(([p, q]) => notChanged.has(pairOf(p, q)))) row[4] = 1;
 
 // Unicode 修正, from every edition's errata, and where the next edition's files have it right.
 const errataOf = new Map<Entry, Erratum[]>();
@@ -773,6 +801,8 @@ const index: SiteIndex = {
   errataYears,
   editions: [...yearsOf.values()],
   oldHanzi,
+  dialectOldHanzi,
+  exampleHanzi,
   mentionGlosses,
   hanziNotes: [...notesOfHanzi.values()],
   charFixes,
@@ -790,7 +820,9 @@ mkdirSync(join(OUT, "history"), { recursive: true });
 mkdirSync(join(OUT, "years"), { recursive: true });
 mkdirSync(join(OUT, "changes"), { recursive: true });
 for (const c of yearChanges) writeFileSync(join(OUT, "changes", `${c.year}.json`), JSON.stringify(c));
-writeFileSync(join(OUT, "index.json"), JSON.stringify(index));
+const packed = JSON.stringify(packIndex(index));
+if (!isDeepStrictEqual(unpackIndex(JSON.parse(packed) as PackedIndex), JSON.parse(JSON.stringify(index)))) throw new Error("index.json does not unpack to what was packed");
+writeFileSync(join(OUT, "index.json"), packed);
 writeFileSync(join(OUT, "chars.json"), JSON.stringify(chars));
 writeFileSync(join(OUT, "hanzi.json"), JSON.stringify(hanziYears));
 writeFileSync(join(OUT, "unicode.json"), JSON.stringify(unicode));

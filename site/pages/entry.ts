@@ -134,9 +134,9 @@ function oldWordingsHtml(x: IndexWord, d: number): string {
   const now = [...x[1]];
   return (oldHanzi.get(x[0]) ?? [])
     .filter(([, , ds]) => ds.includes(d))
-    .map(([, hanzi, ds, years]) => {
+    .map(([, hanzi, ds, years, another]) => {
       const c = now.find((y, i) => y !== [...hanzi][i])!;
-      return `<span class="form old">${oldHanziItem(hanzi, years[ds.indexOf(d)]!, c)}</span>`;
+      return `<span class="form old">${oldHanziItem(hanzi, years[ds.indexOf(d)]!, c, !!another)}</span>`;
     })
     .join("");
 }
