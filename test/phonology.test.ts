@@ -29,15 +29,14 @@ describe("parseSyllable", () => {
   });
 
   it("takes a final as written; what the book has in one row is 詔安's", () => {
-    for (const f of ["inn", "innd", "ee", "eeu", "oo", "ioo"]) {
+    for (const f of ["inn", "uainn", "ee", "eeu", "oo", "ioo"]) {
       expect(finalRow(f)?.spell, f).toBe(f);
       expect(finalRow(f)?.in, f).toEqual(["zhaoan"]);
     }
     expect(finalRow("inn")?.under).toBe("nn");
     expect(finalRow("ee")?.under).toBeUndefined();
     expect(hasSound(finalRow("o")!, "dabu")).toBe(true);
-    expect(finalRow("ing")).toBeUndefined();
-    expect(finalRow("ob")).toBeUndefined();
+    for (const f of ["ing", "ob", "innd", "uannd", "unnd"]) expect(finalRow(f), f).toBeUndefined();
   });
 
   it("groups the finals by how they end, those outside the book among them", () => {
