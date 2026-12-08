@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-const isRareHan = (cp: number) => (cp >= 0x3400 && cp <= 0x4dbf) || (cp >= 0x20000 && cp <= 0x3ffff);
+const RARE_HAN = /[\u{3400}-\u{4DBF}\u{20000}-\u{3FFFF}]/gu;
 
 /** Every rare hanzi in the .json, .jsonl and .tsv files under `dir`, as code points. */
 export function rareHanIn(dir: string): Set<number> {
@@ -15,10 +15,7 @@ export function rareHanIn(dir: string): Set<number> {
       const p = join(d, name);
       if (statSync(p).isDirectory()) walk(p);
       else if (/\.(jsonl?|tsv)$/.test(name)) {
-        for (const ch of readFileSync(p, "utf8")) {
-          const cp = ch.codePointAt(0)!;
-          if (isRareHan(cp)) out.add(cp);
-        }
+        for (const ch of readFileSync(p, "utf8").match(RARE_HAN) ?? []) out.add(ch.codePointAt(0)!);
       }
     }
   };

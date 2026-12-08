@@ -61,7 +61,7 @@
 
 ## 開發
 
-需要 Node.js 22（見 `.nvmrc`）。
+需要 Node.js 22.18 以上（見 `.nvmrc`）。
 
 ```sh
 npm install

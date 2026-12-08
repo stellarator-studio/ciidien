@@ -77,6 +77,7 @@ const sameReading = (a: Entry, b: Entry, tones = true) => {
 
 /** 0–1: twice the longest common subsequence over the summed lengths, punctuation ignored. */
 export function textSimilarity(a: string, b: string): number {
+  if (a === b) return 1;
   const norm = (s: string) => [...s.replace(/[\s。，、；：！？「」『』（）()…—．.,;:!?]/g, "")];
   const x = norm(a);
   const y = norm(b);

@@ -531,6 +531,7 @@ function dedupe(forms: Form[]): Form[] {
  */
 export function pinyinAlternatives(pinyin: string, length?: number, limit = Infinity): string[] {
   const syllables = (s: string) => s.trim().split(/\s+/).filter(Boolean);
+  if (!pinyin.includes("/")) return [syllables(pinyin).join(" ")]; // most of them
   const out = pinyin.split(" / ").flatMap((form) => {
     const whole = form.split("/").map(syllables);
     const n = whole[0]!.length;

@@ -278,6 +278,8 @@ describe("helpers", () => {
 
 describe("pinyinAlternatives", () => {
   it("expands per-syllable and whole-form alternatives, tones kept", () => {
+    expect(pinyinAlternatives(" ginˋ  zongˊ")).toEqual(["ginˋ zongˊ"]);
+    expect(pinyinAlternatives("")).toEqual([""]);
     expect(pinyinAlternatives("zuiˇ/zuiˊ muiˋ")).toEqual(["zuiˇ muiˋ", "zuiˊ muiˋ"]);
     expect(pinyinAlternatives("lo^ sid/lo^ siid")).toEqual(["lo^ sid", "lo^ siid"]);
     expect(pinyinAlternatives("nai eˋ / lai eˊ")).toEqual(["nai eˋ", "lai eˊ"]);

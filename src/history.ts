@@ -147,15 +147,17 @@ export function wordingsApart(entries: Iterable<Entry>): WordingsApart {
 }
 
 /**
- * The hanzi swapped line by line, when the texts have as many lines and each is the same or has
- * hanzi swapped; otherwise undefined.
+ * The hanzi swapped line by line, when the texts have as many lines and each is the same, typography
+ * aside, or has hanzi swapped; otherwise undefined.
  */
 function linesSwapped(a: string[], b: string[]): [string, string][] | undefined {
   if (a.length !== b.length) return undefined;
   const out: [string, string][] = [];
   for (let i = 0; i < a.length; i++) {
     if (a[i] === b[i]) continue;
-    const s = hanziSwaps(a[i]!, b[i]!);
+    const [x, y] = [typography(a[i]!), typography(b[i]!)];
+    if (x === y) continue;
+    const s = hanziSwaps(x, y);
     if (!s) return undefined;
     out.push(...s);
   }
@@ -239,12 +241,13 @@ export function replacedWords(linked: Map<number, Link[]>): Set<Entry> {
  */
 export function changedFields(earlier: Entry, later: Entry, sound?: SameSound, unpublished?: Unpublished, replaced?: Set<Entry>): [number, ChangeKind][] {
   const out: [number, ChangeKind][] = [];
+  if (HISTORY_FIELDS.every((f) => fieldValue(earlier, f) === fieldValue(later, f))) return out; // most entries
   const same = (f: HistoryField) => {
     const a = fieldValue(earlier, f);
     const b = fieldValue(later, f);
     return a === b || sameButFormat(f, a, b) || (f === "category" && categoryName(a) === categoryName(b));
   };
-  const lines = (e: Entry, f: "text" | "translation") => e.examples.map((x) => typography(x[f]));
+  const lines = (e: Entry, f: "text" | "translation") => e.examples.map((x) => x[f]);
   const another = headHanzi(earlier) !== headHanzi(later) && (replaced?.has(later) || later.forms.some((f) => f.hanzi === headHanzi(earlier)));
   const headSwaps = same("pinyin") && !another ? hanziSwaps(typography(earlier.raw.headword), typography(later.raw.headword)) : undefined;
   const headSet = new Set((headSwaps ?? []).map(([p, q]) => p + q));
@@ -340,14 +343,18 @@ export function stepsBack(
   return out;
 }
 
+/** The steps back of every year (stepsBack). */
+export function stepsByYear(linked: Map<number, Link[]>, sound?: SameSound, unpublished?: Unpublished, replaced = replacedWords(linked)): Map<number, Map<Entry, HistoryStep[]>> {
+  return new Map([...linked].map(([y, links]) => [y, stepsBack(links, sound, unpublished, replaced)]));
+}
+
 /**
  * The earlier versions of an entry of any year, newest first, each linked to the version it became.
- * Every year is linked to the state just before it (`linkSnapshots`).
+ * Every year is linked to the state just before it (`linkSnapshots`). `steps`: stepsByYear of them, when
+ * there already.
  */
-export function buildHistory(linked: Map<number, Link[]>, sound?: SameSound, unpublished?: Unpublished): (e: Entry) => HistoryStep[] {
-  const replaced = replacedWords(linked);
-  const back = new Map<Entry, HistoryStep[]>();
-  for (const links of linked.values()) for (const [e, steps] of stepsBack(links, sound, unpublished, replaced)) back.set(e, steps);
+export function buildHistory(linked: Map<number, Link[]>, sound?: SameSound, unpublished?: Unpublished, steps = stepsByYear(linked, sound, unpublished)): (e: Entry) => HistoryStep[] {
+  const back = new Map([...steps.values()].flatMap((m) => [...m]));
   return (e) => {
     const steps: HistoryStep[] = [];
     const walk = (later: Entry, parent: number) => {

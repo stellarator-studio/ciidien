@@ -7,7 +7,7 @@
   "homepage": "https://stellarator-studio.github.io/ciidien/",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   },
   "scripts": {
     "fetch-raw": "python3 -I scripts/fetch-raw.py",
@@ -15,7 +15,7 @@
     "font": "tsx scripts/build-font.ts",
     "char-readings": "tsx scripts/char-readings.ts",
     "audio-segments": "tsx scripts/audio-segments.ts",
-    "site-data": "tsx scripts/build-site-data.ts",
+    "site-data": "node scripts/build-site-data.ts",
     "dev": "npm run site-data && vite site",
     "build": "npm run site-data && vite build site && tsx scripts/build-pages.ts && tsx scripts/build-offline.ts",
     "preview": "vite preview site",
