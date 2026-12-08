@@ -3,9 +3,9 @@
  * the snapshots go, with the fields that changed at each step.
  */
 import { getOr, pushTo } from "./collections.ts";
-import { linkSnapshots } from "./link.ts";
+import { linkSnapshots, type Link } from "./link.ts";
 import { categoryName, headHanzi, type Entry, type Form, type SourceFile, type UnpublishedField } from "./model.ts";
-import { hanziLength, pinyinAlternatives, PRIVATE_USE } from "./notation.ts";
+import { hanziLength, pinyinAlternatives, PRIVATE_USE, toneless } from "./notation.ts";
 
 /** Fields compared between an entry and the earlier one it continues (index = field number on the site). */
 export const HISTORY_FIELDS = ["headword", "pinyin", "gloss", "examples", "translations", "pos", "category", "note"] as const;
@@ -180,15 +180,43 @@ export function sameSound(snapshots: Map<number, Entry[]>): SameSound {
 }
 
 /**
+ * The entries whose headword became another word while the reading was left as it was, which the lists
+ * after it put right: 109 詔安 弇密密 kem^ sedˊ sedˊ, 弇塞塞 before and 弇密密 kem^ meedˋ meedˋ after. They did
+ * not change the hanzi of a word (更改用字). The syllables of the swapped hanzi must come to begin otherwise
+ * (sed → meed, not 重 cung → chung).
+ */
+export function replacedWords(linked: Map<number, Link[]>): Set<Entry> {
+  const next = new Map<Entry, Entry>();
+  for (const links of linked.values()) for (const l of links) if (!l.merged && !l.split) next.set(l.from, l.to);
+  const main = (e: Entry) => (e.forms[0] ? pinyinAlternatives(e.forms[0].pinyin, hanziLength(e.forms[0].hanzi)).map((r) => toneless(r).split(" ")) : []);
+  const out = new Set<Entry>();
+  for (const [from, to] of next) {
+    const was = [...headHanzi(from)];
+    const now = [...headHanzi(to)];
+    if (!hanziSwaps(was.join(""), now.join(""))) continue;
+    const at = now.flatMap((c, i) => (c === was[i] ? [] : [i]));
+    const read = main(to);
+    for (let e = next.get(to); e && headHanzi(e) === headHanzi(to); e = next.get(e)) {
+      const later = main(e);
+      if (!later.length || !read.length) continue;
+      if (later.every((r) => read.every((s) => r.length === now.length && s.length === now.length && at.every((i) => r[i]![0] !== s[i]![0])))) out.add(to);
+    }
+  }
+  return out;
+}
+
+/**
  * [field number, kind] for each field that differs. A headword whose main hanzi stays and whose
- * other wordings change is 0. 更改用字 (4): a headword read the same with some hanzi swapped;
+ * other wordings change is 0. 更改用字 (4): a headword read the same with some hanzi swapped, unless
+ * it is another word (`replaced`: replacedWords) or one of the entry's wordings put first (還福（完福） →
+ * 完福（還福）);
  * examples with hanzi swapped while the headword stays or is only swapped too (a word written anew
  * changes its examples with it), each swap the headword's or between hanzi read the same
  * (`sound`; without it any swap); translations with the same swaps as the headword or examples
  * (舀一杓水 → 舀一勺水 in both). A field either list does not publish (`unpublished`) is 5, one that
  * differs in spacing or punctuation only 6; a category whose name stays did not change.
  */
-export function changedFields(earlier: Entry, later: Entry, sound?: SameSound, unpublished?: Unpublished): [number, ChangeKind][] {
+export function changedFields(earlier: Entry, later: Entry, sound?: SameSound, unpublished?: Unpublished, replaced?: Set<Entry>): [number, ChangeKind][] {
   const out: [number, ChangeKind][] = [];
   const same = (f: HistoryField) => {
     const a = fieldValue(earlier, f);
@@ -196,7 +224,8 @@ export function changedFields(earlier: Entry, later: Entry, sound?: SameSound, u
     return a === b || sameButFormat(f, a, b) || (f === "category" && categoryName(a) === categoryName(b));
   };
   const lines = (e: Entry, f: "text" | "translation") => e.examples.map((x) => typography(x[f]));
-  const headSwaps = same("pinyin") ? hanziSwaps(typography(earlier.raw.headword), typography(later.raw.headword)) : undefined;
+  const another = headHanzi(earlier) !== headHanzi(later) && (replaced?.has(later) || later.forms.some((f) => f.hanzi === headHanzi(earlier)));
+  const headSwaps = same("pinyin") && !another ? hanziSwaps(typography(earlier.raw.headword), typography(later.raw.headword)) : undefined;
   const headSet = new Set((headSwaps ?? []).map(([p, q]) => p + q));
   const exSwaps = same("headword") || headSwaps ? linesSwapped(lines(earlier, "text"), lines(later, "text")) : undefined;
   const exSound = exSwaps?.every(([p, q]) => headSet.has(p + q) || !sound || sound(later.dialect, p, q));
@@ -225,6 +254,34 @@ export interface HistoryStep {
   /** Merged into its successor, which continues another earlier entry first. */
   merged: boolean;
   changes: [number, ChangeKind][];
+  /** The other entries it was split into, if any. */
+  split?: Entry[];
+  /** Its successor was split off from it: it goes on first as another entry (Link.split). */
+  offshoot?: true;
+}
+
+/** The steps back from the later entry of each link (their parent -1), its main line first. */
+export function stepsBack(
+  links: Link[],
+  sound?: SameSound,
+  unpublished?: Unpublished,
+  replaced?: Set<Entry>,
+): Map<Entry, HistoryStep[]> {
+  const into = new Map<Entry, Entry[]>();
+  for (const l of links) pushTo(into, l.from, l.to);
+  const out = new Map<Entry, HistoryStep[]>();
+  for (const l of links) {
+    const others = into.get(l.from)!.filter((e) => e !== l.to);
+    pushTo(out, l.to, {
+      entry: l.from,
+      parent: -1,
+      merged: l.merged,
+      changes: changedFields(l.from, l.to, sound, unpublished, replaced),
+      ...(others.length ? { split: others } : {}),
+      ...(l.split ? { offshoot: true as const } : {}),
+    });
+  }
+  return out;
 }
 
 /**
@@ -238,17 +295,16 @@ export function buildHistory(
   unpublished?: Unpublished,
 ): Map<Entry, HistoryStep[]> {
   const years = [...snapshots.keys()].sort((a, b) => a - b);
-  const preds = new Map<Entry, { from: Entry; merged: boolean }[]>();
-  for (const links of linked.values()) {
-    for (const l of links) pushTo(preds, l.to, { from: l.from, merged: l.merged });
-  }
+  const replaced = replacedWords(linked);
+  const back = new Map<Entry, HistoryStep[]>();
+  for (const links of linked.values()) for (const [e, steps] of stepsBack(links, sound, unpublished, replaced)) back.set(e, steps);
   const out = new Map<Entry, HistoryStep[]>();
   for (const e of snapshots.get(years.at(-1)!) ?? []) {
     const steps: HistoryStep[] = [];
     const walk = (later: Entry, parent: number) => {
-      for (const p of preds.get(later) ?? []) {
-        steps.push({ entry: p.from, parent, merged: p.merged, changes: changedFields(p.from, later, sound, unpublished) });
-        walk(p.from, steps.length - 1);
+      for (const s of back.get(later) ?? []) {
+        steps.push({ ...s, parent });
+        walk(s.entry, steps.length - 1);
       }
     };
     walk(e, -1);

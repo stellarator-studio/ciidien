@@ -33,7 +33,7 @@ import { spokenReadings } from "../src/audio.ts";
 import { charReadings } from "../src/char-readings.ts";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
 import { fingerprint } from "../src/fingerprint.ts";
-import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, hanziSwaps, rewrittenForms, sameSound, unpublishedIn, type HistoryStep } from "../src/history.ts";
+import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsBack, unpublishedIn, type HistoryStep } from "../src/history.ts";
 import { editions, editionYears, linkSnapshots, previousState } from "../src/link.ts";
 import { groupConcepts, parseIds, splitByWord, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
@@ -57,6 +57,7 @@ import type {
   ExtraWord,
   SiteIndex,
   Snapshot,
+  SplitInto,
   SynonymRow,
   VarietyRow,
   YearChanges,
@@ -104,6 +105,8 @@ const sources = readSources(SNAP, year);
 /** fields some year's list does not publish (111 高級: translations), not changes in 異動紀錄 */
 const unpublished = unpublishedIn(new Map(years.map((y) => [Number(y), readSources(SNAP, y)])));
 const history = buildHistory(snapshots, linked, sound, unpublished);
+/** entries that became another word, read as the one before (not 更改用字) */
+const replaced = replacedWords(linked);
 const ids = new Map(parseIds(readFileSync(join(ROOT, "data/ids.tsv"), "utf8")).map((r) => [r.key, r.id]));
 const readTsv = (path: string) => parseTsv(readFileSync(join(ROOT, path), "utf8"));
 const aliases = readTsv("data/id-aliases.tsv").map((r): [number, number] => [Number(r.id), Number(r.same_as)]);
@@ -172,6 +175,7 @@ function packHistory(e: Entry, steps: HistoryStep[]): PackedHistoryStep[] {
       }),
       x.raw.headword === p.raw.headword ? null : x.raw.headword,
       x.raw.pinyin === p.raw.pinyin ? null : x.raw.pinyin,
+      s.split?.map((o): SplitInto => [o.level, o.code, headHanzi(o), latestWord(o, headHanzi(o))]) ?? null,
     ];
     const empty = (v: unknown, i: number) => v === null || (i === 4 && v === 0) || (i === 5 && Array.isArray(v) && !v.length);
     while (packed.length > 2 && empty(packed.at(-1), packed.length - 1)) packed.pop();
@@ -302,12 +306,7 @@ concepts.forEach((c, ci) => {
       x[1] |= 1 << dIdx.get(e.dialect)!;
     }
   }
-  const n = Math.floor(ci / CHUNK);
-  (chunks[n] ??= []).push(detail);
-  (historyChunks[n] ??= []).push([
-    c.entries.reduce((m, e) => m | (1 << dIdx.get(e.dialect)!), 0),
-    c.entries.map((e) => packHistory(e, history.get(e)!)),
-  ]);
+  (chunks[Math.floor(ci / CHUNK)] ??= []).push(detail);
 });
 
 // Errata of every edition; for the latest year, each linked to the word the entry has as headword.
@@ -370,7 +369,16 @@ for (const list of errata.values()) for (const e of list) if (e[9]) e[9] = final
 // its own hanzi there when the latest concept still has it (as headword or other wording), else
 // that entry's headword.
 const latestOf = new Map<Entry, Entry>();
-for (const [e, steps] of history) for (const s of steps) latestOf.set(s.entry, e);
+/** an earlier entry that was split: the one it goes on as first; only what was split off when that is gone */
+const offshootOf = new Map<Entry, Entry>();
+for (const [e, steps] of history) {
+  const off: boolean[] = [];
+  steps.forEach((s, i) => {
+    off[i] = !!s.offshoot || (s.parent >= 0 && off[s.parent]!);
+    (off[i] ? offshootOf : latestOf).set(s.entry, e);
+  });
+}
+for (const [x, e] of offshootOf) if (!latestOf.has(x)) latestOf.set(x, e);
 const conceptOfEntry = new Map(concepts.flatMap((c, ci) => c.entries.map((e) => [e, { c, ci }] as const)));
 const wordById = new Map(words.map((w) => [w[0], w]));
 const wordIds = new Set(wordById.keys());
@@ -384,6 +392,13 @@ const latestWord = (e: Entry, hanzi: string): number => {
   }
   return 0;
 };
+concepts.forEach((c, ci) => {
+  (historyChunks[Math.floor(ci / CHUNK)] ??= []).push([
+    c.entries.reduce((m, e) => m | (1 << dIdx.get(e.dialect)!), 0),
+    c.entries.map((e) => packHistory(e, history.get(e)!)),
+  ]);
+});
+
 // Earlier hanzi of the latest words: the main hanzi of the entries each headword continues through
 // 更改用字 only (hanzi swapped one for one, the reading kept), not through a headword written anew
 // or a merge; and any earlier wording the latest entry writes with other hanzi, read the same
@@ -423,9 +438,11 @@ const hanziYears: HanziYear[] = [...linked].flatMap(([y, links]) => {
   /** "old hanzi + new hanzi" → "earlier|later wording" → its row */
   const swaps = new Map<string, Map<string, HanziYear[3][number]>>();
   for (const l of links) {
+    if (l.split) continue;
     const forms = new Map(rewrittenForms(l.from, l.to));
     const [was, now] = [headHanzi(l.from), headHanzi(l.to)];
-    if (changedFields(l.from, l.to, sound, unpublished).some(([f, k]) => f === 0 && k === 4) && was !== now) forms.set(was, now);
+    if (replaced.has(l.to)) forms.delete(was);
+    if (changedFields(l.from, l.to, sound, unpublished, replaced).some(([f, k]) => f === 0 && k === 4) && was !== now) forms.set(was, now);
     const d = dIdx.get(l.to.dialect)!;
     for (const [a, b] of forms) {
       for (const [p, q] of hanziSwaps(a, b) ?? []) {
@@ -504,23 +521,20 @@ const yearLists: YearLists[] = [...yearsOf].slice(0, -1).map(([y, ys]) => {
 const publishedLists = new Map([...editionEntries].map(([y, es]) => [y, new Set(es.map((e) => `${e.level}|${e.dialect}`))]));
 /** earlier entry → the year that continues it */
 const takenIn = new Map<Entry, number>();
-for (const [y, links] of linked) for (const l of links) takenIn.set(l.from, y);
+for (const [y, links] of linked) for (const l of links) takenIn.set(l.from, y); // split or not, in one year
 /** The latest concept an entry continues in (is in), if any. */
 const latestConcept = (e: Entry) => {
   const l = e.year === Number(year) ? e : latestOf.get(e);
   return l && conceptOfEntry.get(l)!.ci;
 };
 const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
-  const steps = new Map<Entry, HistoryStep[]>();
-  for (const l of links) {
-    pushTo(steps, l.to, { entry: l.from, parent: -1, merged: l.merged, changes: changedFields(l.from, l.to, sound, unpublished) });
-  }
+  const steps = stepsBack(links, sound, unpublished, replaced);
   // New: the dialect's list of that level was published before (a list some year left out is not new).
   const coveredBefore = (e: Entry) => [...publishedLists].some(([z, ls]) => z < y && ls.has(`${e.level}|${e.dialect}`));
   const changed = (e: Entry) => {
     const ss = steps.get(e) ?? [];
     if (!ss.length) return coveredBefore(e);
-    return ss.length > 1 || ss.some((s) => s.merged || !stayed(s.entry, e) || s.changes.some(([, k]) => k !== 5));
+    return ss.length > 1 || ss.some((s) => s.merged || s.split || !stayed(s.entry, e) || s.changes.some(([, k]) => k !== 5));
   };
   // Entries from different codes were merged, though each stayed (from the old 初級).
   const merged = (es: Entry[]) => new Set(es.flatMap((e) => (steps.get(e) ?? []).map((s) => `${s.entry.level}|${s.entry.code}`))).size > 1;

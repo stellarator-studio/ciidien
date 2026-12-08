@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { conceptHistory, coveredBefore, type HistoryContext, type HistoryInput, type Version } from "../site/history.ts";
-import { changedFields, hanziSwaps, rewrittenForms, sameSound } from "../src/history.ts";
+import { changedFields, hanziSwaps, replacedWords, rewrittenForms, sameSound } from "../src/history.ts";
+import type { Link } from "../src/link.ts";
 import type { Entry } from "../src/model.ts";
 import type { SiteHistoryStep, Snapshot } from "../src/site-data.ts";
 
@@ -83,6 +84,17 @@ describe("changedFields", () => {
     expect(changedFields(withEx("好", "hoˋ", "異好。"), withEx("好", "hoˋ", "異好，"))).toEqual([[3, 6]]);
     expect(changedFields(withEx("好", "hoˋ", "異好。當好。"), withEx("好", "hoˋ", "異好。", "當好。"))[0]).toEqual([3, 6]);
     expect(changedFields(withEx("好", "hoˋ", "好。"), withEx("好", "hoˋ", "盡好。"))).toEqual([[3, 0]]);
+  });
+
+  it("does not count another word as 更改用字, though the reading was left or both wordings were there", () => {
+    const [was, stale, fixed] = [entry("弇塞塞", "kem^ sedˊ sedˊ"), entry("弇密密", "kem^ sedˊ sedˊ"), entry("弇密密", "kem^ meedˋ meedˋ")];
+    const link = (from: Entry, to: Entry): Link => ({ from, to, rule: "same place", kind: "same", merged: false });
+    const replaced = replacedWords(new Map([[109, [link(was, stale)]], [110, [link(stale, fixed)]]]));
+    expect([...replaced]).toEqual([stale]);
+    expect(changedFields(was, stale)).toEqual([[0, 4]]);
+    expect(changedFields(was, stale, undefined, undefined, replaced)).toEqual([[0, 3]]);
+    const both = (...hs: string[]): Entry => ({ ...entry(`${hs[0]}（${hs[1]}）`, "vanˇ fugˋ"), forms: hs.map((hanzi) => ({ hanzi, pinyin: "vanˇ fugˋ" })) });
+    expect(changedFields(both("還福", "完福"), both("完福", "還福"))[0]![1]).not.toBe(4);
   });
 
   it("marks a field the earlier list does not publish as 5, not added", () => {
@@ -171,6 +183,22 @@ describe("conceptHistory", () => {
     const high: SiteHistoryStep = [-1, 108, 4, "3-72", 0, [], ["頂香火", "x"]];
     expect(merge([[step("11-64")], [high]])).toEqual([["合併：108 年度・中高級 11-64（四縣）、高級 3-72（海陸）（無更動）", ["合併", "換級別"]]]);
     expect(merge([[step("11-63")], [high]])[0]![1]).toEqual(["合併", "換級別"]);
+  });
+
+  it("names the entries one was split into", () => {
+    const split: SiteHistoryStep = [-1, 108, 3, "11-64", 0, [], ["頂香火", "x"], [[3, "11-65", "插", 7]]];
+    const [item] = conceptHistory(input([[split]]), ctx).records[0]!.items;
+    expect(item!.subs).toContain("分割");
+    expect(text(item!.html)).toContain("11-65「插」");
+    expect(item!.html).toContain("w/7");
+  });
+
+  it("leaves another word's earlier versions to its own page", () => {
+    const other: SiteHistoryStep = [-1, 108, 3, "11-84", 0, [[0, 3]], ["弇塞塞", "y"]];
+    const c = input([[step("11-64")], [other]]);
+    const years = (word?: HistoryInput["word"]) => conceptHistory({ ...c, word }, ctx).links.map((l) => l.from.code);
+    expect(years()).toEqual(["11-64", "11-84"]);
+    expect(years({ forms: ["頂香火"], idOf: (h) => (h === "弇塞塞" ? 13898 : undefined) })).toEqual(["11-64"]);
   });
 });
 

@@ -33,6 +33,29 @@ describe("linkYears", () => {
     expect(r.removed).toEqual([]);
   });
 
+  it("links what was split off, by sense or wording, beside the entry it goes on as", () => {
+    const sense = linkYears(
+      [a("sixian", 1, "2-4", ["插"], "插；理會", "cabˋ")],
+      [b("sixian", 1, "2-4", ["插"], "理會", "cabˋ"), b("sixian", 1, "2-3", ["插"], "插", "cabˋ")],
+    );
+    expect(sense.links.map((l) => `${l.to.code} ${!!l.split}`).sort()).toEqual(["2-3 true", "2-4 false"]);
+    expect(sense.added).toEqual([]);
+    const wording = linkYears(
+      [a("sixian", 1, "18-1", ["臨時", "臨時及日"], "臨時", "limˇ siiˇ")],
+      [b("sixian", 1, "18-1", ["臨時"], "臨時", "limˇ siiˇ"), b("sixian", 1, "18-2", ["臨時及日"], "臨時", "y")],
+    );
+    expect(wording.links.filter((l) => l.split).map((l) => l.to.code)).toEqual(["18-2"]);
+  });
+
+  it("does not take a new word alike at the same code for one that is elsewhere", () => {
+    const r = linkYears(
+      [a("dabu", 4, "2-12", ["死苦", "苦極極"], "味道極苦", "k")],
+      [b("dabu", 4, "2-12", ["死酸"], "味道極酸", "s"), b("dabu", 4, "2-13", ["苦極極", "死苦"], "味道極苦", "kk")],
+    );
+    expect(r.links.map((l) => l.to.code)).toEqual(["2-13"]);
+    expect(r.added.map((e) => e.code)).toEqual(["2-12"]);
+  });
+
   it("does not link a code reused by another word", () => {
     const r = linkYears([a("sixian", 2, "8-34", ["被"], "被子（統稱）", "pi")], [b("sixian", 2, "8-34", ["飯糝"], "飯粒。", "fan sam"), b("sixian", 1, "7-84", ["被"], "被子", "pi")]);
     expect(r.links.map(show)).toEqual(["2/8-34 被 → 1/7-84 被 moved (same word)"]);

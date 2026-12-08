@@ -51,13 +51,14 @@ import { here, navigate } from "../route.ts";
  * entry page and the 異動紀錄 page. With the concept's details the record says what changed in each
  * field; without (`dialects` only, to sort the 異動紀錄 page) it names the fields.
  */
-function historyInput(ci: number, packed: PackedHistoryStep[][], entries: DetailEntry[] | number[]): HistoryInput {
+function historyInput(ci: number, packed: PackedHistoryStep[][], entries: DetailEntry[] | number[], word?: HistoryInput["word"]): HistoryInput {
   const [level, code, cat] = idx.concepts[ci]!;
   const detail = entries.length > 0 && typeof entries[0] !== "number";
   return {
     level,
     code,
     detail,
+    word,
     entries: entries.map((e, j) => {
       const version: Version =
         typeof e === "number"
@@ -582,8 +583,9 @@ export async function renderEntry(id: number, at?: number) {
   // Each list entry with what changed there against the lists before it (none for the other
   // wordings' concepts: their records are on their own entry pages), the timeline at the left.
   const hctx = historyContext();
+  const forms = [w[1], ...(oldHanzi.get(id) ?? []).map((r) => r[1])];
   const past = historyHtml(
-    cis.map((ci, k) => historyInput(ci, histories[k]!, details[k]!)),
+    cis.map((ci, k) => historyInput(ci, histories[k]!, details[k]!, { forms, idOf: (h) => conceptWord([ci], h)?.[0] })),
     hctx,
   );
   const sourceItem = (ci: number, detail: DetailEntry[], note: string, withRecord: boolean) => {
