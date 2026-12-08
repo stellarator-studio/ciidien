@@ -19,9 +19,11 @@ export interface OldHanziTable {
   before: Map<string, HanziChange[]>;
   /** hanzi the latest lists write in some word or wording */
   inUse: Set<string>;
+  /** others the latest examples write (型) */
+  inExamples: Set<string>;
 }
 
-export function oldHanziTable(index: Pick<SiteIndex, "words" | "oldHanzi" | "extraWords">): OldHanziTable {
+export function oldHanziTable(index: Pick<SiteIndex, "words" | "oldHanzi" | "extraWords"> & Partial<Pick<SiteIndex, "exampleHanzi">>): OldHanziTable {
   const hanziOf = new Map(index.words.map((w) => [w[0], w[1]]));
   const pairs = new Map<string, { old: string; now: string; words: Set<number>; year: number }>();
   for (const [id, hanzi, , years, another] of index.oldHanzi) {
@@ -47,7 +49,7 @@ export function oldHanziTable(index: Pick<SiteIndex, "words" | "oldHanzi" | "ext
   const inUse = new Set<string>();
   for (const w of index.words) for (const h of [w[1], ...w[4].map(([, x]) => x)]) for (const c of h) inUse.add(c);
   for (const [, h] of index.extraWords ?? []) for (const c of h) inUse.add(c);
-  return { now, before, inUse };
+  return { now, before, inUse, inExamples: new Set(index.exampleHanzi) };
 }
 
 /**

@@ -30,11 +30,12 @@ const presentOf = (t: Token) => presentWritings(t, hanziChanges(), (id) => words
 const fixCodes = (text: string) => [...new Set([...fixesIn(text, charFixes()).keys()].map((i) => codePoint(String.fromCodePoint(text.codePointAt(i)!))))].map((c) => `<code>${c}</code>`).join(" ");
 
 /** The text again, each word marked with its level; drawn under the transparent-background textarea. */
-function backdropHtml(tokens: Token[], cur: number): string {
+function backdropHtml(tokens: Token[], cur: number, olds: OldWriting[]): string {
+  const oldAt = new Set(olds.flatMap((o) => o.at.map(([start]) => start)));
   const html = tokens
     .map((t, i) => {
       if (t.kind === "text") return esc(t.text);
-      const cls = `${t.kind === "word" ? levelClass(t.level) : "unk"}${presentOf(t).length ? " old" : ""}`;
+      const cls = `${t.kind === "word" ? levelClass(t.level) : "unk"}${oldAt.has(t.start) ? " old" : ""}`;
       return `<mark class="${cls}${i === cur ? " cur" : ""}" data-i="${i}">${esc(t.text)}</mark>`;
     })
     .join("");
@@ -205,8 +206,8 @@ export function renderAnalyze() {
     const ds = selectedDialects();
     tokens = analyze(ta.value, lexiconFor(ds), charFixes());
     cur = -1;
-    backdrop.innerHTML = backdropHtml(tokens, cur);
     olds = oldWritings(tokens, hanziChanges(), (id) => wordsById.get(id)?.[1]);
+    backdrop.innerHTML = backdropHtml(tokens, cur, olds);
     old.innerHTML = oldWritingsHtml(olds, before?.places ?? 0);
     ta.scrollTop = 0;
     card.innerHTML = "";

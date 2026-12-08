@@ -290,6 +290,11 @@ export function lexiconFor(ds: Set<number>): Lexicon {
       const level = w && mine.length ? levelIn(w, new Set(mine)) : undefined;
       if (level !== undefined) words.push({ id, hanzi, level, old: true });
     }
+    // Those other dialects still write (饒平 已, 異 before), when every dialect chosen changed them.
+    for (const [id, hanzi, olds] of idx.dialectOldHanzi) {
+      const level = ds.size && [...ds].every((d) => olds.includes(d)) ? levelIn(wordsById.get(id)!, ds) : undefined;
+      if (level !== undefined) words.push({ id, hanzi, level, old: true });
+    }
     // Words this site adds, in their dialects.
     for (const [id, hanzi, eds] of idx.extraWords ?? []) if (!ds.size || eds.some((d) => ds.has(d))) words.push({ id, hanzi, level: SUPPLEMENT });
     // Phrases with a set split; one kept whole is a word of other dialects' lists that these use too (平常時, on 大埔's).

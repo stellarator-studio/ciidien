@@ -154,6 +154,13 @@ export interface SiteIndex {
   editions: number[][];
   /** words written with other hanzi in earlier years (OldHanzi), by word ID */
   oldHanzi: OldHanzi[];
+  /**
+   * [word ID, earlier hanzi, dialect indices]: earlier hanzi that other dialects still write the concept with, so
+   * not in oldHanzi (饒平 已, 異 before 114; 四縣 still has 異). Earlier ones only in those dialects' texts.
+   */
+  dialectOldHanzi: [number, string, number[]][];
+  /** hanzi of oldHanzi in no word now, which the latest examples do write (轉型; 猴型 is 猴形): not earlier ones by themselves */
+  exampleHanzi: string;
   /** [word ID, gloss] of the words only named in a gloss that says more of them (src/gloss.ts mentionGloss), instead of their concept's */
   mentionGlosses: [number, string][];
   /** what 備註 say of single hanzi */

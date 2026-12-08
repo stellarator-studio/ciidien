@@ -435,6 +435,8 @@ concepts.forEach((c, ci) => {
 // or a merge; and any earlier wording the latest entry writes with other hanzi, read the same
 // (rewrittenForms), whatever else changed. Hanzi the concept still has as a word of its own are left out.
 const oldHanziOf = new Map<string, OldHanzi>();
+/** those another dialect still has, of the dialects that changed them: "word ID|earlier hanzi" → row */
+const dialectOldOf = new Map<string, [number, string, number[]]>();
 for (const [e, steps] of history) {
   const { c } = conceptOfEntry.get(e)!;
   const current = new Set(c.words.map((w) => w.hanzi));
@@ -442,9 +444,14 @@ for (const [e, steps] of history) {
   const add = (old: string, now: string, i: number) => {
     const key = ids.get(wordKey(c.key, now));
     const id = key === undefined ? undefined : finalTarget(key);
-    if (id === undefined || !wordById.has(id) || current.has(old)) return;
-    const row = getOr(oldHanziOf, `${id}|${old}`, (): OldHanzi => [id, old, [], []]);
+    if (id === undefined || !wordById.has(id)) return;
     const d = dIdx.get(e.dialect)!;
+    if (current.has(old)) {
+      const ds = getOr(dialectOldOf, `${id}|${old}`, (): [number, string, number[]] => [id, old, []])[2];
+      if (!ds.includes(d) && !e.forms.some((f) => f.hanzi === old)) ds.push(d);
+      return;
+    }
+    const row = getOr(oldHanziOf, `${id}|${old}`, (): OldHanzi => [id, old, [], []]);
     if (!row[2].includes(d)) row[3][row[2].push(d) - 1] = 0;
     let at = i;
     let later: Entry;
@@ -471,6 +478,14 @@ const oldHanzi = [...oldHanziOf.values()]
     const order = ds.map((d, i) => [d, years[i]!] as const).sort((a, b) => a[0] - b[0]);
     return [id, old, order.map(([d]) => d), order.map(([, y]) => y)];
   });
+
+const dialectOldHanzi = [...dialectOldOf.values()].filter(([id, old, ds]) => ds.length && wordById.get(id)![1] !== old);
+
+// Hanzi of them the latest words no longer have but several examples do.
+const inWords = new Set(words.flatMap((w) => [w[1], ...w[4].map(([, h]) => h)]).flatMap((h) => [...h]));
+const inExamples = new Map<string, number>();
+for (const x of examples.values()) for (const c of new Set(x[2])) inExamples.set(c, (inExamples.get(c) ?? 0) + 1);
+const exampleHanzi = [...new Set(oldHanzi.flatMap((r) => [...r[1]]))].filter((c) => !inWords.has(c) && (inExamples.get(c) ?? 0) > 1).join("");
 
 // Words only a gloss names, with more said of them there: that is their gloss (甘甘: 來自「甘」詞條，強調甘的滋味。).
 const mentionGlosses = words.flatMap((w): [number, string][] => {
@@ -784,6 +799,8 @@ const index: SiteIndex = {
   errataYears,
   editions: [...yearsOf.values()],
   oldHanzi,
+  dialectOldHanzi,
+  exampleHanzi,
   mentionGlosses,
   hanziNotes: [...notesOfHanzi.values()],
   charFixes,

@@ -20,6 +20,8 @@ beforeAll(async () => {
   const index = {
     words,
     oldHanzi: [],
+    dialectOldHanzi: [],
+    exampleHanzi: "",
     hanziNotes: [],
     mentionGlosses: [],
     varieties: { 3: VARIETIES.raoping },
