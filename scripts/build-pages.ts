@@ -14,7 +14,8 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { ExtraWord, IndexWord, SiteIndex } from "../src/site-data.ts";
+import { unpackIndex, type PackedIndex } from "../src/pack-index.ts";
+import type { ExtraWord, IndexWord } from "../src/site-data.ts";
 import { esc, linesHtml } from "../site/html.ts";
 
 const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
@@ -26,7 +27,7 @@ const SITE = pkg.homepage.endsWith("/") ? pkg.homepage : `${pkg.homepage}/`;
 const BASE = new URL(SITE).pathname;
 const SITE_NAME = "植碘 ciidien";
 
-const idx = JSON.parse(readFileSync(join(DATA, "index.json"), "utf8")) as SiteIndex;
+const idx = unpackIndex(JSON.parse(readFileSync(join(DATA, "index.json"), "utf8")) as PackedIndex);
 /** hanzi → [dialect, variety, reading, word IDs][] (site/sounds.ts) */
 const chars = JSON.parse(readFileSync(join(DATA, "chars.json"), "utf8")) as Record<string, [number, number, string, number[]][]>;
 // Without the tags this script adds, in case index.html already has them (run again without vite build).

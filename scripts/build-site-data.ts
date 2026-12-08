@@ -1,7 +1,7 @@
 /**
  * data/ (latest snapshot + ids.tsv) → site/public/data/
  *
- *   index.json            search index: concepts and merged words
+ *   index.json            search index: concepts and merged words (packed, src/pack-index.ts)
  *   concepts/<n>.json     entry details, CHUNK concepts per file
  *   examples.json         every example sentence once, for searching them
  *   errata/<year>.json    the source fixes of each edition (src/model.ts EDITIONS, under its last year)
@@ -29,6 +29,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { getOr, pushTo } from "../src/collections.ts";
 import { spokenReadings } from "../src/audio.ts";
 import { charReadings } from "../src/char-readings.ts";
@@ -39,6 +40,7 @@ import { mentionGloss, newExamples, splitGloss } from "../src/gloss.ts";
 import { hanziNote, hasAll } from "../src/hanzi-notes.ts";
 import { editions, editionYears, linkSnapshots, previousState, readOverrides } from "../src/link.ts";
 import { conceptKey, groupConcepts, parseIds, splitByWord, wordKey } from "../src/merge.ts";
+import { packIndex, unpackIndex, type PackedIndex } from "../src/pack-index.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
 import { readSnapshot, readSources, snapshotYears } from "../src/snapshots.ts";
 import { parseTsv } from "../src/tsv.ts";
@@ -818,7 +820,9 @@ mkdirSync(join(OUT, "history"), { recursive: true });
 mkdirSync(join(OUT, "years"), { recursive: true });
 mkdirSync(join(OUT, "changes"), { recursive: true });
 for (const c of yearChanges) writeFileSync(join(OUT, "changes", `${c.year}.json`), JSON.stringify(c));
-writeFileSync(join(OUT, "index.json"), JSON.stringify(index));
+const packed = JSON.stringify(packIndex(index));
+if (!isDeepStrictEqual(unpackIndex(JSON.parse(packed) as PackedIndex), JSON.parse(JSON.stringify(index)))) throw new Error("index.json does not unpack to what was packed");
+writeFileSync(join(OUT, "index.json"), packed);
 writeFileSync(join(OUT, "chars.json"), JSON.stringify(chars));
 writeFileSync(join(OUT, "hanzi.json"), JSON.stringify(hanziYears));
 writeFileSync(join(OUT, "unicode.json"), JSON.stringify(unicode));

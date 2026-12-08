@@ -5,6 +5,7 @@
  */
 import { fixChars, type CharFixes } from "../src/char-fixes.ts";
 import { getOr, pushTo } from "../src/collections.ts";
+import { unpackIndex, type PackedIndex } from "../src/pack-index.ts";
 import { SYNONYM_BIT, type DetailChunk, type ExtraWord, type DetailEntry, type HistoryBranch, type HistoryChunk, type IndexWord, type OldHanzi, type PackedHistoryStep, type SiteExample, type SiteHanziNote, type SiteIndex, type YearLists } from "../src/site-data.ts";
 import { makeLexicon, type HomographRule, type LexWord, type Lexicon } from "./analyze.ts";
 import type { HistoryContext } from "./history.ts";
@@ -89,7 +90,7 @@ export function cachedOnce<V>(load: () => Promise<V>): () => Promise<V> {
 
 /** Loads index.json and builds the lookups on it. */
 export async function loadIndex(): Promise<void> {
-  idx = await fetchData<SiteIndex>("index.json");
+  idx = unpackIndex(await fetchData<PackedIndex>("index.json"));
   for (const w of idx.words) {
     wordsById.set(w[0], w);
     for (const ci of conceptsOf(w)) pushTo(wordsByConcept, ci, w);

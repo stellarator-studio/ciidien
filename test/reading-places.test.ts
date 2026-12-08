@@ -1,7 +1,8 @@
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadIndex, readingPlaces, wordsById } from "../site/data.ts";
 import { VARIETIES } from "../src/model.ts";
-import type { IndexWord } from "../src/site-data.ts";
+import { packIndex } from "../src/pack-index.ts";
+import type { IndexWord, SiteIndex } from "../src/site-data.ts";
 
 const words: IndexWord[] = [
   // 115 高級 5-15: 饒平 漕大雨【漕大雨／倒大雨】
@@ -18,6 +19,8 @@ const words: IndexWord[] = [
 beforeAll(async () => {
   vi.stubGlobal("__APP_BUILD__", "test");
   const index = {
+    dialects: [],
+    concepts: [],
     words,
     oldHanzi: [],
     dialectOldHanzi: [],
@@ -28,7 +31,7 @@ beforeAll(async () => {
     varietyRows: [[0, 3, 2, 2, "co tai vu^", 0], [0, 3, 4, 1, "do^ tai vu^", 1], [1, 3, 4, 3, "linˇ", 1], [1, 3, 6, 4, "gab", 1], [1, 3, 2, 6, "po^ piang", 1]],
     synonymRows: [[1, 3, 1, 5, "iedˋ"], [1, 3, 2, 5, "iedˋ"]],
   };
-  vi.stubGlobal("fetch", async () => new Response(JSON.stringify(index)));
+  vi.stubGlobal("fetch", async () => new Response(JSON.stringify(packIndex(index as unknown as SiteIndex))));
   await loadIndex();
   vi.unstubAllGlobals();
 });
