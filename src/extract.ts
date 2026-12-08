@@ -1,7 +1,7 @@
 /** Turn 客委會 vocabulary sheets into normalised entries. */
 import { glossMentions } from "./gloss.ts";
 import { DIALECTS, LEVELS, type DialectId, type Entry, type Example, type Issue, type Level, type UnpublishedField } from "./model.ts";
-import { parseForms, PRIVATE_USE, type ParseOptions } from "./notation.ts";
+import { isPrivateUse, parseForms, PRIVATE_USE, type ParseOptions } from "./notation.ts";
 import type { Sheet } from "./raw/spreadsheet.ts";
 
 export type Field =
@@ -154,6 +154,8 @@ export function pairExamples(examples: string, translations: string, issues: str
 export type PuaMap = Map<string, string>;
 
 const PUA = new RegExp(`[${PRIVATE_USE}]`, "gu");
+/** Private-use characters and the blocks of compatibility ideographs (a few of which are unified ones: NFC keeps them). */
+const REPLACED = new RegExp(`[${PRIVATE_USE}\\u{F900}-\\u{FAFF}\\u{2F800}-\\u{2FA1F}]`, "gu");
 
 function cleaner(pua: PuaMap) {
   return (s: string | undefined) =>
@@ -223,8 +225,8 @@ export function matchFullStop(text: string, translation: string): [string, strin
   return a ? [text, fix(translation)] : [fix(text), translation];
 }
 
-/** A private-use character of the source replaced by data/mapping/pua.tsv, in one cell of an entry. */
-export interface PrivateUseHit {
+/** A character of the source replaced by another of Unicode, in one cell of an entry: private-use (data/mapping/pua.tsv) or compatibility ideograph. */
+export interface ReplacedChar {
   code: string;
   field: Field;
   char: string;
@@ -233,8 +235,8 @@ export interface PrivateUseHit {
 export interface SheetResult {
   entries: Entry[];
   issues: Issue[];
-  /** private-use characters found in the entries' cells */
-  privateUse: PrivateUseHit[];
+  /** private-use characters and compatibility ideographs found in the entries' cells */
+  replaced: ReplacedChar[];
   skipped?: string;
   /** fields the sheet has no column for */
   unpublished?: UnpublishedField[];
@@ -283,11 +285,11 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
   const dialect = sheetDialect(sheet.name) ?? sheetDialect(file);
   const headerRow = sheet.rows.findIndex((r) => r.some((c) => headerField(c) === "code"));
   if (headerRow < 0 || level === undefined || dialect === undefined) {
-    return { entries: [], issues, privateUse: [], skipped: `no header/level/dialect (level=${level}, dialect=${dialect})` };
+    return { entries: [], issues, replaced: [], skipped: `no header/level/dialect (level=${level}, dialect=${dialect})` };
   }
   const header = sheet.rows[headerRow]!;
   if (INTERNAL_SHEET.test(sheet.name) || header.some((h) => INTERNAL_HEADER.test(h))) {
-    return { entries: [], issues, privateUse: [], skipped: "internal sheet (recording scripts or reviewers' notes)" };
+    return { entries: [], issues, replaced: [], skipped: "internal sheet (recording scripts or reviewers' notes)" };
   }
   const col = new Map<Field, number>();
   header.forEach((h, i) => {
@@ -296,7 +298,7 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
     else if (h.trim() && !f && !IGNORED_HEADER.test(h.replace(/\s+/g, ""))) issues.push({ where: `${file}#${sheet.name}`, kind: "unknown-header", detail: h });
   });
   if (!col.has("headword") || !col.has("pinyin")) {
-    return { entries: [], issues, privateUse: [], skipped: "missing headword/pinyin column" };
+    return { entries: [], issues, replaced: [], skipped: "missing headword/pinyin column" };
   }
 
   const entries: Entry[] = [];
@@ -304,12 +306,12 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
   const pending = new Set(mine);
   let fixes: Correction[] = [];
   let rowIssues: string[] = [];
-  const privateUse: PrivateUseHit[] = [];
-  /** "field|char" of the private-use characters in the current row */
-  let rowPua = new Set<string>();
+  const replaced: ReplacedChar[] = [];
+  /** "field|char" of those in the current row */
+  let rowReplaced = new Set<string>();
   const get = (row: string[], f: Field) => {
     const raw = col.has(f) ? (row[col.get(f)!] ?? "") : "";
-    for (const ch of raw.match(PUA) ?? []) rowPua.add(`${f}|${ch}`);
+    for (const ch of raw.match(REPLACED) ?? []) if (isPrivateUse(ch) || ch.normalize("NFC") !== ch) rowReplaced.add(`${f}|${ch}`);
     const cleaned = clean(raw);
     const cell = TEXT_FIELDS.has(f) ? tidyText(cleaned) : cleaned;
     const list = fixes.filter((c) => (c.field === f && col.has(f)) || (c.field === "examples" && f === "glossExamples"));
@@ -320,7 +322,7 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
     const row = sheet.rows[r]!;
     fixes = [];
     rowIssues = [];
-    rowPua = new Set();
+    rowReplaced = new Set();
     const code = get(row, "code");
     fixes = mine.filter((c) => c.code === code);
     if (!code && !get(row, "headword")) continue;
@@ -383,12 +385,12 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
       raw: { headword, pinyin },
     });
     for (const detail of new Set(rowIssues)) issues.push({ where, kind: detail.split(":")[0]!, detail });
-    for (const k of rowPua) {
+    for (const k of rowReplaced) {
       const [field, char] = k.split("|") as [Field, string];
-      privateUse.push({ code, field, char });
+      replaced.push({ code, field, char });
     }
   }
   for (const c of pending) issues.push({ where: `${dialect} ${LEVELS[level]} ${c.code}`, kind: "correction not applied", detail: `no such entry (${c.field})` });
   const unpublished = unpublishedFields((f) => col.has(f));
-  return { entries, issues, privateUse, level, dialect, ...(unpublished.length ? { unpublished } : {}) };
+  return { entries, issues, replaced, level, dialect, ...(unpublished.length ? { unpublished } : {}) };
 }

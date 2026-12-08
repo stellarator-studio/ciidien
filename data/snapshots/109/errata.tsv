@@ -46,6 +46,8 @@ cell	dabu	3	1-101	㪐皮	pinyin	pi^	piˇ	「皮」的 piˇ 誤標為 pi^；108�
 cell	zhaoan	3	1-166	烏青	note	形容詞		備註欄誤填詞性「形容詞」；112 起沒有
 cell	hailu	3	2-50	囓牙𫠛齒	headword	囓牙齒星齒	囓牙𫠛齒	造字「𫠛」（⿰齒星，senˇ）拆成「齒星」兩字；112 起作「齧牙𫠛齒」
 cell	hailu	3	2-50	囓牙𫠛齒	examples	囓牙齒星齒	囓牙𫠛齒	同上
+cell	dabu	3	8-175	丫叉	headword	ㄚ叉	丫叉	漢字「丫」誤作注音符號「ㄚ」；114 起同編號為「丫叉」
+cell	dabu	3	8-175	丫叉	examples	ㄚ叉	丫叉	漢字「丫」誤作注音符號「ㄚ」；114 起同編號為「丫叉」
 cell	raoping	3	8-210	屋簷（屋簷頭）【屋簷（屋簷下）】	pinyin	vugˋ rhaimˋ	vugˋ rhiamˋ	卓蘭「屋簷」的 rhaimˋ 為 rhiamˋ 之誤（i、a 顛倒）；同條卓蘭「屋簷下」作 vugˋ rhiamˋ haˇ
 cell	raoping	3	8-218	紙皮【紙枋／紙皮】	pinyin	bioogˇ	bongˇ	卓蘭「枋」的 bongˇ 誤植為 bioogˇ；110 起作 bongˇ
 cell	zhaoan	3	9-247	塞塞	examples	塞塞」。	塞塞。	例句多一個「」」
@@ -58,6 +60,8 @@ cell	hailu	3	15-22	起福（許福）	headword	起(許)福	起福（許福）	�
 cell	dabu	3	15-22	起福（祈福）	headword	起（祈）福	起福（祈福）	「（祈）」只替換「起」一字，括號後還有字；112 起作「起福（祈福）」
 cell	sixian	3	17-33	貨腳仔（貨尾、貨底）	pinyin	fo giogˋ eˇ【fo giogˋ eˋ】(fo miˊ、fo daiˋ)	fo giogˋ eˇ (fo miˊ、fo daiˋ)【fo giogˋ eˋ】	同義詞讀音寫在六堆讀音【】之後；112 起寫在【】之前
 cell	sixian	3	17-37	雞塒（雞棲）	headword	雞塒（棲）	雞塒（雞棲）	「（棲）」只替換一字；112 作「雞塒（雞棲）」
+cell	hailu	3	17-44	公務員	examples	ㄔ亍	彳亍	漢字「彳」誤作注音符號「ㄔ」；114 起同句為「彳亍」
+cell	raoping	3	17-44	公務員	examples	ㄔ亍	彳亍	漢字「彳」誤作注音符號「ㄔ」；114 起同句為「彳亍」
 category	sixian	1	13-79	文字	category	3外在活動與動作	13藝文與教育	分類欄和編號（分類-流水號）不一致，依編號改用同級別該編號的分類
 category	hailu	1	13-79	文字	category	3外在活動與動作	13藝文與教育	分類欄和編號（分類-流水號）不一致，依編號改用同級別該編號的分類
 category	dabu	1	13-79	文字	category	3外在活動與動作	13藝文與教育	分類欄和編號（分類-流水號）不一致，依編號改用同級別該編號的分類
@@ -469,3 +473,4 @@ pua	dabu	3	11-188	老姊老嫂	glossExamples	U+E700	𫣆	112 四縣 基礎級 15
 pua	raoping	3	11-188	老姊老嫂	glossExamples	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	zhaoan	3	11-188	老姊老嫂	glossExamples	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	sixian	3	11-225	㘝錢	glossExamples	U+E40F	㘝	115 四縣 中高級 11-225 例句「阿爸偷㘝錢」，PDF 文字層
+compat	hailu	3	1-124	嗀出來	headword	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字

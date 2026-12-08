@@ -58,8 +58,8 @@ export function presentHanzi(t: OldHanziTable, old: string): HanziChange[] {
   return all.filter((x) => x.words.length * 10 > all[0]!.words.length);
 }
 
-/** Words that must have changed for a hanzi typed alone to be looked up as the present one. */
-const ALONE_WORDS = 3;
+/** Words that must have changed for a hanzi by itself, with no other hanzi to tell the word by, to be taken as the present one. */
+export const RULE_WORDS = 3;
 const MAX_REWRITES = 8;
 
 /**
@@ -73,7 +73,7 @@ export function rewriteQuery(t: OldHanziTable, query: string): string[] {
   const hs = [...q];
   let out = [""];
   for (const c of hs) {
-    const news = t.inUse.has(c) ? [] : presentHanzi(t, c).filter((x) => hs.length > 1 || x.words.length >= ALONE_WORDS).map((x) => x.hanzi);
+    const news = t.inUse.has(c) ? [] : presentHanzi(t, c).filter((x) => hs.length > 1 || x.words.length >= RULE_WORDS).map((x) => x.hanzi);
     out = out.flatMap((s) => (news.length ? news : [c]).map((n) => s + n)).slice(0, MAX_REWRITES);
   }
   return out.filter((s) => s !== q);

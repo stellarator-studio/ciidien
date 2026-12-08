@@ -125,7 +125,14 @@ describe("extractSheet — example layouts in 115", () => {
     const res = extractSheet(115, "x.ods", sheet(["4-157", "嘴擘擘", "zoi bagˋ bagˋ", "嘴巴開開的。\n例如：老弟一\uE459床就嘴擘擘。", "弟弟一起床就嘴巴開開的。"]), { pua: new Map([["\uE459", "䟘"]]) });
     expect(res.entries[0]!.examples[0]!.text).toBe("老弟一䟘床就嘴擘擘。");
     // Reported once per cell and character, for the errata.
-    expect(res.privateUse).toEqual([{ code: "4-157", field: "glossExamples", char: "\uE459" }]);
+    expect(res.replaced).toEqual([{ code: "4-157", field: "glossExamples", char: "\uE459" }]);
+  });
+
+  it("compatibility ideographs are the unified ones, reported too", () => {
+    const [lai, unified] = [0xf92d, 0xfa0e].map((c) => String.fromCodePoint(c)) as [string, string];
+    const res = extractSheet(111, "x.ods", sheet(["4-1", `${lai}${unified}`, "loiˇ", "來。", ""]));
+    expect(res.entries[0]!.raw.headword).toBe(`${String.fromCodePoint(0x4f86)}${unified}`);
+    expect(res.replaced).toEqual([{ code: "4-1", field: "headword", char: lai }]);
   });
 });
 

@@ -1,11 +1,13 @@
-/** 文章分析 (/analyze): Hakka text split into the certified words, each marked with its level. */
+/** 文章分析 (/analyze): Hakka text split into the certified words, each marked with its level; hanzi the lists have since changed can be written as now. */
 import { getOr } from "../../src/collections.ts";
 import { analyze, tokenAt, type Token } from "../analyze.ts";
-import { glossOf, idx, levelName, levelShort, levelsIn, lexiconFor, SUPPLEMENT_NAME, SUPPLEMENT_TITLE, UNLEVELED_TITLE, wordsById } from "../data.ts";
+import { glossOf, hanziChanges, idx, levelName, levelShort, levelsIn, lexiconFor, SUPPLEMENT_NAME, SUPPLEMENT_TITLE, UNLEVELED_TITLE, wordsById } from "../data.ts";
 import { BASE, esc } from "../html.ts";
+import { oldWritings, presentWritings, rewritten, type OldWriting } from "../modernize.ts";
 import { selectedDialects, toggleDialect } from "../prefs.ts";
 import { searchHref } from "../route.ts";
 import { SUPPLEMENT, UNLEVELED } from "../search.ts";
+import { charHref } from "../sounds.ts";
 import { $, app, dialectButtons, levelBadge, levelChip, levelClass, readingsHtml } from "../ui.ts";
 import { showView } from "../views.ts";
 
@@ -20,12 +22,14 @@ let analyzeListeners: AbortController | undefined;
 /** Every level, then the words without one, then the site's own words. */
 const levelOrder = () => [...idx.levels.map((_, l) => l), UNLEVELED, SUPPLEMENT];
 
+const presentOf = (t: Token) => presentWritings(t, hanziChanges(), (id) => wordsById.get(id)?.[1]);
+
 /** The text again, each word marked with its level; drawn under the transparent-background textarea. */
 function backdropHtml(tokens: Token[], cur: number): string {
   const html = tokens
     .map((t, i) => {
       if (t.kind === "text") return esc(t.text);
-      const cls = t.kind === "word" ? levelClass(t.level) : "unk";
+      const cls = `${t.kind === "word" ? levelClass(t.level) : "unk"}${presentOf(t).length ? " old" : ""}`;
       return `<mark class="${cls}${i === cur ? " cur" : ""}" data-i="${i}">${esc(t.text)}</mark>`;
     })
     .join("");
@@ -37,6 +41,9 @@ function backdropHtml(tokens: Token[], cur: number): string {
 function tokenCard(t: Token | undefined, ds: Set<number>): string {
   if (!t) return `<p class="hint">點文中的詞，這裡會顯示它的級別、讀音和詞義。</p>`;
   if (t.kind === "unknown") {
+    const now = presentOf(t);
+    if (now.length)
+      return `<p><span class="hw">${esc(t.text)}</span><span class="badge old">舊用字</span>現在的詞表寫作${now.map((h) => `「<a href="${charHref(h)}">${esc(h)}</a>」`).join("或")}。</p>`;
     return `<p><span class="hw">${esc(t.text)}</span><span class="badge unk">未收錄</span>這個字不在認證詞彙裡（也不屬於任何詞）。<a href="${searchHref(t.text, new Set())}">搜尋含「${esc(t.text)}」的詞</a></p>`;
   }
   if (t.kind !== "word") return "";
@@ -52,6 +59,27 @@ function tokenCard(t: Token | undefined, ds: Set<number>): string {
         ${rd ? `<span class="rds">${rd}</span>` : ""}<span class="gl">${esc(glossOf(w))}</span></div>`;
     })
     .join("");
+}
+
+/**
+ * The earlier writings in the text, each with a button for what is written now (several to choose from
+ * when the lists changed it differently by word), and one for all that have only one; `changed`: places
+ * just written anew, which can be undone.
+ */
+function oldWritingsHtml(olds: OldWriting[], changed: number): string {
+  const places = (os: OldWriting[]) => os.reduce((n, o) => n + o.at.length, 0);
+  const undo = changed ? `<p>已改 ${changed} 處。<button type="button" data-old="undo">復原</button></p>` : "";
+  if (!olds.length) return undo;
+  const sure = olds.filter((o) => o.now.length === 1);
+  const items = olds.map(
+    (o, i) =>
+      `<li>${esc(o.text)}<span class="arrow">→</span>${o.now.map((h, k) => `<button type="button" data-old="${i}" data-k="${k}" title="把「${esc(o.text)}」改成「${esc(h)}」">${esc(h)}</button>`).join("")}${
+        o.at.length > 1 ? `<span class="n">×${o.at.length}</span>` : ""
+      }</li>`,
+  );
+  return `${undo}<p><b>舊用字</b> ${places(olds)} 處，${idx.year} 年度詞表改了寫法。點現在的寫法就改。${
+    sure.length ? `<button type="button" data-old="all">${sure.length === olds.length ? "全部改" : `改只有一種寫法的 ${places(sure)} 處`}</button>` : ""
+  }</p><ul>${items.join("")}</ul>`;
 }
 
 /** Share of the Han characters, rounded. */
@@ -120,7 +148,7 @@ export function renderAnalyze() {
   app().innerHTML = `
     <article class="analyze">
       <h1>文章分析</h1>
-      <p class="status">輸入或貼上客語漢字，依 ${idx.year} 年度認證詞彙斷詞，以顏色標示每個詞的級別；點文中的詞看詞義。只算所選腔調的詞彙（不選＝各腔）。</p>
+      <p class="status">輸入或貼上客語漢字，依 ${idx.year} 年度認證詞彙斷詞，以顏色標示每個詞的級別；點文中的詞看詞義。以前的詞表用過、後來改掉的字（舊用字）畫波浪線，可以改成現在的寫法。只算所選腔調的詞彙（不選＝各腔）。</p>
       ${dialectButtons()}
       <nav class="legend" aria-label="只標示一個級別">${legend}<button type="button" data-focus="unk" title="不在認證詞彙裡的字"><span class="swatch unk"></span>未收錄</button></nav>
       <div class="editor">
@@ -129,6 +157,7 @@ export function renderAnalyze() {
           placeholder="例如：先生開个藥仔，愛記得照時間食。"></textarea>
       </div>
       <p class="tools"><button type="button" data-act="sample">範例</button><button type="button" data-act="clear">清除</button></p>
+      <div id="old" class="old-fix" aria-live="polite"></div>
       <div id="card" class="word-card" aria-live="polite"></div>
       <div id="summary"></div>
     </article>`;
@@ -138,7 +167,11 @@ export function renderAnalyze() {
   const card = $("#card");
   const summary = $("#summary");
   ta.value = localStorage.getItem(ANALYZE_STORE) ?? "";
+  const old = $("#old");
   let tokens: Token[] = [];
+  let olds: OldWriting[] = [];
+  /** the text before earlier writings in it were changed, until it is typed in */
+  let before: { text: string; places: number } | undefined;
   let cur = -1;
   let summaryTimer: number | undefined;
 
@@ -159,6 +192,8 @@ export function renderAnalyze() {
     tokens = analyze(ta.value, lexiconFor(ds));
     cur = -1;
     backdrop.innerHTML = backdropHtml(tokens, cur);
+    olds = oldWritings(tokens, hanziChanges(), (id) => wordsById.get(id)?.[1]);
+    old.innerHTML = oldWritingsHtml(olds, before?.places ?? 0);
     ta.scrollTop = 0;
     card.innerHTML = "";
     showCaret();
@@ -175,7 +210,30 @@ export function renderAnalyze() {
     app().querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) => b.setAttribute("aria-pressed", String(ds.has(Number(b.dataset.d)))));
   };
 
-  ta.addEventListener("input", update);
+  const setText = (text: string) => {
+    ta.value = text;
+    update();
+  };
+  ta.addEventListener("input", () => {
+    before = undefined;
+    update();
+  });
+  old.addEventListener("click", (ev) => {
+    const b = (ev.target as Element).closest<HTMLButtonElement>("button[data-old]");
+    if (!b) return;
+    if (b.dataset.old === "undo") {
+      const text = before!.text;
+      before = undefined;
+      return setText(text);
+    }
+    const changes =
+      b.dataset.old === "all"
+        ? olds.filter((o) => o.now.length === 1).map((o) => ({ at: o.at, now: o.now[0]! }))
+        : [{ at: olds[Number(b.dataset.old)]!.at, now: olds[Number(b.dataset.old)]!.now[Number(b.dataset.k)]! }];
+    // One 復原 for all changed since the text was last typed in.
+    before = { text: before?.text ?? ta.value, places: (before?.places ?? 0) + changes.reduce((n, c) => n + c.at.length, 0) };
+    setText(rewritten(ta.value, changes));
+  });
   for (const ev of ["keyup", "click", "select", "focus"]) ta.addEventListener(ev, showCaret);
   analyzeListeners?.abort();
   analyzeListeners = new AbortController();
@@ -202,12 +260,12 @@ export function renderAnalyze() {
     }),
   );
   app().querySelector<HTMLButtonElement>('[data-act="sample"]')!.addEventListener("click", () => {
-    ta.value = SAMPLE_TEXT;
-    update();
+    before = undefined;
+    setText(SAMPLE_TEXT);
   });
   app().querySelector<HTMLButtonElement>('[data-act="clear"]')!.addEventListener("click", () => {
-    ta.value = "";
-    update();
+    before = undefined;
+    setText("");
     ta.focus();
   });
   pressDialects();

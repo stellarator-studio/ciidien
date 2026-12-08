@@ -99,6 +99,16 @@ export type SiteHanziNote = [string, string, [number, number[]][]];
 export type HanziYear = [number, string, string, [number, string, string, number[]][]];
 
 /**
+ * unicode.json (Unicode 修正), one character of the source files replaced (src/unicode-fixes.ts): [0 造字,
+ * 1 compatibility ideograph; its code point (U+E700), the hanzi instead ("" = deleted), why, the
+ * editions [edition (its last year), entries where this site replaced it, entries that had it in the
+ * edition before and are right in this one's files]], each entry [word ID of the latest year it continues as
+ * (0 = none), headword, level, code, source columns it is in, dialect indices].
+ */
+export type UnicodeFix = [number, string, string, string, [number, UnicodeEntry[], UnicodeEntry[]][]];
+export type UnicodeEntry = [number, string, number, string, string[], number[]];
+
+/**
  * One year's lists: [year, levels published, lists missing [level, dialect index][] (a level some
  * dialects did not publish that year; left out when none)]
  */

@@ -9,7 +9,7 @@ import { charCardHtml, charHref, charPageHtml, PHONOLOGY_PARTS, phonologyHtml } 
 import { app, loadForPage, SEP } from "../ui.ts";
 import { showView } from "../views.ts";
 
-const loadChars = cachedOnce(() => fetchData<SiteChars>("chars.json"));
+export const loadChars = cachedOnce(() => fetchData<SiteChars>("chars.json"));
 
 /** One hanzi (a Han character, or one the lists write for a syllable): the 字卡 shows for it. */
 const ONE_HANZI = /^[\p{Script=Han}\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]$/u;

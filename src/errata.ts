@@ -15,10 +15,12 @@ export type ErratumKind =
   | "pos"
   /** private-use character (造字) replaced by data/mapping/pua.tsv */
   | "pua"
+  /** CJK compatibility ideograph replaced by the unified one, the same hanzi (來 U+F92D → U+4F86) */
+  | "compat"
   /** an entry kept as the source has it, with a remark (data/mapping/remarks.tsv); no field, from or to */
   | "remark";
 
-export const ERRATUM_KINDS: ErratumKind[] = ["cell", "category", "pos", "pua", "remark"];
+export const ERRATUM_KINDS: ErratumKind[] = ["cell", "category", "pos", "pua", "compat", "remark"];
 
 export interface Erratum {
   kind: ErratumKind;
@@ -43,3 +45,6 @@ export function formatErrata(rows: Erratum[]): string {
 export function parseErrata(tsv: string): Erratum[] {
   return parseTsv<(typeof COLUMNS)[number]>(tsv).map((r) => ({ ...r, level: Number(r.level) as Level }) as Erratum);
 }
+
+/** A character's code point as the errata write it: 「U+E700」. */
+export const codePoint = (ch: string) => `U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`;

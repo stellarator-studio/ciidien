@@ -7,6 +7,7 @@ import { esc } from "../html.ts";
 import { app, foldCard, loadForPage, subCard, wordLink } from "../ui.ts";
 import { linesChange, readingChange, swapChange, textChange, wholeChange } from "../textdiff.ts";
 import { showView } from "../views.ts";
+import { unicodeHref } from "../route.ts";
 import { codeHtml } from "./changes.ts";
 import { listsHead } from "./lists.ts";
 
@@ -16,18 +17,19 @@ const ERRATUM_INFO: Record<ErratumKind, [string, string]> = {
   category: ["分類", "分類欄的編號和詞目編號（分類-流水號）不一致時，以編號為準，改用同級別該編號的分類。"],
   pos: ["詞性", "詞性欄大量錯誤的詞表（不是整欄錯位），在其他四腔都收錄且詞性一致時，改用四腔的詞性。"],
   pua: ["造字", "原始檔中的造字（私用區字元）改為 Unicode 漢字；「刪除」是詞目或例句多出的造字。"],
+  compat: ["相容漢字", "原始檔中的相容漢字改為同一個字的統一漢字，字形相同、碼位不同，不改會搜尋不到。"],
   remark: ["註記", "原始檔照原樣收錄、沒有更正，但有誤植或疑義的詞條（data/mapping/remarks.tsv）。"],
 };
 /** Display order of the kinds: remarks after the fixes of single cells, the long part-of-speech list last. */
-const ERRATUM_ORDER: ErratumKind[] = ["cell", "remark", "category", "pua", "pos"];
+const ERRATUM_ORDER: ErratumKind[] = ["cell", "remark", "category", "pua", "compat", "pos"];
 /** Kinds whose fixes are mostly the same few swaps (詞性 動詞 → 形容詞, a 造字's code point), listed by swap. */
-const ERRATUM_BY_SWAP = new Set<ErratumKind>(["pos", "pua"]);
+const ERRATUM_BY_SWAP = new Set<ErratumKind>(["pos", "pua", "compat"]);
 /** Kinds whose description already gives every fix's reason. */
 const REASON_SAID = new Set<ErratumKind>(["category", "pos", "remark"]);
 
 const kindOf = (e: SiteErratum) => ERRATUM_KINDS[e[0]]!;
 
-const FIELD_NAME: Record<string, string> = {
+export const FIELD_NAME: Record<string, string> = {
   code: "編號",
   headword: "詞目",
   pinyin: "標音",
@@ -101,7 +103,7 @@ function kindHtml(kind: ErratumKind, es: SiteErratum[]): string {
     body = `<div class="cg-subs">${subs
       .map((g) => {
         const [, , , , , , from, to] = g[0]!;
-        const label = kind === "pua" ? `<code>${esc(from)}</code> → ${to ? esc(to) : "（刪除）"}` : `${esc(from)} → ${esc(to)}`;
+        const label = kind !== "pos" ? `<code>${esc(from)}</code> → ${to ? esc(to) : "（刪除）"}` : `${esc(from)} → ${esc(to)}`;
         const why = reason ? "" : sharedReason(g);
         return subCard(label, g.length, `${why ? `<p class="what">${esc(why)}</p>` : ""}${listHtml(g, false, !reason && !why)}`);
       })
@@ -134,7 +136,7 @@ export async function renderErrata(year?: number) {
     <article class="lists errata-page">
       ${listsHead("errata", y)}
       <p class="status">本站整理 ${editionLabel(y)} 年度原始檔時所做的更正，共 ${fixes.length} 筆${remarks ? `；另有註記 ${remarks} 筆（照原樣收錄）` : ""}。詞目是原始檔的寫法${y === idx.year ? "，點選看詞條" : ""}。</p>
-      <p class="note">以下不逐筆列出的一般整理：全形與半形標點、多餘的空白與換行、相容漢字與零寬字元、歇後語破折號統一為「——」、例句和翻譯其中一句以句號結尾時兩句都補上句號、詞性1 和詞性2 相同時只留一個。原始資料仍以<a href="${DOWNLOAD_PAGE}" rel="noopener">客家委員會公布的檔案</a>為準。</p>
+      <p class="note">以下不逐筆列出的一般整理：全形與半形標點、多餘的空白與換行、零寬字元、歇後語破折號統一為「——」、例句和翻譯其中一句以句號結尾時兩句都補上句號、詞性1 和詞性2 相同時只留一個。原始資料仍以<a href="${DOWNLOAD_PAGE}" rel="noopener">客家委員會公布的檔案</a>為準。造字和相容漢字各年度的對照在<a href="${unicodeHref()}">用字的 Unicode 修正</a>。</p>
       ${sections}
     </article>`;
   await showView();

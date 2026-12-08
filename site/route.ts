@@ -11,6 +11,8 @@ export interface Route {
   id?: number;
   /** char page: the hanzi; hanzi page: the hanzi whose changes it lists (undefined = all); phonology page: its part (initials, finals, tones) */
   key?: string;
+  /** hanzi page (用字): its tab (undefined = 歷年用字) */
+  tab?: "unicode" | "provisional";
   /** errata page: year (undefined = the latest with errata); lists and changes pages: year (undefined = the latest) */
   year?: number;
   /** search page: the query, and whether to search the example sentences instead of the words */
@@ -84,6 +86,8 @@ function parseAddress(): Route {
     const num = (k: string) => (params.has(k) && /^\d$/.test(params.get(k)!) ? Number(params.get(k)) : -1);
     return { page: "changes", year: changes, level: num("lv"), dialect: num("d") };
   }
+  if (path === "/hanzi/unicode") return { page: "hanzi", tab: "unicode" };
+  if (path === "/hanzi/provisional") return { page: "hanzi", tab: "provisional" };
   if (path === "/hanzi") return { page: "hanzi", key: params.get("c") || undefined };
   const errata = yearPage(path, "errata");
   if (errata !== null) return { page: "errata", year: errata };
@@ -109,7 +113,11 @@ const yearHref = (name: string, y: number) => `${BASE}${name}${y === idx.year ? 
 export const listHref = (l: number, d: number, v = 0, year = idx.year) =>
   `${BASE}list/${year === idx.year ? "" : `${year}/`}${lvParam(l)}/${d}${v ? `/${v}` : ""}`;
 export const listsHref = (y: number) => yearHref("lists", y);
-/** 歷年用字: all, or of the hanzi `c` and those related to it. */
+/** 用字, 暫用字. */
+export const provisionalHref = () => `${BASE}hanzi/provisional`;
+/** 用字, Unicode 修正. */
+export const unicodeHref = () => `${BASE}hanzi/unicode`;
+/** 用字, 歷年用字: all, or of the hanzi `c` and those related to it. */
 export const hanziHref = (c?: string) => `${BASE}hanzi${c ? `?c=${encodeURIComponent(c)}` : ""}`;
 export const errataHref = (y: number) => yearHref("errata", y);
 export const changesHref = (y: number, lv = -1, d = -1) => {

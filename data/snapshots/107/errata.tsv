@@ -32,6 +32,8 @@ cell	zhaoan	3	2-74	續嘴	pinyin	shadˊ	sadˊ	「續」的 sadˊ 誤植為 shad�
 cell	zhaoan	3	8-64	落碗公（疊碗公）	headword	落(疊)碗公	落碗公（疊碗公）	「(疊)」只替換一字，寫在詞中間；108 作「落碗公（疊碗公）」
 cell	zhaoan	3	8-64	落碗公（疊碗公）	pinyin	loo (teebˊ) bban^ gungˇ	loo bban^ gungˇ (teebˊ bban^ gungˇ)	同上
 cell	dabu	3	8-174	抔垃圾	pinyin	la^ sab^/ leb^ seb^	la^ sab^/bud^ leb^ seb^	「垃圾」的又讀只寫了兩字，缺「抔」的 bud^
+cell	dabu	3	8-175	丫叉	headword	ㄚ叉	丫叉	漢字「丫」誤作注音符號「ㄚ」；114 起同編號為「丫叉」
+cell	dabu	3	8-175	丫叉	examples	ㄚ叉	丫叉	漢字「丫」誤作注音符號「ㄚ」；114 起同編號為「丫叉」
 cell	dabu	3	8-210	屋簷(簷脣)	pinyin	shungˇ	shunˇ	「脣」的 shunˇ 多一個 g；108 作 shunˇ
 cell	raoping	3	8-210	屋簷（屋簷頭）【屋簷（屋簷下）】	pinyin	vugˋ rhaimˋ	vugˋ rhiamˋ	卓蘭「屋簷」的 rhaimˋ 為 rhiamˋ 之誤（i、a 顛倒）；同條卓蘭「屋簷下」作 vugˋ rhiamˋ haˇ
 cell	sixian	3	9-13	飽飽	examples	弓到飽\n飽	弓到飽飽	例句中間斷行；108 同句沒有
@@ -565,3 +567,17 @@ pua	sixian	3	11-188	老姊老嫂	glossExamples	U+E700	𫣆	112 四縣 基礎級 
 pua	raoping	3	11-188	老姊老嫂	glossExamples	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	raoping	3	11-339	主事人	glossExamples	U+E002	𠊎	107 四縣 初級 15-30「𠊎自家」（ngaiˇ）、饒平 中高級 11-339，108 四縣 中級 8-39；109 同編號為「𠊎」
 pua	raoping	3	13-15	罕得	glossExamples	U+E030	㓾	107、108 饒平 中高級 13-15 例句「當晝㓾雞仔」；109 同編號同句
+compat	zhaoan	3	1-117	嗀出來	headword	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	zhaoan	3	1-117	嗀出來	glossExamples	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	zhaoan	3	1-117	嗀出來	translations	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	dabu	3	1-123	嗀出來	headword	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	dabu	3	1-123	嗀出來	glossExamples	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	dabu	3	1-123	嗀出來	translations	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	sixian	3	1-124	嗀出來	headword	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	sixian	3	1-124	嗀出來	glossExamples	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	sixian	3	1-124	嗀出來	translations	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	hailu	3	1-124	嗀出來	headword	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	hailu	3	1-124	嗀出來	glossExamples	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	hailu	3	1-124	嗀出來	translations	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	raoping	3	1-124	嗀出來	headword	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	raoping	3	1-124	嗀出來	translations	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
