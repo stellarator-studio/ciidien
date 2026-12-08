@@ -4,7 +4,28 @@
  * say which of them goes with which.
  */
 import { getOr, pushTo } from "../src/collections.ts";
-import type { DetailEntry } from "../src/site-data.ts";
+import { glossMentions, mentionGloss, newExamples, splitGloss, type GlossParts } from "../src/gloss.ts";
+import type { DetailEntry, SiteForm } from "../src/site-data.ts";
+
+const glossParts = (e: DetailEntry): GlossParts => splitGloss(e[2], e[1].map((f) => f[0]));
+
+/** An entry's gloss without the examples and other wordings quoted in it. */
+export const meaningOf = (e: DetailEntry) => glossParts(e).meaning;
+
+/** An entry's gloss as that of `hanzi`, another wording its gloss names: what is said of it, if anything, else the meaning. */
+export const meaningAs = (e: DetailEntry, hanzi: string) =>
+  (e[1].some((f) => f[0] === hanzi) ? "" : mentionGloss(e[2], e[1][0]?.[0] ?? e[6][0], hanzi)) || meaningOf(e);
+
+/** An entry's forms, and as more of them, with no reading, the other wordings only its gloss names (亦可說「狐疑」). */
+export const wordingsOf = (e: DetailEntry): SiteForm[] => [
+  ...e[1],
+  ...glossMentions(e[2])
+    .filter((h) => !e[1].some((f) => f[0] === h))
+    .map((h): SiteForm => [h, "", "", 1]),
+];
+
+/** The examples quoted in an entry's gloss that are not among its own, as those: [text, translation, tag]. */
+export const quotedExamples = (e: DetailEntry) => newExamples(glossParts(e), e[3].map((x) => x[0])).map(([text, says]): [string, string, string] => [text, says, ""]);
 
 /** What a gloss says, whatever its punctuation and order: 「不要緊、沒關係。」 and 「沒關係、不要緊」. */
 export const meaningKey = (gloss: string) =>

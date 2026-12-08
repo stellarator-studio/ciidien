@@ -111,8 +111,11 @@ describe("phrases with a set split", () => {
     expect(split("看得著", ["看得著"])).toBe("看得|著");
   });
 
-  it("is left out when the phrase is a word itself", () => {
+  it("is left out when the phrase is itself a word with a level", () => {
     expect(split("同學會", ["同學|會"])).toBe("同學會");
+    // Not one without a level, only named in a gloss: 較好.
+    const lex = makeLexicon([w("較", 0), w("好", 0), w("較好", UNLEVELED)], ["較|好"]);
+    expect(analyze("較好", lex).map((t) => t.text)).toEqual(["較", "好"]);
   });
 });
 

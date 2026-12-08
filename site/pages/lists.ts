@@ -33,6 +33,7 @@ import {
 } from "../data.ts";
 import { examplesHtml } from "../examples.ts";
 import { BASE, esc } from "../html.ts";
+import { quotedExamples } from "../meanings.ts";
 import { changesHref, errataHref, hanziHref, listHref, listsHref } from "../route.ts";
 import { UNLEVELED } from "../search.ts";
 import { app, chip, foldCard, loadForPage, pinyinHtml, placeClass, placeColumns, placeGroups, placeHeads, SEP, showStatus, wordLink } from "../ui.ts";
@@ -423,7 +424,8 @@ async function fillExamples(root: HTMLElement, d: number) {
   }
   for (const x of slots) {
     const ci = Number(x.dataset.ci);
-    const examples = chunks.get(chunkOf(ci))?.[ci % idx.chunkSize]?.find((e) => e[0] === d)?.[3] ?? [];
+    const entry = chunks.get(chunkOf(ci))?.[ci % idx.chunkSize]?.find((e) => e[0] === d);
+    const examples = entry ? [...entry[3], ...quotedExamples(entry)] : [];
     // Split into words, the entry's headwords marked.
     const hanzi = (x.dataset.hw ?? "").split("|").filter(Boolean);
     const ids = (x.dataset.ids ?? "").split(",").map(Number).filter(Boolean);

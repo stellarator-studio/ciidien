@@ -70,7 +70,7 @@ const CUT_BONUS = 0.03;
 
 const chars = (s: string) => [...s];
 
-/** `cuts`: phrases with their split marked by "|" (食|物件); left out when a piece of two or more characters is not among the words, or the phrase is a word itself. */
+/** `cuts`: phrases with their split marked by "|" (食|物件); left out when a piece of two or more characters is not among the words, or the phrase is itself a word with a level. */
 export function makeLexicon(words: LexWord[], cuts: string[] = []): Lexicon {
   const byForm = new Map<string, LexWord[]>();
   const patterns: Lexicon["patterns"] = [];
@@ -90,8 +90,8 @@ export function makeLexicon(words: LexWord[], cuts: string[] = []): Lexicon {
   const lex: Lexicon = { byForm, maxLen, patterns, cuts: new Map() };
   const set = cuts.flatMap((c): Cut[] => {
     const pieces = c.split("|");
-    // 出|禾串, but 詔安 has 出禾串 itself on its list.
-    if (pieces.length > 1 && byForm.has(pieces.join(""))) return [];
+    // 出|禾串, but 詔安 has 出禾串 itself on its list. (較|好 also where 大埔's gloss of 較得 names 較好.)
+    if (pieces.length > 1 && byForm.get(pieces.join(""))?.some((w) => w.level >= 0)) return [];
     if (!pieces.every((p) => chars(p).length === 1 || byForm.has(p))) return [];
     const cs = pieces.flatMap(chars);
     return [{ chars: cs, lens: pieces.map((p) => chars(p).length), cost: cheapest(cs, lex).cost - CUT_BONUS * cs.length }];

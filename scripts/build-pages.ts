@@ -98,9 +98,11 @@ const charLinks = (hanzi: string) => {
   return cs.length ? `<p class="chars">單字${cs.map((c) => `<a href="${BASE}c/${encodeURIComponent(c)}">${esc(c)}</a>`).join(`<span class="sep">・</span>`)}</p>` : "";
 };
 
+const mentionGlosses = new Map(idx.mentionGlosses);
+
 function wordPage(w: IndexWord): Page {
   const [id, hanzi, ci] = w;
-  const gloss = idx.concepts[ci]![3];
+  const gloss = mentionGlosses.get(id) ?? idx.concepts[ci]![3];
   const levels = levelsOf(w);
   const rs = readings(w);
   const levelText = levels.map((l) => idx.levels[l]).join("、");

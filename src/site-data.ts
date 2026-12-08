@@ -9,7 +9,7 @@ import type { DialectId, Variety } from "./model.ts";
 export type SiteForm = [string, string, string, number];
 
 /**
- * [level, code, category index, gloss of the first dialect, parts of speech]
+ * [level, code, category index, gloss of the first dialect without its examples (src/gloss.ts), parts of speech]
  * - parts of speech: indices into SiteIndex.pos, in the source's order; one list when every
  *   dialect's entry has the same, else a list per dialect index (empty for a dialect with no entry)
  */
@@ -142,6 +142,8 @@ export interface SiteIndex {
   editions: number[][];
   /** words written with other hanzi in earlier years (OldHanzi), by word ID */
   oldHanzi: OldHanzi[];
+  /** [word ID, gloss] of the words only named in a gloss that says more of them (src/gloss.ts mentionGloss), instead of their concept's */
+  mentionGlosses: [number, string][];
   /** what 備註 say of single hanzi */
   hanziNotes: SiteHanziNote[];
 }
@@ -161,7 +163,8 @@ export type SiteErratum = [number, number, number, string, string, string, strin
 export type SiteChars = Record<string, [number, number, string, number[]][]>;
 
 /**
- * examples.json, for searching the example sentences: each example of the latest year once,
+ * examples.json, for searching the example sentences: each example of the latest year once, those
+ * quoted in the gloss too (src/gloss.ts),
  * [concept index, dialects using it (bit per dialect index), text, translation ("" when the same as
  * the text), tag (歇後語 …, left out when none)], in concept order.
  */
@@ -265,7 +268,7 @@ export type PackedYearRow = number | [number, number] | [number, number, number,
 /**
  * years/<year>.json: the word lists of an earlier edition (src/model.ts EDITIONS, under its last
  * year; the lists pages); years: its years.
- * concepts: [level, code, category index, gloss of the first dialect (null = the latest concept's),
+ * concepts: [level, code, category index, gloss of the first dialect without its examples (null = the latest concept's),
  * index of the latest concept its entries continue in (-1 = none), rows (dialect order)]
  */
 export interface YearLists {
