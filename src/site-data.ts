@@ -157,6 +157,8 @@ export interface SiteIndex {
   mentionGlosses: [number, string][];
   /** what 備註 say of single hanzi */
   hanziNotes: SiteHanziNote[];
+  /** [造字 or 注音符號 of the source files, hanzi instead ("" = deleted)] (src/char-fixes.ts) */
+  charFixes: [string, string][];
 }
 
 /**

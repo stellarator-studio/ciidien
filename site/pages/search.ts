@@ -14,6 +14,7 @@ import {
   levelsIn,
   loadExamples,
   posOfWord,
+  searchedAs,
   SUPPLEMENT_NAME,
   UNLEVELED_NAME,
   UNLEVELED_TITLE,
@@ -275,7 +276,9 @@ export function exampleHitHtml({ example: [ci, bits, text, translation, tag], in
  * The search page: words (/?q=…), or example sentences (/?q=…&in=ex), as tabs above the results.
  * The dialect and level filters apply to both.
  */
-export function renderSearch(q: string, lv: Set<number>, examples: boolean) {
+export function renderSearch(typed: string, lv: Set<number>, examples: boolean) {
+  const q = searchedAs(typed);
+  const asFixed = q === typed.trim() ? "" : `，以「${q}」查`;
   // Coming to the search page, not typing or filtering on it: shown as it was left (showView).
   const arriving = !document.querySelector("#results");
   if (arriving) {
@@ -305,7 +308,7 @@ export function renderSearch(q: string, lv: Set<number>, examples: boolean) {
     viewShown();
   };
   tabs.hidden = !q.trim();
-  tabs.innerHTML = q.trim() ? `${chip(searchHref(q, lv), "詞條", !examples)}${chip(searchHref(q, lv, true), "例句", examples, "在例句和翻譯中搜尋")}` : "";
+  tabs.innerHTML = q.trim() ? `${chip(searchHref(typed, lv), "詞條", !examples)}${chip(searchHref(typed, lv, true), "例句", examples, "在例句和翻譯中搜尋")}` : "";
   list.classList.toggle("ex-results", examples && !!q.trim());
   if (!q.trim()) {
     status.textContent = `${idx.year} 年度客語能力認證詞彙・${idx.concepts.length} 個詞義、${idx.words.length} 個詞・目前範圍：${scope}`;
@@ -317,7 +320,7 @@ export function renderSearch(q: string, lv: Set<number>, examples: boolean) {
   $("#home").innerHTML = "";
   if (examples) {
     $("#charcard").innerHTML = "";
-    return void renderExampleResults(q, lv, ds, scope, arriving, shown);
+    return void renderExampleResults(q, lv, ds, scope, asFixed, arriving, shown);
   }
   void showCharCard(q.trim(), ds);
   const { hits: all, total: found } = getSearcher().search(q, lv, ds);
@@ -328,7 +331,7 @@ export function renderSearch(q: string, lv: Set<number>, examples: boolean) {
   const rest = extras.filter((x) => x[1] !== q.trim());
   const total = found + extras.length;
   const shownCount = hits.length + extras.length;
-  status.textContent = total ? `${total} 筆（${scope}）${total > shownCount ? `，顯示前 ${shownCount} 筆` : ""}` : `查無結果（${scope}）`;
+  status.textContent = `${total ? `${total} 筆（${scope}）${total > shownCount ? `，顯示前 ${shownCount} 筆` : ""}` : `查無結果（${scope}）`}${asFixed}`;
   drawInBatches(
     list,
     [...exact.map((x) => () => extraHtml(x)), ...hits.map((h) => () => resultHtml(h, ds, vm)), ...rest.map((x) => () => extraHtml(x))],
@@ -338,7 +341,7 @@ export function renderSearch(q: string, lv: Set<number>, examples: boolean) {
 }
 
 /** The example sentences having the query (site/example-search.ts), examples.json loaded first. */
-async function renderExampleResults(q: string, lv: Set<number>, ds: Set<number>, scope: string, arriving: boolean, shown: () => void) {
+async function renderExampleResults(q: string, lv: Set<number>, ds: Set<number>, scope: string, asFixed: string, arriving: boolean, shown: () => void) {
   const status = $("#status");
   const list = $("#results");
   if (/[a-z]/i.test(q)) {
@@ -362,7 +365,7 @@ async function renderExampleResults(q: string, lv: Set<number>, ds: Set<number>,
   const hits = searchExamples(examples, q, { levelOf: (ci) => idx.concepts[ci]![0], levels: lv, dialects: ds }, rewritten);
   const inTranslation = hits.filter((h) => !h.inText.length).length;
   status.textContent = hits.length
-    ? `例句 ${hits.length} 句（${scope}）${rewritten.length ? `，舊用字也以今作${rewritten.map((r) => `「${r}」`).join("")}查` : ""}${inTranslation ? `，其中 ${inTranslation} 句是華語翻譯符合` : ""}`
+    ? `例句 ${hits.length} 句（${scope}）${asFixed}${rewritten.length ? `，舊用字也以今作${rewritten.map((r) => `「${r}」`).join("")}查` : ""}${inTranslation ? `，其中 ${inTranslation} 句是華語翻譯符合` : ""}`
     : `例句中查無「${q.trim()}」（${scope}）`;
   drawInBatches(list, hits.map((h) => () => exampleHitHtml(h)), arriving);
   shown();

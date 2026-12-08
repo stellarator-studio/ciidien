@@ -1,7 +1,9 @@
-/** 文章分析 (/analyze): Hakka text split into the certified words, each marked with its level; hanzi the lists have since changed can be written as now. */
+/** 文章分析 (/analyze): Hakka text split into the certified words, each marked with its level; hanzi the lists have since changed, and characters that stand for a hanzi (造字, 相容漢字, 注音符號), can be written as now. */
+import { fixesIn } from "../../src/char-fixes.ts";
 import { getOr } from "../../src/collections.ts";
+import { codePoint } from "../../src/errata.ts";
 import { analyze, tokenAt, type Token } from "../analyze.ts";
-import { glossOf, hanziChanges, idx, levelName, levelShort, levelsIn, lexiconFor, SUPPLEMENT_NAME, SUPPLEMENT_TITLE, UNLEVELED_TITLE, wordsById } from "../data.ts";
+import { charFixes, glossOf, hanziChanges, idx, levelName, levelShort, levelsIn, lexiconFor, SUPPLEMENT_NAME, SUPPLEMENT_TITLE, UNLEVELED_TITLE, wordsById } from "../data.ts";
 import { BASE, esc } from "../html.ts";
 import { oldWritings, presentWritings, rewritten, type OldWriting } from "../modernize.ts";
 import { selectedDialects, toggleDialect } from "../prefs.ts";
@@ -24,6 +26,9 @@ const levelOrder = () => [...idx.levels.map((_, l) => l), UNLEVELED, SUPPLEMENT]
 
 const presentOf = (t: Token) => presentWritings(t, hanziChanges(), (id) => wordsById.get(id)?.[1]);
 
+/** Code points of the characters in a text that stand for a hanzi: many look like another, or like nothing. */
+const fixCodes = (text: string) => [...new Set([...fixesIn(text, charFixes()).keys()].map((i) => codePoint(String.fromCodePoint(text.codePointAt(i)!))))].map((c) => `<code>${c}</code>`).join(" ");
+
 /** The text again, each word marked with its level; drawn under the transparent-background textarea. */
 function backdropHtml(tokens: Token[], cur: number): string {
   const html = tokens
@@ -40,14 +45,16 @@ function backdropHtml(tokens: Token[], cur: number): string {
 /** The word under the caret: every word written that way, with level, readings and gloss. */
 function tokenCard(t: Token | undefined, ds: Set<number>): string {
   if (!t) return `<p class="hint">點文中的詞，這裡會顯示它的級別、讀音和詞義。</p>`;
+  if (t.kind === "text") return "";
+  const fix = t.fixed === undefined ? "" : `<p class="fixed">${fixCodes(t.text)} 是造字、相容漢字或注音符號，應作「${esc(t.fixed)}」。</p>`;
+  const text = t.fixed ?? t.text;
   if (t.kind === "unknown") {
-    const now = presentOf(t);
+    const now = presentOf(t).filter((h) => h !== t.fixed);
     if (now.length)
-      return `<p><span class="hw">${esc(t.text)}</span><span class="badge old">舊用字</span>現在的詞表寫作${now.map((h) => `「<a href="${charHref(h)}">${esc(h)}</a>」`).join("或")}。</p>`;
-    return `<p><span class="hw">${esc(t.text)}</span><span class="badge unk">未收錄</span>這個字不在認證詞彙裡（也不屬於任何詞）。<a href="${searchHref(t.text, new Set())}">搜尋含「${esc(t.text)}」的詞</a></p>`;
+      return `${fix}<p><span class="hw">${esc(text)}</span><span class="badge old">舊用字</span>現在的詞表寫作${now.map((h) => `「<a href="${charHref(h)}">${esc(h)}</a>」`).join("或")}。</p>`;
+    return `${fix}<p><span class="hw">${esc(text)}</span><span class="badge unk">未收錄</span>這個字不在認證詞彙裡（也不屬於任何詞）。<a href="${searchHref(text, new Set())}">搜尋含「${esc(text)}」的詞</a></p>`;
   }
-  if (t.kind !== "word") return "";
-  return t.words
+  const words = t.words
     .map((lw) => {
       const w = wordsById.get(lw.id);
       if (!w) return `<div class="cand"><a class="hw" href="${BASE}w/${lw.id}">${esc(lw.hanzi)}</a>${levelChip(SUPPLEMENT)}<span class="gl">${esc(SUPPLEMENT_TITLE)}</span></div>`;
@@ -59,6 +66,7 @@ function tokenCard(t: Token | undefined, ds: Set<number>): string {
         ${rd ? `<span class="rds">${rd}</span>` : ""}<span class="gl">${esc(glossOf(w))}</span></div>`;
     })
     .join("");
+  return fix + words;
 }
 
 /**
@@ -73,11 +81,16 @@ function oldWritingsHtml(olds: OldWriting[], changed: number): string {
   const sure = olds.filter((o) => o.now.length === 1);
   const items = olds.map(
     (o, i) =>
-      `<li>${esc(o.text)}<span class="arrow">→</span>${o.now.map((h, k) => `<button type="button" data-old="${i}" data-k="${k}" title="把「${esc(o.text)}」改成「${esc(h)}」">${esc(h)}</button>`).join("")}${
+      `<li>${esc(o.text)}${o.fix ? fixCodes(o.text) : ""}<span class="arrow">→</span>${o.now.map((h, k) => `<button type="button" data-old="${i}" data-k="${k}" title="把「${esc(o.text)}」改成「${esc(h)}」">${esc(h)}</button>`).join("")}${
         o.at.length > 1 ? `<span class="n">×${o.at.length}</span>` : ""
       }</li>`,
   );
-  return `${undo}<p><b>舊用字</b> ${places(olds)} 處，${idx.year} 年度詞表改了寫法。點現在的寫法就改。${
+  const [fixes, changes] = [olds.filter((o) => o.fix), olds.filter((o) => !o.fix)];
+  const said = [
+    ...(changes.length ? [`<b>舊用字</b> ${places(changes)} 處，${idx.year} 年度詞表改了寫法。`] : []),
+    ...(fixes.length ? [`<b>造字、相容漢字或注音符號</b> ${places(fixes)} 處，應改用一般的漢字。`] : []),
+  ].join("");
+  return `${undo}<p>${said}點現在的寫法就改。${
     sure.length ? `<button type="button" data-old="all">${sure.length === olds.length ? "全部改" : `改只有一種寫法的 ${places(sure)} 處`}</button>` : ""
   }</p><ul>${items.join("")}</ul>`;
 }
@@ -93,16 +106,17 @@ function summaryHtml(tokens: Token[]): string {
   let total = 0;
   for (const t of tokens) {
     if (t.kind === "text") continue;
-    const len = [...t.text].length;
+    const read = t.fixed ?? t.text;
+    const len = [...read].length;
     total += len;
     if (t.kind === "unknown") {
-      unknown.set(t.text, (unknown.get(t.text) ?? 0) + 1);
+      unknown.set(read, (unknown.get(read) ?? 0) + 1);
       continue;
     }
     chars.set(t.level, (chars.get(t.level) ?? 0) + len);
     // A pattern (越…越…) is listed under its own name and counted once per occurrence.
     if (t.part !== undefined && t.part > 0) continue;
-    const text = t.part !== undefined ? t.words[0]!.hanzi : t.text;
+    const text = t.part !== undefined ? t.words[0]!.hanzi : read;
     const ids = t.words.map((w) => w.id);
     getOr(groups.get(t.level)!, `${text}|${ids.join(",")}`, () => ({ text, ids, old: t.words.every((w) => w.old), n: 0 })).n++;
   }
@@ -148,7 +162,7 @@ export function renderAnalyze() {
   app().innerHTML = `
     <article class="analyze">
       <h1>文章分析</h1>
-      <p class="status">輸入或貼上客語漢字，依 ${idx.year} 年度認證詞彙斷詞，以顏色標示每個詞的級別；點文中的詞看詞義。以前的詞表用過、後來改掉的字（舊用字）畫波浪線，可以改成現在的寫法。只算所選腔調的詞彙（不選＝各腔）。</p>
+      <p class="status">輸入或貼上客語漢字，依 ${idx.year} 年度認證詞彙斷詞，以顏色標示每個詞的級別；點文中的詞看詞義。以前的詞表用過、後來改掉的字（舊用字），和原始檔裡的造字、相容漢字、代替漢字的注音符號，都畫波浪線，可以改成現在的寫法。只算所選腔調的詞彙（不選＝各腔）。</p>
       ${dialectButtons()}
       <nav class="legend" aria-label="只標示一個級別">${legend}<button type="button" data-focus="unk" title="不在認證詞彙裡的字"><span class="swatch unk"></span>未收錄</button></nav>
       <div class="editor">
@@ -189,7 +203,7 @@ export function renderAnalyze() {
   };
   const update = () => {
     const ds = selectedDialects();
-    tokens = analyze(ta.value, lexiconFor(ds));
+    tokens = analyze(ta.value, lexiconFor(ds), charFixes());
     cur = -1;
     backdrop.innerHTML = backdropHtml(tokens, cur);
     olds = oldWritings(tokens, hanziChanges(), (id) => wordsById.get(id)?.[1]);

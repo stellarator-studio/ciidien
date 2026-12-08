@@ -42,7 +42,7 @@ import { conceptKey, groupConcepts, parseIds, splitByWord, wordKey } from "../sr
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
 import { readSnapshot, readSources, snapshotYears } from "../src/snapshots.ts";
 import { parseTsv } from "../src/tsv.ts";
-import { correctedInSource, lookalikesCorrected, lookalikesIn, unicodeFixes } from "../src/unicode-fixes.ts";
+import { correctedInSource, LOOKALIKES, lookalikesCorrected, lookalikesIn, unicodeFixes } from "../src/unicode-fixes.ts";
 import { compareCodes, DIALECTS, headHanzi, LEVELS, stayed, VARIETIES, type DialectId, type Entry, type Form, type Variety } from "../src/model.ts";
 import type {
   ChangeEntry,
@@ -560,6 +560,12 @@ const unicode = unicodeFixes(
   ]),
 );
 
+// The same characters in what is typed: 造字 and 注音符號 (src/char-fixes.ts).
+const charFixes: SiteIndex["charFixes"] = [
+  ...readTsv("data/mapping/pua.tsv").map((r): [string, string] => [String.fromCodePoint(parseInt(r.codepoint!.slice(2), 16)), r.replacement ?? ""]),
+  ...LOOKALIKES.filter((l) => l.kind === "bopomofo").map((l): [string, string] => [l.from, l.to]),
+];
+
 const yearLists: YearLists[] = [...yearsOf].slice(0, -1).map(([y, ys]) => {
   const cs = groupConcepts(editionEntries.get(y)!);
   const cats = categoriesOf(editionEntries.get(y)!);
@@ -769,6 +775,7 @@ const index: SiteIndex = {
   oldHanzi,
   mentionGlosses,
   hanziNotes: [...notesOfHanzi.values()],
+  charFixes,
   snapshots: [...snapshots].map(([y, es]): Snapshot => {
     const levels = [...new Set(es.map((e) => e.level))].sort((a, b) => a - b);
     const missing = levels.flatMap((l) => DIALECTS.flatMap((d, di): [number, number][] => (es.some((e) => e.level === l && e.dialect === d.id) ? [] : [[l, di]])));

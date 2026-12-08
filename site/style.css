@@ -1536,6 +1536,17 @@ a.fh {
   padding: 0;
   list-style: none;
 }
+.old-fix code,
+.word-card .fixed {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.old-fix code {
+  margin-left: 0.2rem;
+}
+.word-card .fixed {
+  margin: 0 0 0.3rem;
+}
 .old-fix .arrow,
 .old-fix .n {
   margin: 0 0.2rem;
