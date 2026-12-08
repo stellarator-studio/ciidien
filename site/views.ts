@@ -12,22 +12,32 @@ interface View {
   y: number;
   open: number[];
   shown?: number;
-  /** in a list whose items are laid out as they come in view: the one at the top, and its place */
+  /** where y alone would miss (KEPT_ITEMS): an item in view, and its place */
   at?: [number, number];
 }
 
-/** Items whose heights are estimates until seen (content-visibility in style.css): y alone would miss. */
-const lateItems = () => [...app().querySelectorAll(".wordlist.changes > li")];
+/**
+ * Items whose y is not the same on coming back: those of 異動紀錄, whose heights are estimates until
+ * seen (content-visibility in style.css), and 今日詞彙, below 最近看過, which has the word just opened.
+ */
+const KEPT_ITEMS = ".wordlist.changes > li, .home-daily .results > li";
+const keptItems = () => [...app().querySelectorAll(KEPT_ITEMS)];
 
-/** The late item under the header, if the page is in such a list. */
+/** The kept item under the header, or the first 今日詞彙 in view, if there is one. */
 function itemAtTop(): [number, number] | undefined {
-  const el = document.elementFromPoint(window.innerWidth / 2, $("header.site").offsetHeight + 60)?.closest(".wordlist.changes > li");
-  return el ? [lateItems().indexOf(el), Math.round(el.getBoundingClientRect().top)] : undefined;
+  const top = $("header.site").offsetHeight;
+  const el =
+    document.elementFromPoint(window.innerWidth / 2, top + 60)?.closest(KEPT_ITEMS) ??
+    (window.scrollY > 0 ? [...app().querySelectorAll(".home-daily .results > li")] : []).find((li) => {
+      const r = li.getBoundingClientRect();
+      return r.top >= top && r.top < window.innerHeight;
+    });
+  return el ? [keptItems().indexOf(el), Math.round(el.getBoundingClientRect().top)] : undefined;
 }
 
 /** Bring the item back to its place, again once those around it have their heights. */
 function backToItem([i, top]: [number, number], times = 3) {
-  const el = lateItems()[i];
+  const el = keptItems()[i];
   if (!el) return;
   const move = () => window.scrollBy(0, el.getBoundingClientRect().top - top);
   move();
@@ -61,6 +71,9 @@ const scheduleSaveView = () => {
 /** How many results were drawn when the page was left, if it was. */
 export const savedShown = (): number => (history.state as { view?: View } | null)?.view?.shown ?? 0;
 
+/** Whether the page was left and is come back to: showView shows it as it was. */
+export const comingBack = (): boolean => (history.state as { view?: View } | null)?.view !== undefined;
+
 /** The page of the address is drawn as it stays (the search page updated in place): its view may be saved. */
 export const viewShown = () => void (viewOf = here());
 
@@ -79,6 +92,8 @@ export async function showView(ready?: (opened: HTMLDetailsElement[]) => unknown
     if (here() !== addr) return;
   }
   window.scrollTo(0, v?.y ?? 0);
+  // At the page's end on phones: the bottom bar, and the room left for it, has this page's height only a frame later.
+  if (v && window.scrollY < v.y - 1) requestAnimationFrame(() => requestAnimationFrame(() => here() === addr && !v.at && window.scrollTo(0, v.y)));
   if (v?.at) backToItem(v.at);
   viewShown();
 }
