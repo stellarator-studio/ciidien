@@ -31,8 +31,8 @@ import {
   wordsByHanzi,
   wordsById,
 } from "../data.ts";
-import { contains, dialectsOfBits, type ExampleHit } from "../example-search.ts";
-import { examplesHtml, examplesUsing, type ExampleRow } from "../examples.ts";
+import { matchRanges } from "../example-search.ts";
+import { examplesHtml, examplesUsing, type ExampleRow, type ExampleUse } from "../examples.ts";
 import { expandSteps, historyHtml, placeLabel, versionOf, versionsHtml, type HistoryInput, type Version } from "../history.ts";
 import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
 import { byMeaning, wordsDiffer } from "../meanings.ts";
@@ -45,19 +45,21 @@ import { clipsOf, exampleClip, playButton, RECORDINGS_SHOWN, recordingsOf, type 
 import { drawInBatches, exampleHitHtml } from "./search.ts";
 import { charLinks } from "./sounds.ts";
 import { here, navigate } from "../route.ts";
+import { entryBar } from "../share.ts";
 
 /**
  * A concept's entries and their earlier versions for 異動紀錄 (site/history.ts), the same on the
  * entry page and the 異動紀錄 page. With the concept's details the record says what changed in each
  * field; without (`dialects` only, to sort the 異動紀錄 page) it names the fields.
  */
-function historyInput(ci: number, packed: PackedHistoryStep[][], entries: DetailEntry[] | number[]): HistoryInput {
+function historyInput(ci: number, packed: PackedHistoryStep[][], entries: DetailEntry[] | number[], word?: HistoryInput["word"]): HistoryInput {
   const [level, code, cat] = idx.concepts[ci]!;
   const detail = entries.length > 0 && typeof entries[0] !== "number";
   return {
     level,
     code,
     detail,
+    word,
     entries: entries.map((e, j) => {
       const version: Version =
         typeof e === "number"
@@ -379,6 +381,12 @@ function metaHtml(w: IndexWord, cis: number[]): string {
       ${posOfWord(w).map(posBadge).join("")}</p>${synonymNoteHtml(w)}`;
 }
 
+/** Whether an entry's example has the word `hanzi`, not only inside a longer wording of the entry (仰 in 仰脣). */
+function usesWording(text: string, hanzi: string, forms: SiteForm[]): boolean {
+  const longer = forms.filter((f) => f[0] !== hanzi && f[0].includes(hanzi)).flatMap((f) => matchRanges(text, f[0]));
+  return matchRanges(text, hanzi).some(([a, b]) => !longer.some(([s, e]) => s <= a && b <= e));
+}
+
 /**
  * Examples: one tab per dialect of the word's concepts, every source merged, only those that use
  * the word: an entry's examples are often in one of its wordings only (屋簷 and not 屋簷頭, or
@@ -391,7 +399,7 @@ function entryExamplesHtml(w: IndexWord, cis: number[], details: DetailEntry[][]
     for (const e of detail) {
       const list = getOr(examples, e[0], () => []);
       e[3].forEach((x, i) => {
-        if (contains(x[0], w[1]) && !list.some((y) => y[0] === x[0])) list.push([...x, exampleClip(cis[k]!, e[0], e[3].length, i)]);
+        if (usesWording(x[0], w[1], e[1]) && !list.some((y) => y[0] === x[0])) list.push([...x, exampleClip(cis[k]!, e[0], e[3].length, i)]);
       });
     }
   });
@@ -409,7 +417,7 @@ function entryExamplesHtml(w: IndexWord, cis: number[], details: DetailEntry[][]
   // 其他例句 (showOtherExamples): the tab's dialect's, under its examples. With no examples of its
   // own the section shows only when the word has some there.
   const other = `<details class="other-ex" hidden><summary><h3>其他例句</h3><span class="count"></span></summary>
-    <p class="note">其他詞義的例句裡斷詞斷到「${esc(w[1])}」的句子，依級別排列。</p><ul class="examples other-list"></ul></details>`;
+    <p class="note">其他詞的例句裡用到「${esc(w[1])}」、連結到本詞條的句子，依級別排列。</p><ul class="examples other-list"></ul></details>`;
   return `<section class="ex-sec"${firstTab === undefined ? " hidden" : ` data-cur="${firstTab}"`}><h2>例句</h2><div class="tabs" role="tablist">${tabs}</div>${panels}${other}</section>`;
 }
 
@@ -460,7 +468,7 @@ async function renderExtraEntry([id, hanzi, ds]: ExtraWord) {
   document.title = `${hanzi}｜植碘 ciidien`;
   app().innerHTML = `
     <article class="entry">
-      <a class="back" href="${BASE}" data-back>← 返回</a>
+      ${entryBar(`w/${id}`, `客語「${hanzi}」`)}
       <header>
         <h1>${esc(hanzi)}</h1>
         <p class="meta">${levelChip(SUPPLEMENT)}${ds.map((d) => dialectChip(dialectName(d))).join("")}</p>
@@ -582,8 +590,9 @@ export async function renderEntry(id: number, at?: number) {
   // Each list entry with what changed there against the lists before it (none for the other
   // wordings' concepts: their records are on their own entry pages), the timeline at the left.
   const hctx = historyContext();
+  const forms = [w[1], ...(oldHanzi.get(id) ?? []).map((r) => r[1])];
   const past = historyHtml(
-    cis.map((ci, k) => historyInput(ci, histories[k]!, details[k]!)),
+    cis.map((ci, k) => historyInput(ci, histories[k]!, details[k]!, { forms, idOf: (h) => conceptWord([ci], h)?.[0] })),
     hctx,
   );
   const sourceItem = (ci: number, detail: DetailEntry[], note: string, withRecord: boolean) => {
@@ -606,7 +615,7 @@ export async function renderEntry(id: number, at?: number) {
   document.title = `${w[1]}｜植碘 ciidien`;
   app().innerHTML = `
     <article class="entry">
-      <a class="back" href="${BASE}" data-back>← 返回</a>
+      ${entryBar(`w/${id}`, `客語「${w[1]}」：${idx.concepts[w[2]]![3].replace(/\s*\n\s*/g, " ")}`)}
       <header>
         <h1>${esc(w[1])}</h1>
         ${metaHtml(w, cis)}${oldHanziHtml(id)}${charLinks(w[1])}${sameFormHtml(w)}
@@ -632,7 +641,7 @@ export async function renderEntry(id: number, at?: number) {
 }
 
 /**
- * 其他例句: the examples of other concepts that use the word, under the examples of the dialect
+ * 其他例句: the examples of other concepts with a word that links here (not another written the same), under the examples of the dialect
  * whose tab is shown (an example of several dialects under each), folded, their count beside the
  * heading. A dialect with only these gets a tab too. examples.json is loaded after the page is
  * drawn, the list drawn when open.
@@ -650,8 +659,8 @@ async function showOtherExamples(w: IndexWord, cis: number[], at?: number) {
   const forms = [w[1], ...(oldHanzi.get(w[0]) ?? []).map((r) => r[1])];
   const hits = await examplesUsing(examples, w[0], forms, (ci) => idx.concepts[ci]![0], new Set(cis), () => sec.isConnected);
   if (!hits?.length) return;
-  const byDialect = new Map<number, ExampleHit[]>();
-  for (const h of hits) for (const d of dialectsOfBits(h.example[1])) pushTo(byDialect, d, h);
+  const byDialect = new Map<number, ExampleUse[]>();
+  for (const h of hits) for (const d of h.dialects) pushTo(byDialect, d, h);
 
   const tabs = sec.querySelector<HTMLElement>(".tabs")!;
   const box = sec.querySelector<HTMLDetailsElement>(".other-ex")!;

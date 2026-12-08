@@ -15,13 +15,14 @@
  *                      same dialect's entry there, meaning a little alike (寒颼颼 → 寒搐搐)
  *   6. meaning         meaning very alike and the same syllables (tones aside)
  * A later entry may continue several earlier ones: two entries merged into one (睡「睡覺」 and
- * 睡「睡；躺」 → 睡「睡；躺」).
+ * 睡「睡；躺」 → 睡「睡；躺」). An earlier entry goes on as one later entry, and also, when it was split, as
+ * later ones that would be new otherwise (`splitFrom`: 插「插；理會」 → 插「理會」 and 插「插」).
  */
 import { getOr, pushTo } from "./collections.ts";
 import { DIALECTS, EDITIONS, headHanzi, oldBeginnerList, sameLevel, type Entry } from "./model.ts";
 import { hanziLength, pinyinAlternatives, toneless } from "./notation.ts";
 
-export type LinkRule = "same place" | "same word" | "alternate" | "same code" | "concept" | "meaning";
+export type LinkRule = "same place" | "same word" | "alternate" | "same code" | "concept" | "meaning" | "split";
 export type LinkKind = "same" | "moved" | "renamed";
 
 export interface Link {
@@ -32,6 +33,8 @@ export interface Link {
   kind: LinkKind;
   /** Another earlier entry links to the same later entry first: this one was merged into it. */
   merged: boolean;
+  /** `from` goes on as another entry first: `to` was split off from it (rule "split"). */
+  split?: true;
 }
 
 export interface YearLinks {
@@ -109,6 +112,38 @@ function wordingKept(a: Entry, b: Entry): boolean {
   return !!main && norm(main.pinyin) !== "" && b.forms.slice(1).some((f) => f.hanzi === main.hanzi && norm(f.pinyin) === norm(main.pinyin));
 }
 
+const SENSES = /[；;\n]/;
+/** A gloss's senses: 「認得；曾經」 → 認得, 曾經; what explains one (「認得，「毋識」即為…」) left out. */
+const senses = (gloss: string, by = SENSES) =>
+  gloss
+    .split(by)
+    .map((s) => s.replace(/，「.*/s, "").trim())
+    .filter(Boolean);
+const sameSense = (a: string, b: string) => textSimilarity(a, b) >= 0.8;
+
+/**
+ * How alike `b`, which continues no entry, is to the earlier entry `a` it was split off from, `a` going on
+ * as `main`; 0 when it was not:
+ * - a wording of `a` listed on its own, no longer beside `main`'s (臨時（臨時及日） → 臨時及日 and 臨時);
+ * - some of `a`'s several senses (味「味道；菜湯」 → 味「味道」 and 味「菜湯」; 仰「怎樣、怎麼」 → 仰「怎樣」 and
+ *   仰「怎麼、如此」, when the two share none).
+ */
+function splitFrom(a: Entry, main: Entry, b: Entry): number {
+  const head = headHanzi(b);
+  const was = a.forms.filter((f) => f.hanzi === head);
+  const listed = was.some((f) => !main.forms.some((g) => g.hanzi === head && g.variety === f.variety));
+  if (listed && glossSim(a, b) >= 0.4) return 1 + glossSim(a, b);
+  if (!was.length && !b.forms.some((f) => f.hanzi === headHanzi(a))) return 0;
+  const part = (by: RegExp, apart: boolean) => {
+    const all = senses(a.gloss, by);
+    const mine = all.filter((s) => senses(b.gloss, by).some((x) => sameSense(s, x)));
+    if (!mine.length || mine.length === all.length) return false;
+    const kept = senses(main.gloss, by);
+    return !apart || (all.some((s) => kept.some((x) => sameSense(s, x))) && !mine.some((s) => kept.some((x) => sameSense(s, x))));
+  };
+  return part(SENSES, false) || (headHanzi(a) === headHanzi(main) && part(/[；;\n、]/, true)) ? glossSim(a, b) : 0;
+}
+
 export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
   const links: Link[] = [];
   const linkedFrom = new Set<Entry>();
@@ -172,7 +207,13 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
     // Not into a list published for the first time (108 詔安 初級): its words are other entries.
     const levels = new Set(olds.map((e) => e.level));
     const movedOn = (a: Entry) => (byMain.get(headHanzi(a)) ?? []).some((b) => levels.has(b.level) && !linkedTo.has(b) && alike(a, b));
-    pass("same code", olds, atPlace, (a, b) => alikeInPlace(a, b, movedOn(a)));
+    // Free elsewhere with the meaning as here or closer, the old hanzi among its wordings: 極苦「…極苦」
+    // 2-12 → 2-13, not 極酸「…極酸」 2-12.
+    const closerElsewhere = (a: Entry, here: Entry) =>
+      headHanzi(a) !== headHanzi(here) &&
+      !sameReading(a, here) &&
+      (byAny.get(headHanzi(a)) ?? []).some((b) => b !== here && levels.has(b.level) && !linkedTo.has(b) && glossSim(a, b) >= Math.max(0.8, glossSim(a, here)));
+    pass("same code", olds, atPlace, (a, b) => alikeInPlace(a, b, movedOn(a)) && !closerElsewhere(a, b));
     pass("same word", olds, (a) => byMain.get(headHanzi(a)) ?? [], alike);
     pass(
       "alternate",
@@ -206,6 +247,25 @@ export function linkYears(older: Entry[], newer: Entry[]): YearLinks {
     const readAlike = (a: Entry) =>
       [...new Set([...readings(a, false)].flatMap((r) => byReading.get(r) ?? []))].sort((x, y) => order.get(x)! - order.get(y)!);
     pass("meaning", olds, readAlike, (a, b) => sameReading(a, b, false) && glossSim(a, b) >= 0.8);
+  }
+
+  // Splits: what is still new, against the earlier entries that went on elsewhere. Not in a list
+  // published for the first time, 基礎級 from the old 初級 aside.
+  for (const { olds, news } of dialects) {
+    const levels = new Set(olds.map((e) => e.level));
+    const byAny = new Map<string, Link[]>();
+    for (const l of links) if (l.from.dialect === news[0]?.dialect && !l.split) for (const h of allHanzi(l.from)) pushTo(byAny, h, l);
+    for (const b of news) {
+      if (linkedTo.has(b)) continue;
+      const from = [...new Set([...allHanzi(b)].flatMap((h) => byAny.get(h) ?? []))]
+        .filter((l) => levels.has(b.level) || sameLevel(l.from, b))
+        .map((l) => ({ a: l.from, sim: splitFrom(l.from, l.to, b) }))
+        .filter((x) => x.sim > 0)
+        .sort((x, y) => y.sim - x.sim)[0]?.a;
+      if (!from) continue;
+      link(from, b, "split");
+      links.at(-1)!.split = true;
+    }
   }
 
   return {

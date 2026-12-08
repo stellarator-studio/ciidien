@@ -268,7 +268,7 @@ export function exampleHitHtml({ example: [ci, bits, text, translation, tag], in
   // Its words open at dialect `at`, else at a dialect of the example, one chosen in the filter first.
   const chosen = selectedDialects();
   const open = at ?? ds.find((d) => chosen.has(d)) ?? ds[0];
-  return exampleItem(segmentedHtml(text, new Set(ds), inText, self, open), tag ?? "", translation ? markedText(translation, inTranslation) : "", src);
+  return exampleItem(segmentedHtml(text, new Set(ds), { marks: inText, self, at: open, ci, translation }), tag ?? "", translation ? markedText(translation, inTranslation) : "", src);
 }
 
 /**

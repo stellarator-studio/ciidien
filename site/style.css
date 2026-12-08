@@ -564,6 +564,38 @@ button[aria-selected="true"],
   font-size: 0.95rem;
 }
 
+/* 返回 and 分享 above a word or 單字 page (site/share.ts) */
+.entry-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+button.share {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+button.share:hover {
+  border-color: var(--accent);
+}
+button.share svg {
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .gloss {
   font-size: 1.1rem;
   margin: 0;
@@ -809,7 +841,7 @@ a.fh {
   position: relative;
   padding-left: calc(var(--tl) + 0.4rem);
 }
-.tl {
+.tl-line {
   position: absolute;
   left: 0;
   /* a little over the row's ends: rows of broken pixel heights would leave gaps in the lines */
@@ -820,13 +852,13 @@ a.fh {
   stroke: var(--accent);
   stroke-width: 2px;
 }
-.tl svg {
+.tl-line svg {
   overflow: visible;
 }
-.tl path {
+.tl-line path {
   vector-effect: non-scaling-stroke;
 }
-.tl circle {
+.tl-line circle {
   fill: var(--accent);
   stroke: none;
 }
@@ -2704,6 +2736,52 @@ button.tnote::after {
 .home-intro p {
   margin: 0.4rem 0;
   color: var(--muted);
+}
+/* How far to trust the site, with a fold of how right each part is. */
+.callout {
+  margin: 0.8rem 0;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--line);
+  border-left: 4px solid #d08a1d;
+  border-radius: var(--radius);
+  background: var(--card);
+  font-size: 0.92rem;
+}
+.callout p {
+  margin: 0;
+}
+.callout summary {
+  width: fit-content;
+  margin-top: 0.3rem;
+  color: var(--accent);
+  cursor: pointer;
+}
+.callout dl {
+  margin: 0.2rem 0 0.5rem;
+}
+.callout dl > div {
+  display: grid;
+  grid-template-columns: 13rem 1fr;
+  gap: 0 1rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.callout dd {
+  margin: 0;
+  color: var(--muted);
+}
+.callout dd b {
+  display: block;
+  color: var(--fg);
+}
+.callout details p {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+@media (max-width: 600px) {
+  .callout dl > div {
+    grid-template-columns: 1fr;
+  }
 }
 .home .tries {
   display: flex;

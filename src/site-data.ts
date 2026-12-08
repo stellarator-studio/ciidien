@@ -97,6 +97,9 @@ export type HanziYear = [number, string, string, [number, string, string, number
  */
 export type Snapshot = [number, number[], [number, number][]?];
 
+/** [word ID, before, after, translation]: patterns of what is around the word; "" or left out at the end: whatever it is. */
+export type HomographRow = [id: number, before?: string, after?: string, translation?: string];
+
 export interface SiteIndex {
   year: number;
   built: string;
@@ -122,6 +125,8 @@ export interface SiteIndex {
   extraWords: ExtraWord[];
   /** phrases split in a set way, pieces divided by "|" (data/mapping/segmentation.tsv); without "|", a listed word every dialect's text may use */
   cuts: string[];
+  /** when homographs mean which of them, in order (data/mapping/homographs.tsv) */
+  homographs: HomographRow[];
   /** years with errata (errata/<year>.json) */
   errataYears: number[];
   /** every snapshot, oldest first: how far back history/ can look */
@@ -167,21 +172,26 @@ export type DetailChunk = DetailEntry[][];
 
 /**
  * An earlier version of an entry (src/history.ts), as the site uses it:
- * [parent step (-1 = the entry itself), year, level, code, merged (1/0), changes, raw [headword, pinyin]]
+ * [parent step (-1 = the entry itself), year, level, code, merged (1/0), changes, raw [headword, pinyin],
+ * split]
  * - changes: [field number (HISTORY_FIELDS), kind (ChangeKind), earlier text (fieldValue; left out
  *   when empty, and for headword and pinyin, which are in raw)] for the fields that differ from the
  *   version it became (the parent)
  * - merged: the parent also continues another earlier entry, listed before this one
+ * - split: the other entries it was split into beside the parent, if any
  */
-export type SiteHistoryStep = [number, number, number, string, number, [number, number, string?][], [string, string]];
+export type SiteHistoryStep = [number, number, number, string, number, [number, number, string?][], [string, string], SplitInto[]?];
+
+/** An entry another was split into: [level, code, hanzi of its headword, word ID of the latest year it continues as (0 = none)]. */
+export type SplitInto = [number, string, string, number];
 
 /**
  * A SiteHistoryStep as stored, without what it shares with the version it became (most earlier
  * versions are the same entry, unchanged): [parent, year, level, code, merged, changes, headword,
- * pinyin], where level, code, headword and pinyin are null when the same as the parent's; trailing
- * nulls, merged 0 and empty changes are left out. Parents come before their steps.
+ * pinyin, split], where level, code, headword and pinyin are null when the same as the parent's, split
+ * when it was not; trailing nulls, merged 0 and empty changes are left out. Parents come before their steps.
  */
-export type PackedHistoryStep = [number, number, ...(number | string | null | [number, number, string?][])[]];
+export type PackedHistoryStep = [number, number, ...(number | string | null | [number, number, string?][] | SplitInto[])[]];
 
 /**
  * One file history/<n>.json, beside concepts/<n>.json: per concept its dialects (bit 1 << dialect

@@ -66,7 +66,7 @@ function rowSvg(r: TimelineRow, width: number): string {
     ...r.up.map((i) => (i === r.lane ? line(i, "0", rem(DOT)) : curve(i, r.lane, 0, DOT))),
     ...r.down.map((i) => (i === r.lane ? line(i, rem(DOT), "100%") : curve(r.lane, i, DOT, BEND) + line(i, rem(DOT + BEND), "100%"))),
   ];
-  return `<svg class="tl" style="width:${rem(width * LANE)}" aria-hidden="true">${parts.join("")}<circle cx="${rem(x(r.lane))}" cy="${rem(DOT)}" r="0.24rem"/></svg>`;
+  return `<svg class="tl-line" style="width:${rem(width * LANE)}" aria-hidden="true">${parts.join("")}<circle cx="${rem(x(r.lane))}" cy="${rem(DOT)}" r="0.24rem"/></svg>`;
 }
 
 /**

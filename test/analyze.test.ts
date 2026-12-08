@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyze, makeLexicon, tokenAt, type LexWord } from "../site/analyze.ts";
+import { analyze, makeLexicon, pickHomograph, tokenAt, type HomographRule, type LexWord } from "../site/analyze.ts";
 import { UNLEVELED } from "../site/search.ts";
 
 let next = 1;
@@ -113,5 +113,29 @@ describe("phrases with a set split", () => {
 
   it("is left out when the phrase is a word itself", () => {
     expect(split("同學會", ["同學|會"])).toBe("同學會");
+  });
+});
+
+describe("pickHomograph", () => {
+  const word = (id: number, level: number, old = false): LexWord => ({ id, hanzi: "無", level, ...(old ? { old } : {}) });
+  const words = [word(1, 0), word(2, 1), word(3, UNLEVELED)];
+  const none = () => false;
+  const all = () => true;
+  const at = (before: string, after: string, translation = "") => ({ before, after, translation });
+  const rules: HomographRule[] = [{ id: 1, after: /^？/u }, { id: 3, translation: /不然/u }, { id: 2 }];
+
+  it("takes the lowest level without rules, earlier hanzi last", () => {
+    expect(pickHomograph(words, none, all)?.id).toBe(1);
+    expect(pickHomograph([word(4, 0, true), word(2, 1)], none, all)?.id).toBe(2);
+    expect(pickHomograph([], none, all)).toBeUndefined();
+  });
+  it("takes the first rule that fits", () => {
+    expect(pickHomograph(words, none, all, rules, at("有", "？"))?.id).toBe(1);
+    expect(pickHomograph(words, none, all, rules, at("", "，", "不然"))?.id).toBe(3);
+    expect(pickHomograph(words, none, all, rules, at("", "人"))?.id).toBe(2);
+  });
+  it("the example's own word is before the rules, and only words the dialect reads count", () => {
+    expect(pickHomograph(words, (id) => id === 3, all, rules, at("有", "？"))?.id).toBe(3);
+    expect(pickHomograph(words, none, (id) => id !== 2, rules, at("", "人"))?.id).toBe(1);
   });
 });

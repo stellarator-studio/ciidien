@@ -39,6 +39,7 @@ import { BASE, esc, wordHref } from "./html.ts";
 import { pinyinSpan, toneValueHtml } from "./pinyin.ts";
 import { sandhiGraphSvg } from "./sandhi-graph.ts";
 import { chipGroup, oldHanziItem, placeClass, placeColumns, placeGroups, placeHeads, selectTab, SEP } from "./ui.ts";
+import { entryBar } from "./share.ts";
 
 /** A column of the tables: a dialect, or one of its places (苗栗 六堆 美濃, 新竹 卓蘭 平鎮). */
 interface Place {
@@ -733,7 +734,7 @@ export function charPageHtml(chars: SiteChars, c: string, prefer?: number): { ht
   const rows = readingsOf(chars, c);
   if (!rows.length)
     return {
-      html: `<article class="entry charpage"><a class="back" href="${BASE}" data-back>← 返回</a><header><h1 class="bigchar">${esc(c)}</h1></header><p class="status">${idx.year} 年度詞表的詞裡沒有這個字的讀音。<a href="${BASE}?q=${encodeURIComponent(c)}">搜尋含「${esc(c)}」的詞</a></p></article>`,
+      html: `<article class="entry charpage">${entryBar(`c/${encodeURIComponent(c)}`, `客語「${c}」字的讀音`)}<header><h1 class="bigchar">${esc(c)}</h1></header><p class="status">${idx.year} 年度詞表的詞裡沒有這個字的讀音。<a href="${BASE}?q=${encodeURIComponent(c)}">搜尋含「${esc(c)}」的詞</a></p></article>`,
       ready: () => {},
     };
   const groups = groupReadings(rows, similarityOf(chars));
@@ -743,7 +744,7 @@ export function charPageHtml(chars: SiteChars, c: string, prefer?: number): { ht
   const panel = (id: string, html: string) => `<div data-panel="${id}"${id === first ? "" : " hidden"}>${html}</div>`;
   const html = `
     <article class="entry charpage">
-      <a class="back" href="${BASE}" data-back>← 返回</a>
+      ${entryBar(`c/${encodeURIComponent(c)}`, `客語「${c}」字的讀音`)}
       <header><h1 class="bigchar">${esc(c)}</h1>${oldHanziHtml(c)}</header>
       <div class="tabs" role="tablist">${tab("all", "全部")}${dialects.map((d) => tab(String(d), dialectName(d))).join("")}</div>
       ${panel("all", allPanel(c, groups))}

@@ -5,7 +5,7 @@
  */
 import { getOr, pushTo } from "../src/collections.ts";
 import { SYNONYM_BIT, type DetailChunk, type ExtraWord, type DetailEntry, type HistoryChunk, type IndexWord, type OldHanzi, type PackedHistoryStep, type SiteExample, type SiteIndex, type YearLists } from "../src/site-data.ts";
-import { makeLexicon, type LexWord, type Lexicon } from "./analyze.ts";
+import { makeLexicon, type HomographRule, type LexWord, type Lexicon } from "./analyze.ts";
 import type { HistoryContext } from "./history.ts";
 import { BASE } from "./html.ts";
 import { oldHanziTable, type OldHanziTable } from "./old-hanzi.ts";
@@ -149,6 +149,9 @@ export const certified = (w: IndexWord) => w[5].length > 0 || varietyHeads.has(w
 /** Concepts where the word is a headword (or, when not certified, its one concept). */
 export const conceptsOf = (w: IndexWord) => [w[2], ...(w[8] ?? []).map(([c]) => c)];
 
+/** Whether concept `ci` has the word, as headword or another wording. */
+export const inConcept = (w: IndexWord, ci: number) => conceptsOf(w).includes(ci) || !!w[7]?.includes(ci);
+
 /** conceptsOf, and the concepts where the word is in （） beside a headword. */
 const listedConcepts = (w: IndexWord) => [...new Set([...conceptsOf(w), ...(synonymHeads.get(w[0]) ?? []).map(([c]) => c)])];
 
@@ -243,6 +246,19 @@ function levelIn(w: IndexWord, ds: Set<number>): number | undefined {
   const levels = levelsIn(w, ds);
   if (levels.length) return levels[0];
   return dialectsOf(w).some((d) => ds.size === 0 || ds.has(d)) ? UNLEVELED : undefined;
+}
+
+/** hanzi → when it is which of the words written so (data/mapping/homographs.tsv), in order. */
+let rules: Map<string, HomographRule[]> | undefined;
+export function homographRules(): Map<string, HomographRule[]> {
+  if (rules) return rules;
+  const m = new Map<string, HomographRule[]>();
+  const re = (s?: string) => (s ? new RegExp(s, "u") : undefined);
+  for (const [id, before, after, translation] of idx.homographs ?? []) {
+    const w = wordsById.get(id);
+    if (w) pushTo(m, w[1].replaceAll("…", ""), { id, before: re(before), after: re(after), translation: re(translation) });
+  }
+  return (rules = m);
 }
 
 const lexicons = new Map<string, Lexicon>();
