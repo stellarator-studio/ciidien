@@ -42,7 +42,7 @@ import { conceptKey, groupConcepts, parseIds, splitByWord, wordKey } from "../sr
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
 import { readSnapshot, readSources, snapshotYears } from "../src/snapshots.ts";
 import { parseTsv } from "../src/tsv.ts";
-import { correctedInSource, unicodeFixes } from "../src/unicode-fixes.ts";
+import { correctedInSource, lookalikesCorrected, lookalikesIn, unicodeFixes } from "../src/unicode-fixes.ts";
 import { compareCodes, DIALECTS, headHanzi, LEVELS, stayed, VARIETIES, type DialectId, type Entry, type Form, type Variety } from "../src/model.ts";
 import type {
   ChangeEntry,
@@ -547,12 +547,14 @@ for (const [y, es] of snapshots) {
 const unicode = unicodeFixes(
   [...yearsOf].map(([key, ys]) => [
     key,
-    ys.flatMap((y) => (errataIn.get(y) ?? []).map(([x, e]) => ({ ...x, id: latestWord(e, headHanzi(e)) }))),
+    [
+      ...ys.flatMap((y) => (errataIn.get(y) ?? []).map(([x, e]) => ({ ...x, id: latestWord(e, headHanzi(e)) }))),
+      ...editionEntries.get(key)!.flatMap((e) => lookalikesIn(e, errataOf.get(e)).map((x) => ({ ...x, id: latestWord(e, headHanzi(e)) }))),
+    ],
     (linked.get(key) ?? []).flatMap(({ from, to, split }) =>
       split
         ? []
-        : (errataOf.get(from) ?? [])
-            .filter((x) => correctedInSource(x, from, to, errataOf.get(to) ?? []))
+        : [...(errataOf.get(from) ?? []).filter((x) => correctedInSource(x, from, to, errataOf.get(to) ?? [])), ...lookalikesCorrected(from, to, errataOf.get(from), errataOf.get(to))]
             .map((x) => ({ ...x, level: to.level, code: to.code, headword: to.raw.headword, id: latestWord(to, headHanzi(to)) })),
     ),
   ]),

@@ -100,13 +100,14 @@ export type HanziYear = [number, string, string, [number, string, string, number
 
 /**
  * unicode.json (Unicode 修正), one character of the source files replaced (src/unicode-fixes.ts): [0 造字,
- * 1 compatibility ideograph; its code point (U+E700), the hanzi instead ("" = deleted), why, the
- * editions [edition (its last year), entries where this site replaced it, entries that had it in the
+ * 1 compatibility ideograph, 2 注音符號, 3 a hanzi that looks the same, which this site leaves as it is; its code point (U+E700), the hanzi instead ("" = deleted), why, the
+ * editions [edition (its last year), entries that have it in the files, entries that had it in the
  * edition before and are right in this one's files]], each entry [word ID of the latest year it continues as
- * (0 = none), headword, level, code, source columns it is in, dialect indices].
+ * (0 = none), headword, level, code, source columns it is in, dialect indices, how many times they have
+ * the character].
  */
 export type UnicodeFix = [number, string, string, string, [number, UnicodeEntry[], UnicodeEntry[]][]];
-export type UnicodeEntry = [number, string, number, string, string[], number[]];
+export type UnicodeEntry = [number, string, number, string, string[], number[], number];
 
 /**
  * One year's lists: [year, levels published, lists missing [level, dialect index][] (a level some
