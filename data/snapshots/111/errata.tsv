@@ -68,3 +68,7 @@ pua	dabu	4	10-506	惡嫲	headword	U+E9E0		115 大埔 中級 11-170 詞目「惡�
 pua	zhaoan	4	12-6	結局	glossExamples	U+E08D	鬥	111 詔安 高級 12-6 例句「想講會有人來\\ue08d做」；112 同句作「來鬥做」
 pua	dabu	4	14-122	做𣛮	headword	U+E9E2		115 饒平 高級 14-122 詞目「做𣛮」尾端多出的字，PDF 與他腔都沒有
 pua	raoping	4	14-122	做𣛮	headword	U+E9E2		115 饒平 高級 14-122 詞目「做𣛮」尾端多出的字，PDF 與他腔都沒有
+compat	raoping	4	3-68	蹀蹀	glossExamples	U+F937	路	相容漢字，和統一漢字「路」（U+8DEF）是同一個字
+compat	raoping	4	3-68	蹀蹀	glossExamples	U+F967	不	相容漢字，和統一漢字「不」（U+4E0D）是同一個字
+compat	raoping	4	3-191	弄來弄去	headword	U+F943	弄	相容漢字，和統一漢字「弄」（U+5F04）是同一個字
+compat	raoping	4	3-191	弄來弄去	headword	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字

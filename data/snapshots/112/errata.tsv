@@ -540,4 +540,6 @@ pua	hailu	4	16-78	開錢	glossExamples	U+E700	𫣆	112 四縣 基礎級 15-1、�
 pua	dabu	4	16-78	開錢	glossExamples	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	raoping	4	16-78	開錢	glossExamples	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	zhaoan	4	16-78	攤錢	glossExamples	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
+compat	raoping	4	3-68	蹀蹀	glossExamples	U+F937	路	相容漢字，和統一漢字「路」（U+8DEF）是同一個字
+compat	raoping	4	3-68	蹀蹀	glossExamples	U+F967	不	相容漢字，和統一漢字「不」（U+4E0D）是同一個字
 remark	raoping	2	5-33	蚊仔【蚊／蚊仔】				誤植：這一列是初級 8-4「蚊仔」的重複，排在中級，編號和下一列「生命」同為 5-33；其他四腔的 5-34 是「叼」（被蚊蟲叮咬），饒平缺這一條。114 年度已改正（中級 5-34 叼）。本站照原樣收錄。

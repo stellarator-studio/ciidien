@@ -342,3 +342,5 @@ pua	sixian	3	9-175	面𢳆面竵（面𢳆鼻竵）	glossExamples	U+E548	𢳆	11
 pua	hailu	3	9-175	面𢳆面竵	glossExamples	U+E548	𢳆	115 四縣・海陸 中高級 9-175 例句「面𢳆面竵」，同一詞條的詞目
 pua	sixian	3	11-225	㘝錢	glossExamples	U+E40F	㘝	115 四縣 中高級 11-225 例句「阿爸偷㘝錢」，PDF 文字層
 pua	raoping	4	14-122	做𣛮	headword	U+E9E2		115 饒平 高級 14-122 詞目「做𣛮」尾端多出的字，PDF 與他腔都沒有
+compat	raoping	4	3-68	蹀蹀	glossExamples	U+F937	路	相容漢字，和統一漢字「路」（U+8DEF）是同一個字
+compat	raoping	4	3-68	蹀蹀	glossExamples	U+F967	不	相容漢字，和統一漢字「不」（U+4E0D）是同一個字

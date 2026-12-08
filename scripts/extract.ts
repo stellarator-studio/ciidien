@@ -25,8 +25,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { getOr } from "../src/collections.ts";
-import { ERRATUM_KINDS, formatErrata, type Erratum } from "../src/errata.ts";
-import { extractSheet, sheetDialect, sheetLevel, type Correction, type Field, type PrivateUseHit, type PuaMap } from "../src/extract.ts";
+import { codePoint, ERRATUM_KINDS, formatErrata, type Erratum } from "../src/errata.ts";
+import { extractSheet, sheetDialect, sheetLevel, type Correction, type Field, type PuaMap, type ReplacedChar } from "../src/extract.ts";
 import { assignWordIds, conceptKey, formatIds, groupConcepts, parseIds } from "../src/merge.ts";
 import { compareCodes, DIALECTS, LEVELS, type DialectId, type Entry, type Issue, type Level, type SourceFile } from "../src/model.ts";
 import { isPrivateUse } from "../src/notation.ts";
@@ -182,7 +182,7 @@ function fixPosFromOtherDialects(entries: Entry[]): { entry: Entry; from: string
 
 /**
  * The year's errata (src/errata.ts), in entry order: corrections, categories and parts of speech
- * taken from elsewhere, private-use characters replaced.
+ * taken from elsewhere, private-use characters and compatibility ideographs replaced.
  */
 function collectErrata(
   entries: Entry[],
@@ -190,7 +190,7 @@ function collectErrata(
     corrections: (Correction & { reason: string })[];
     categoriesFixed: { entry: Entry; from: string }[];
     posFixed: { entry: Entry; from: string[] }[];
-    privateUse: (PrivateUseHit & { dialect: DialectId; level: Level })[];
+    replaced: (ReplacedChar & { dialect: DialectId; level: Level })[];
     puaRows: PuaRow[];
     remarks: { entry: Entry; reason: string }[];
   },
@@ -209,10 +209,15 @@ function collectErrata(
     errata.push({ kind: "pos", ...at(e.dialect, e.level, e.code), field: "pos", from: from.join("、"), to: e.pos.join("、"), reason: "這份詞表的詞性欄大量錯誤；改用其他四腔一致的詞性" });
   }
   const evidence = new Map(fixes.puaRows.map((r) => [puaChar(r), r]));
-  for (const h of fixes.privateUse) {
-    const r = evidence.get(h.char);
-    const cp = `U+${h.char.codePointAt(0)!.toString(16).toUpperCase()}`;
-    errata.push({ kind: "pua", ...at(h.dialect, h.level, h.code), field: h.field, from: cp, to: r?.replacement ?? "", reason: r?.evidence ?? "" });
+  for (const h of fixes.replaced) {
+    const where = { ...at(h.dialect, h.level, h.code), field: h.field, from: codePoint(h.char) };
+    if (isPrivateUse(h.char)) {
+      const r = evidence.get(h.char);
+      errata.push({ kind: "pua", ...where, to: r?.replacement ?? "", reason: r?.evidence ?? "" });
+    } else {
+      const to = h.char.normalize("NFC");
+      errata.push({ kind: "compat", ...where, to, reason: `相容漢字，和統一漢字「${to}」（${codePoint(to)}）是同一個字` });
+    }
   }
   for (const { entry: e, reason } of fixes.remarks) {
     errata.push({ kind: "remark", dialect: e.dialect, level: e.level, code: e.code, headword: e.raw.headword, field: "", from: "", to: "", reason });
@@ -255,7 +260,7 @@ function main(): void {
     const issues: Issue[] = [];
     const entries: Entry[] = [];
     const sources: SourceFile[] = [];
-    const privateUse: (PrivateUseHit & { dialect: DialectId; level: Level })[] = [];
+    const replaced: (ReplacedChar & { dialect: DialectId; level: Level })[] = [];
     let pdfFilled = 0;
     for (const f of files) {
       for (const sheet of readWorkbook(readFileSync(join(RAW, f.saved_path)))) {
@@ -273,7 +278,7 @@ function main(): void {
         }
         entries.push(...res.entries);
         issues.push(...res.issues);
-        if (res.level !== undefined && res.dialect) privateUse.push(...res.privateUse.map((h) => ({ ...h, dialect: res.dialect!, level: res.level! })));
+        if (res.level !== undefined && res.dialect) replaced.push(...res.replaced.map((h) => ({ ...h, dialect: res.dialect!, level: res.level! })));
       }
     }
     // Lists published only as PDF (110 初級): from the PDF's text items, cached beside it.
@@ -298,7 +303,7 @@ function main(): void {
       files.push(f);
       entries.push(...res.entries);
       issues.push(...res.issues);
-      privateUse.push(...res.privateUse.map((h) => ({ ...h, dialect, level })));
+      replaced.push(...res.replaced.map((h) => ({ ...h, dialect, level })));
     }
     sortEntries(entries);
     const categoriesFixed = fixCategories(entries, issues);
@@ -329,7 +334,7 @@ function main(): void {
     }
     sources.sort((a, b) => a.level - b.level || dialectIndex.get(a.dialect)! - dialectIndex.get(b.dialect)!);
     writeFileSync(join(outDir, "sources.json"), JSON.stringify(sources, null, 1) + "\n");
-    const errata = collectErrata(entries, { corrections, categoriesFixed, posFixed, privateUse, puaRows, remarks });
+    const errata = collectErrata(entries, { corrections, categoriesFixed, posFixed, replaced, puaRows, remarks });
     writeFileSync(join(outDir, "errata.tsv"), formatErrata(errata));
 
     const concepts = groupConcepts(entries);
@@ -382,7 +387,7 @@ function main(): void {
     for (const d of DIALECTS) console.log(`  ${d.name}: ${entries.filter((e) => e.dialect === d.id).length}`);
     console.log(`  categories fixed from codes: ${categoriesFixed.length}`);
     console.log(`  parts of speech taken from the other dialects: ${posFixed.length}`);
-    console.log(`  private-use characters replaced: ${privateUse.length}`);
+    console.log(`  private-use characters and compatibility ideographs replaced: ${replaced.length}`);
     if (pdfFilled) console.log(`  PDF entries with characters filled from the headword: ${pdfFilled}`);
     console.log(`  errata: ${errata.length}`);
     console.log(`  issues: ${issues.length}`);

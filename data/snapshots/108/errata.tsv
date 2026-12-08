@@ -613,3 +613,15 @@ pua	dabu	3	11-187	老姊老嫂	glossExamples	U+E700	𫣆	112 四縣 基礎級 15
 pua	sixian	3	11-188	老姊老嫂	glossExamples	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	raoping	3	11-188	老姊老嫂	glossExamples	U+E700	𫣆	112 四縣 基礎級 15-1、初級 15-3 等 154 處（enˊ，𫣆大家、𫣆兜）；113–115 同編號為「𫣆」
 pua	raoping	3	13-15	罕得	glossExamples	U+E030	㓾	107、108 饒平 中高級 13-15 例句「當晝㓾雞仔」；109 同編號同句
+compat	zhaoan	3	1-117	嗀出來	translations	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	dabu	3	1-123	嗀出來	headword	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	dabu	3	1-123	嗀出來	glossExamples	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	dabu	3	1-123	嗀出來	translations	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	sixian	3	1-124	嗀出來	headword	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	sixian	3	1-124	嗀出來	glossExamples	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	sixian	3	1-124	嗀出來	translations	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	hailu	3	1-124	嗀出來	headword	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	hailu	3	1-124	嗀出來	glossExamples	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	hailu	3	1-124	嗀出來	translations	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	raoping	3	1-124	嗀出來	headword	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字
+compat	raoping	3	1-124	嗀出來	translations	U+F92D	來	相容漢字，和統一漢字「來」（U+4F86）是同一個字

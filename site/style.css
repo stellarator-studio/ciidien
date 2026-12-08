@@ -1920,6 +1920,12 @@ a.fh {
   text-decoration: none;
   white-space: nowrap;
 }
+@media (max-width: 22rem) {
+  .page-tabs a,
+  .page-tabs span {
+    padding-inline: 0.6rem;
+  }
+}
 .page-tabs a:hover {
   color: var(--fg);
 }
@@ -2126,6 +2132,24 @@ sup.sd.num {
   }
   .links {
     gap: 0.7rem;
+  }
+  /* The narrowest phones: five links beside the name, without the logo below 340px. */
+  @media (max-width: 24rem) {
+    header.site {
+      gap: 0.4rem;
+      padding-inline: 0.7rem;
+    }
+    .links {
+      gap: 0.5rem;
+    }
+  }
+  @media (max-width: 21.25rem) {
+    .logo-link {
+      display: none;
+    }
+    .brand-wrap {
+      grid-template-columns: auto;
+    }
   }
   /* Beside the box, as tall as it; its dropdown opens over the bar, at the right. */
   .searchbar .tonebox {
@@ -2370,7 +2394,7 @@ sup.sd.num {
   font-size: 0.8rem;
   color: var(--muted);
 }
-.hanzi-years .cnt {
+.hanzi-page .cnt {
   min-width: 2rem;
   padding: 0.15rem 0.35rem;
   border: 1px solid transparent;
@@ -2389,9 +2413,121 @@ sup.sd.num {
 .hanzi-years .cnt.open {
   border-color: var(--accent);
 }
+/* Put right by the edition's own files, not by this site. */
+.hanzi-page .cnt.by-source {
+  border: 1px dashed var(--accent);
+  background: none;
+  color: var(--accent);
+}
+.hanzi-page .cnt.by-source:is(:hover, .open) {
+  border-style: solid;
+}
+.fix-legend {
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+.fix-legend li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-top: 0.3rem;
+}
+.fix-legend .cnt {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 2.8rem;
+  text-align: center;
+  cursor: default;
+}
+/* 暫用字: the hanzi, beside it the words it is said of. */
+.prov-list {
+  margin: 0.8rem 0 0;
+}
+.prov-list,
+.prov-list ul {
+  padding: 0;
+  list-style: none;
+}
+.prov-list ul {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.prov-list > li {
+  display: flex;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+.prov-list .bc {
+  flex: none;
+  width: 2.2rem;
+  font-size: 1.8rem;
+  line-height: 1.2;
+}
+.prov-list .bc a {
+  text-decoration: none;
+}
+.prov-list ul p {
+  margin: 0;
+}
+.prov-list ul li + li {
+  margin-top: 0.5rem;
+}
+.prov-list .hw {
+  margin-right: 0.4rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.prov-list .gl {
+  margin-left: 0.5rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.prov-list .prs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.8rem;
+  font-size: 0.9rem;
+}
 .hanzi-years .cnt .to {
   margin-right: 0.15rem;
   color: var(--accent);
+}
+/* Unicode 修正: the code point before the hanzi. */
+.hanzi-years.unicode th:first-child {
+  width: 7.4rem;
+}
+.hanzi-years.unicode code {
+  font-size: 0.8rem;
+}
+.hanzi-years.unicode .gone {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+@media (max-width: 22rem) {
+  .hanzi-years.unicode th:first-child {
+    width: 6.2rem;
+  }
+  .hanzi-years.unicode code {
+    font-size: 0.7rem;
+  }
+  .hanzi-years.unicode .cnt {
+    min-width: 1.6rem;
+    padding-inline: 0.2rem;
+  }
+}
+.hanzi-words .code {
+  margin-right: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.hanzi-words .why {
+  margin: 0 0 0.3rem;
+  font-size: 0.85rem;
 }
 /* The words of a number, on a card by it. */
 .hanzi-words {

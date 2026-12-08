@@ -34,7 +34,7 @@ import {
 import { examplesHtml } from "../examples.ts";
 import { BASE, esc } from "../html.ts";
 import { quotedExamples } from "../meanings.ts";
-import { changesHref, errataHref, hanziHref, listHref, listsHref } from "../route.ts";
+import { changesHref, errataHref, listHref, listsHref } from "../route.ts";
 import { UNLEVELED } from "../search.ts";
 import { app, chip, foldCard, loadForPage, pinyinHtml, placeClass, placeColumns, placeGroups, placeHeads, SEP, showStatus, wordLink } from "../ui.ts";
 import { showView } from "../views.ts";
@@ -46,31 +46,29 @@ const yearChips = (current: number, href: (y: number) => string, years: number[]
     .map((y) => chip(href(y), editionLabel(y), y === current, `${editionLabel(y)} 年度`))
     .join("")}</nav>`;
 
-/** The 詞表 pages, one tab each: 總覽, 異動紀錄 and 勘誤表 of a year, 歷年用字 of every year. */
-type ListsTab = "lists" | "changes" | "hanzi" | "errata";
+/** The 詞表 pages of a year, one tab each: 總覽, 異動紀錄 and 勘誤表. */
+type ListsTab = "lists" | "changes" | "errata";
 const LISTS_TABS: [ListsTab, string, string][] = [
   ["lists", "總覽", "各級各腔詞表的詞條數"],
-  ["hanzi", "歷年用字", "各年度的詞把哪個字換成哪個字，所有年度一起看"],
   ["changes", "異動紀錄", "和前一次公布的詞表相比，新增、刪除、改列和修改的詞條"],
   ["errata", "勘誤表", "整理原始檔時對錯字、缺漏、分類、詞性和造字所做的更正"],
 ];
-const tabHref = (t: ListsTab, y: number) => (t === "lists" ? listsHref(y) : t === "changes" ? changesHref(y) : t === "hanzi" ? hanziHref() : errataHref(y));
+const tabHref = (t: ListsTab, y: number) => (t === "lists" ? listsHref(y) : t === "changes" ? changesHref(y) : errataHref(y));
 const tabYears = (t: ListsTab) => (t === "lists" ? listYears() : t === "errata" ? idx.errataYears : changeYears());
 
 /**
  * Heading of the 詞表 pages: the tabs, a year's (one the year has not is greyed out), and the
- * years of the tab now shown, linking to `yearHref` (the same filters kept). 歷年用字 is of
- * every year: no years there, and always open.
+ * years of the tab now shown, linking to `yearHref` (the same filters kept).
  */
 export function listsHead(tab: ListsTab, y: number, yearHref: (y: number) => string = (x) => tabHref(tab, x)): string {
   const tabs = LISTS_TABS.map(([t, label, title]) =>
-    t === tab || t === "hanzi" || tabYears(t).includes(y)
+    t === tab || tabYears(t).includes(y)
       ? chip(tabHref(t, y), label, t === tab, title)
       : `<span aria-disabled="true" title="${editionLabel(y)} 年度沒有${esc(label)}">${esc(label)}</span>`,
   ).join("");
   return `<h1>各級各腔詞表</h1>
     <nav class="page-tabs" aria-label="詞表">${tabs}</nav>
-    ${tab === "hanzi" ? "" : yearChips(y, yearHref, tabYears(tab))}`;
+    ${yearChips(y, yearHref, tabYears(tab))}`;
 }
 
 interface ListsMatrix {

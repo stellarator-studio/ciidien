@@ -23,3 +23,5 @@ category	zhaoan	4	10-213	過橋拆枋	category	3外在活動與動作	10社會�
 pua	sixian	4	10-506	惡嫲	headword	U+E9E0		115 大埔 中級 11-170 詞目「惡嫲」尾端多出的字，PDF 與他腔都沒有
 pua	dabu	4	10-506	惡嫲	headword	U+E9E0		115 大埔 中級 11-170 詞目「惡嫲」尾端多出的字，PDF 與他腔都沒有
 pua	raoping	4	14-122	做𣛮	headword	U+E9E2		115 饒平 高級 14-122 詞目「做𣛮」尾端多出的字，PDF 與他腔都沒有
+compat	raoping	4	3-68	蹀蹀	glossExamples	U+F937	路	相容漢字，和統一漢字「路」（U+8DEF）是同一個字
+compat	raoping	4	3-68	蹀蹀	glossExamples	U+F967	不	相容漢字，和統一漢字「不」（U+4E0D）是同一個字

@@ -12,6 +12,7 @@
  *   changes/<year>.json   異動紀錄 of every edition with an earlier one (src/link.ts editions, under
  *                         its last year): its changed concepts and the earlier entries it does not continue
  *   hanzi.json            歷年用字: the hanzi each edition's words swapped for others
+ *   unicode.json          Unicode 修正: the characters of the source files replaced by others of Unicode
  *
  * Retired word IDs (data/id-aliases.tsv) go into the index so old links still work.
  * Words listed in data/mapping/same-word.tsv (other wordings, or certified headwords of another
@@ -31,7 +32,7 @@ import { dirname, join } from "node:path";
 import { getOr, pushTo } from "../src/collections.ts";
 import { spokenReadings } from "../src/audio.ts";
 import { charReadings } from "../src/char-readings.ts";
-import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
+import { ERRATUM_KINDS, parseErrata, type Erratum } from "../src/errata.ts";
 import { fingerprint } from "../src/fingerprint.ts";
 import { branchesOf, buildHistory, changedFields, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsBack, unpublishedIn, type HistoryStep } from "../src/history.ts";
 import { mentionGloss, newExamples, splitGloss } from "../src/gloss.ts";
@@ -41,6 +42,7 @@ import { conceptKey, groupConcepts, parseIds, splitByWord, wordKey } from "../sr
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
 import { readSnapshot, readSources, snapshotYears } from "../src/snapshots.ts";
 import { parseTsv } from "../src/tsv.ts";
+import { correctedInSource, unicodeFixes } from "../src/unicode-fixes.ts";
 import { compareCodes, DIALECTS, headHanzi, LEVELS, stayed, VARIETIES, type DialectId, type Entry, type Form, type Variety } from "../src/model.ts";
 import type {
   ChangeEntry,
@@ -526,6 +528,36 @@ const hanziYears: HanziYear[] = [...linked].flatMap(([y, links]) => {
     .sort((a, b) => b[3].length - a[3].length || a[1].localeCompare(b[1]));
 });
 
+// Unicode 修正, from every edition's errata, and where the next edition's files have it right.
+const errataOf = new Map<Entry, Erratum[]>();
+const errataIn = new Map<number, [Erratum, Entry][]>();
+for (const [y, es] of snapshots) {
+  const path = join(SNAP, String(y), "errata.tsv");
+  if (!existsSync(path)) continue;
+  const at = new Map(es.map((e) => [`${e.dialect}|${e.level}|${e.code}`, e]));
+  errataIn.set(
+    y,
+    parseErrata(readFileSync(path, "utf8")).flatMap((x): [Erratum, Entry][] => {
+      const e = at.get(`${x.dialect}|${x.level}|${x.code}`);
+      if (e) pushTo(errataOf, e, x);
+      return e ? [[x, e]] : [];
+    }),
+  );
+}
+const unicode = unicodeFixes(
+  [...yearsOf].map(([key, ys]) => [
+    key,
+    ys.flatMap((y) => (errataIn.get(y) ?? []).map(([x, e]) => ({ ...x, id: latestWord(e, headHanzi(e)) }))),
+    (linked.get(key) ?? []).flatMap(({ from, to, split }) =>
+      split
+        ? []
+        : (errataOf.get(from) ?? [])
+            .filter((x) => correctedInSource(x, from, to, errataOf.get(to) ?? []))
+            .map((x) => ({ ...x, level: to.level, code: to.code, headword: to.raw.headword, id: latestWord(to, headHanzi(to)) })),
+    ),
+  ]),
+);
+
 const yearLists: YearLists[] = [...yearsOf].slice(0, -1).map(([y, ys]) => {
   const cs = groupConcepts(editionEntries.get(y)!);
   const cats = categoriesOf(editionEntries.get(y)!);
@@ -752,6 +784,7 @@ for (const c of yearChanges) writeFileSync(join(OUT, "changes", `${c.year}.json`
 writeFileSync(join(OUT, "index.json"), JSON.stringify(index));
 writeFileSync(join(OUT, "chars.json"), JSON.stringify(chars));
 writeFileSync(join(OUT, "hanzi.json"), JSON.stringify(hanziYears));
+writeFileSync(join(OUT, "unicode.json"), JSON.stringify(unicode));
 writeFileSync(join(OUT, "examples.json"), JSON.stringify([...examples.values()]));
 for (const [y, list] of errata) writeFileSync(join(OUT, "errata", `${y}.json`), JSON.stringify(list));
 chunks.forEach((chunk, n) => writeFileSync(join(OUT, "concepts", `${n}.json`), JSON.stringify(chunk)));
