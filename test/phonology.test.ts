@@ -115,7 +115,7 @@ describe("sandhi (客語變調規則)", () => {
   });
 
   it("sums up a tone's changes, with the tones they are before", () => {
-    const changes = (d: Parameters<typeof sandhi>[0], mark: string, v = "") => toneChanges(d, v, toneOf(toneSystem(d, v), { mark, checked: false })!);
+    const changes = (d: Parameters<typeof sandhi>[0], mark: string, v = "") => toneChanges(d, v, toneOf(toneSystem(d, v), { mark, checked: false })!).map((c) => ({ value: c.value, before: c.before.map((t) => t.name), except: c.except.map((t) => t.name) }));
     expect(changes("sixian", "ˊ")).toEqual([{ value: "11", before: ["陰平", "去聲", "陽入"], except: ["陽平", "上聲", "陰入"] }]);
     expect(changes("sixian", "ˋ")).toEqual([]);
     expect(changes("hailu", "ˊ")).toMatchObject([{ value: "33", except: [] }]);

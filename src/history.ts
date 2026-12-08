@@ -3,8 +3,9 @@
  * the snapshots go, with the fields that changed at each step.
  */
 import { getOr, pushTo } from "./collections.ts";
-import { linkSnapshots, type Link } from "./link.ts";
-import { categoryName, headHanzi, type Entry, type Form, type SourceFile, type UnpublishedField } from "./model.ts";
+import type { Link } from "./link.ts";
+import { conceptKey, splitByWord } from "./merge.ts";
+import { categoryName, compareCodes, headHanzi, stayed, type Entry, type Form, type SourceFile, type UnpublishedField } from "./model.ts";
 import { hanziLength, pinyinAlternatives, PRIVATE_USE, toneless } from "./notation.ts";
 
 /** Fields compared between an entry and the earlier one it continues (index = field number on the site). */
@@ -254,10 +255,46 @@ export interface HistoryStep {
   /** Merged into its successor, which continues another earlier entry first. */
   merged: boolean;
   changes: [number, ChangeKind][];
-  /** The other entries it was split into, if any. */
+  /** Where its list entry was split: every entry it became, of all dialects, those it mainly went on as first (splitsOf). */
   split?: Entry[];
   /** Its successor was split off from it: it goes on first as another entry (Link.split). */
   offshoot?: true;
+}
+
+/** The last year whose lists number each dialect's entries on their own: a code says nothing of another dialect's. */
+const OWN_CODES = 108;
+
+/**
+ * The list entries that were split: each of their dialects' entries → all the entries they became. One
+ * dialect's entry became two, or the dialects went on at different codes (113 高級 2-78: 詔安 氣勃勃 to
+ * 2-63, the others still 2-78). Different words at one code are apart (splitByWord); up to
+ * OWN_CODES each dialect has codes of its own, so only what became of its own entry counts. First the
+ * entries at the place it mainly went on at, the others being split off: where it stayed, else where
+ * most dialects went (not counting what was split off from a dialect's own entry, Link.split).
+ */
+export function splitsOf(links: Link[]): Map<Entry, Entry[]> {
+  const into = new Map<Entry, Entry[]>();
+  const off = new Set<Entry>();
+  for (const l of links) {
+    pushTo(into, l.from, l.to);
+    if (l.split) off.add(l.to);
+  }
+  const places = new Map<string, Entry[]>();
+  for (const e of into.keys()) pushTo(places, e.year <= OWN_CODES ? `${conceptKey(e)}:${e.dialect}` : conceptKey(e), e);
+  const out = new Map<Entry, Entry[]>();
+  for (const es of places.values())
+    for (const g of splitByWord(es, (e) => conceptKey(into.get(e)![0]!))) {
+      const at = new Map<string, Entry[]>();
+      for (const x of new Set(g.flatMap((e) => into.get(e)!))) pushTo(at, conceptKey(x), x);
+      if (at.size < 2) continue;
+      const own = (xs: Entry[]) => xs.filter((x) => !off.has(x)).length;
+      const kept = (xs: Entry[]) => Number(own(xs) > 0 && stayed(g[0]!, xs[0]!));
+      const tos = [...at.values()]
+        .sort((a, b) => kept(b) - kept(a) || own(b) - own(a) || b.length - a.length || a[0]!.level - b[0]!.level || compareCodes(a[0]!.code, b[0]!.code))
+        .flat();
+      for (const e of g) out.set(e, tos);
+    }
+  return out;
 }
 
 /** The steps back from the later entry of each link (their parent -1), its main line first. */
@@ -267,17 +304,16 @@ export function stepsBack(
   unpublished?: Unpublished,
   replaced?: Set<Entry>,
 ): Map<Entry, HistoryStep[]> {
-  const into = new Map<Entry, Entry[]>();
-  for (const l of links) pushTo(into, l.from, l.to);
+  const splits = splitsOf(links);
   const out = new Map<Entry, HistoryStep[]>();
   for (const l of links) {
-    const others = into.get(l.from)!.filter((e) => e !== l.to);
+    const split = splits.get(l.from);
     pushTo(out, l.to, {
       entry: l.from,
       parent: -1,
       merged: l.merged,
       changes: changedFields(l.from, l.to, sound, unpublished, replaced),
-      ...(others.length ? { split: others } : {}),
+      ...(split ? { split } : {}),
       ...(l.split ? { offshoot: true as const } : {}),
     });
   }
@@ -285,21 +321,14 @@ export function stepsBack(
 }
 
 /**
- * For every entry of the latest year: its earlier versions, newest first, each linked to the
- * version it became. Every year is linked to the state just before it (`linkSnapshots`).
+ * The earlier versions of an entry of any year, newest first, each linked to the version it became.
+ * Every year is linked to the state just before it (`linkSnapshots`).
  */
-export function buildHistory(
-  snapshots: Map<number, Entry[]>,
-  linked = linkSnapshots(snapshots),
-  sound = sameSound(snapshots),
-  unpublished?: Unpublished,
-): Map<Entry, HistoryStep[]> {
-  const years = [...snapshots.keys()].sort((a, b) => a - b);
+export function buildHistory(linked: Map<number, Link[]>, sound?: SameSound, unpublished?: Unpublished): (e: Entry) => HistoryStep[] {
   const replaced = replacedWords(linked);
   const back = new Map<Entry, HistoryStep[]>();
   for (const links of linked.values()) for (const [e, steps] of stepsBack(links, sound, unpublished, replaced)) back.set(e, steps);
-  const out = new Map<Entry, HistoryStep[]>();
-  for (const e of snapshots.get(years.at(-1)!) ?? []) {
+  return (e) => {
     const steps: HistoryStep[] = [];
     const walk = (later: Entry, parent: number) => {
       for (const s of back.get(later) ?? []) {
@@ -308,7 +337,45 @@ export function buildHistory(
       }
     };
     walk(e, -1);
-    out.set(e, steps);
-  }
+    return steps;
+  };
+}
+
+/** An entry elsewhere that some of a list entry went on as: the entry, and its steps back through that list entry. */
+export interface Branch {
+  entry: Entry;
+  steps: HistoryStep[];
+}
+
+/**
+ * What left the list entries of a concept's history when they were split (splitsOf): the entries they
+ * went on as elsewhere, the first after the split. `entries`: the concept's, of any year.
+ */
+export function branchesOf(entries: Entry[], stepsOf: (e: Entry) => HistoryStep[]): Branch[] {
+  const histories = entries.map((e) => [e, stepsOf(e)] as const);
+  const mine = new Set(histories.flatMap(([e, steps]) => [e, ...steps.map((s) => s.entry)]));
+  /** per split (its entries), those taken */
+  const taken = new Map<Entry[], Set<Entry>>();
+  const out: Branch[] = [];
+  for (const [e, steps] of histories)
+    for (const s of steps) {
+      if (!s.split) continue;
+      const later = s.parent < 0 ? e : steps[s.parent]!.entry;
+      const done = getOr(taken, s.split, () => new Set<Entry>());
+      for (const o of s.split) {
+        // At the place the concept's own went on at: it left later, if at all.
+        if (mine.has(o) || done.has(o) || conceptKey(o) === conceptKey(later)) continue;
+        done.add(o);
+        // Only through the split entry, not what else was merged into `o`.
+        const at = new Map<number, number>([[-1, -1]]);
+        const kept: HistoryStep[] = [];
+        stepsOf(o).forEach((x, i) => {
+          const parent = at.get(x.parent);
+          if (parent === undefined || (x.parent < 0 && x.split !== s.split)) return;
+          at.set(i, kept.push({ ...x, parent }) - 1);
+        });
+        out.push({ entry: o, steps: kept });
+      }
+    }
   return out;
 }

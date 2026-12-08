@@ -412,7 +412,6 @@ button[aria-selected="true"],
 .readings,
 .per-dialect,
 .glosses,
-.also-list,
 .wordlist,
 .cgroups {
   list-style: none;
@@ -682,17 +681,52 @@ button.share svg {
   font-size: 0.95rem;
 }
 
-/* Under the tags: how a list writes the word in （） beside its headword (詞表寫作「屁（屁卵）」),
-   and 舊用字, its earlier hanzi (a hanzi's too, on its page). */
-.meta-note,
-.old-hanzi {
+/* Under the tags: what a word this site adds is. */
+.meta-note {
   margin: 0.35rem 0 0;
   color: var(--muted);
   font-size: 0.95rem;
 }
-.old-hanzi .old-hz {
-  color: var(--fg);
-  font-size: 1.05rem;
+
+/* An earlier writing (更改用字) among the other wordings, on a line of its own. */
+.readings .wdcol .form.old {
+  display: block;
+  color: var(--muted);
+}
+.badge.old {
+  margin-right: 0.25rem;
+  padding: 0 0.3rem;
+  font-size: 0.7rem;
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  vertical-align: 0.1em;
+}
+.old-note {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+/* Beside a word of two hanzi on phones; the year never broken. */
+.form.old .old-note {
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+/* 單字: the words whose hanzi changed, under 濞 → 鼻. */
+.char-changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.char-changes > li {
+  padding: 0.3rem 0;
+}
+.char-changes .chp {
+  margin: 0;
+}
+.char-changes .arrow {
+  margin: 0 0.2rem;
+  color: var(--muted);
+  font-weight: 400;
 }
 
 a.fh {
@@ -862,6 +896,24 @@ a.fh {
   fill: var(--accent);
   stroke: none;
 }
+/* What was split off, or merged from another word: a dashed line; another word's entry: a hollow dot. */
+.tl-line .aside {
+  stroke-dasharray: 3 3;
+}
+.tl-line circle.aside {
+  fill: var(--bg);
+  stroke: var(--accent);
+  stroke-dasharray: none;
+}
+/* Its row, linked to that word: nothing to unfold, so it starts where the others' text does. */
+.src-out {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+  padding: 0.3rem 0 0.3rem 1.05rem;
+  border-bottom: 1px solid var(--line);
+}
 /* Levels: the heading, its 異動 and 原文 indented under it, and what each says indented under its label. */
 .source details > .hist-in,
 .source details > .orig {
@@ -873,16 +925,9 @@ a.fh {
   margin-right: 0.8rem;
 }
 
-.glosses > li,
-.also-list > li {
+.glosses > li {
   padding: 0.3rem 0;
   border-bottom: 1px solid var(--line);
-}
-
-.also-head {
-  margin-top: 1.2rem;
-  color: var(--muted);
-  font-size: 0.9rem;
 }
 
 .raw {
@@ -940,10 +985,6 @@ a.fh {
   color: var(--muted);
   font-size: 0.9rem;
   margin: 0.1rem 0 0;
-}
-
-.also-list .readings {
-  margin-top: 0.2rem;
 }
 
 /* ---------------------------------------------------------------- word lists */
@@ -1593,8 +1634,15 @@ a.fh {
   padding: 0.3rem 0 0.5rem;
   color: var(--fg);
 }
-.orig .badge.dc {
+.orig .badge.dc,
+.src-place .badge.dc {
   font-size: 0.7rem;
+}
+.src-place .badge.dc {
+  margin: 0;
+}
+.src-place .badge.dc + .badge.dc {
+  margin-left: 0.2rem;
 }
 .orig dl {
   display: grid;
@@ -2570,11 +2618,24 @@ button.tnote::after {
 .matrix.tcorr-tab tr.empty th {
   color: var(--muted);
 }
-.tcm {
-  display: block;
-  font-size: 0.8em;
+/* A tone in 連讀變調 and 聲調對應: mark and 調值 (vˊ 24), the 調類 grey with it; small but in the rules. */
+.tone {
+  font-variant-numeric: tabular-nums;
+}
+.tone,
+.tone-in {
+  white-space: nowrap;
+}
+.tcat {
   font-weight: 400;
   color: var(--muted);
+}
+.tcorr-tab .tcat {
+  display: block;
+  font-size: 0.75em;
+}
+.note .tone {
+  color: var(--fg);
 }
 /* The corner: 從 (rows) below, 對到 (columns) above. */
 .tcorr-tab .corner {
@@ -2627,6 +2688,8 @@ button.tnote::after {
   width: 100%;
   max-width: 30rem;
   margin: 0.8rem auto;
+  /* A label at the left edge (饒平) may be wider in another font. */
+  overflow: visible;
 }
 .sandhi-graph text {
   font-size: 12px;
@@ -2642,25 +2705,31 @@ button.tnote::after {
   fill: none;
   stroke-dasharray: 4 3;
 }
-.sandhi-graph .sg-value {
-  font-size: 11px;
+.sandhi-graph .sg-tone {
+  font-size: 13px;
+  font-weight: 600;
+}
+.sandhi-graph .sg-name {
+  font-size: 9px;
   fill: var(--muted);
 }
 .sg-arrow {
+  fill: none;
   stroke: var(--accent);
   stroke-width: 1.6;
 }
 .sandhi-graph marker {
   fill: var(--accent);
 }
-.sandhi-graph .sg-label {
-  font-size: 11px;
+/* The tones after, small beside the arrow and of its colour. */
+.sandhi-graph .sg-label text {
+  font-size: 10px;
   fill: var(--accent);
 }
-.sandhi-graph .sg-label.right {
+.sandhi-graph .sg-label.start text {
   text-anchor: start;
 }
-.sandhi-graph .sg-label.left {
+.sandhi-graph .sg-label.end text {
   text-anchor: end;
 }
 /* 連讀變調: a card per rule, its examples in a grid, the word small and grey over the reading. */
@@ -2707,15 +2776,13 @@ button.tnote::after {
   margin: 0 0.35rem;
 }
 @media (max-width: 40rem) {
-  /* Phones: 表四 without the v / vd before the marks (the 調類 above says which), closer cells. */
-  .tonetab .vp {
-    display: none;
-  }
+  /* Phones: 表四 with the 調值 under the marks, closer cells. */
   .matrix.tonetab td {
     padding: 0.4rem 0.1rem;
   }
   .tonetab .tvl {
-    margin-left: 0.1rem;
+    display: block;
+    margin-left: 0;
   }
 }
 

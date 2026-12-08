@@ -24,7 +24,7 @@ export interface OldHanziTable {
 export function oldHanziTable(index: Pick<SiteIndex, "words" | "oldHanzi" | "extraWords">): OldHanziTable {
   const hanziOf = new Map(index.words.map((w) => [w[0], w[1]]));
   const pairs = new Map<string, { old: string; now: string; words: Set<number>; year: number }>();
-  for (const [id, hanzi, , year] of index.oldHanzi) {
+  for (const [id, hanzi, , years] of index.oldHanzi) {
     const a = [...hanzi];
     const b = [...(hanziOf.get(id) ?? "")];
     if (a.length !== b.length) continue;
@@ -33,7 +33,7 @@ export function oldHanziTable(index: Pick<SiteIndex, "words" | "oldHanzi" | "ext
       if (old === now) return;
       const p = getOr(pairs, `${old}${now}`, () => ({ old, now, words: new Set<number>(), year: 0 }));
       p.words.add(id);
-      p.year = Math.max(p.year, year);
+      p.year = Math.max(p.year, ...years);
     });
   }
   const now = new Map<string, HanziChange[]>();

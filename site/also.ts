@@ -1,65 +1,44 @@
 /**
  * A word that is also another wording (synonym, local wording, gloss mention) in other concepts
- * with the same meaning (data/mapping/same-word.tsv): readings there that agree with the word's
- * own readings are shown together with them; only the conflicting ones stay under the other concept.
+ * with the same meaning (data/mapping/same-word.tsv): its readings there are shown together with the
+ * word's own.
  */
-import { getOr, pushTo } from "../src/collections.ts";
+import { pushTo } from "../src/collections.ts";
 import { hanziLength, pinyinAlternatives } from "../src/notation.ts";
 import type { DetailEntry, SiteForm } from "../src/site-data.ts";
 
 /** 饒平 "卓蘭、平鎮" is both varieties. */
 const varietyKeys = (v: string) => (v === "卓蘭、平鎮" ? ["卓蘭", "平鎮"] : [v]);
 
-export interface AlsoSplit {
-  /**
-   * dialect → forms for a dialect or variety the word has no reading for, synonym flag cleared;
-   * empty when the word's readings already cover or only gain alternative readings from them
-   */
-  merged: Map<number, SiteForm[]>;
-  /** dialect → [variety, readings] that the word's reading of that variety lacks: added as 又音 */
-  extraReadings: Map<number, [string, string[]][]>;
-  /** dialect → forms sharing no reading with the word's own reading of the same variety */
-  kept: Map<number, SiteForm[]>;
-}
-
 /**
- * Split the forms written `hanzi` in another concept's entries by whether they agree with `own`
- * (dialect → the word's forms written `hanzi`). For each variety of a form: the word has no reading
- * yet (the form is merged), its readings cover the form's, or they share a reading and the form
- * adds others (又音). A form sharing no reading with the word's in some variety conflicts and is kept.
- * What is merged is added to `own`, so a later concept is checked against it too.
+ * What the forms written `hanzi` in another concept's entries add to `own` (dialect → the word's forms
+ * written `hanzi`). `forms`: those for a dialect or variety the word has no reading for, synonym flag
+ * cleared; `readings`: [variety, readings] that the word's reading of that variety lacks (又音). What is
+ * added goes into `own`, so a later concept is checked against it too.
  */
-export function splitAlso(hanzi: string, own: Map<number, SiteForm[]>, entries: DetailEntry[]): AlsoSplit {
-  const merged = new Map<number, SiteForm[]>();
-  const extraReadings = new Map<number, [string, string[]][]>();
-  const kept = new Map<number, SiteForm[]>();
+export function alsoReadings(hanzi: string, own: Map<number, SiteForm[]>, entries: DetailEntry[]): { forms: Map<number, SiteForm[]>; readings: Map<number, [string, string[]][]> } {
+  const forms = new Map<number, SiteForm[]>();
+  const readings = new Map<number, [string, string[]][]>();
   const length = hanziLength(hanzi);
-  for (const [d, forms] of entries.map((e) => [e[0], e[1].filter((f) => f[0] === hanzi)] as const)) {
-    for (const f of forms) {
-      const mine = own.get(d) ?? [];
-      const alts = pinyinAlternatives(f[1], length);
-      const keys = varietyKeys(f[2]);
-      const known = keys.map((v) => mine.filter((g) => varietyKeys(g[2]).includes(v)).flatMap((g) => pinyinAlternatives(g[1], length)));
-      if (known.some((k) => k.length > 0 && !alts.some((a) => k.includes(a)))) {
-        pushTo(kept, d, f);
-        continue;
-      }
-      const joined = getOr(merged, d, () => []);
-      const missing = keys.filter((_, i) => known[i]!.length === 0);
-      if (missing.length) {
-        const g: SiteForm = [hanzi, f[1], missing.length === keys.length ? f[2] : missing.join("、"), 0];
-        joined.push(g);
-        pushTo(own, d, g);
-      }
-      keys.forEach((v, i) => {
-        const extra = known[i]!.length ? alts.filter((a) => !known[i]!.includes(a)) : [];
-        if (!extra.length) return;
-        pushTo(extraReadings, d, [v, extra] as [string, string[]]);
-        pushTo(own, d, [hanzi, extra.join(" / "), v, 0] as SiteForm);
-      });
+  for (const [d, f] of entries.flatMap((e) => e[1].filter((x) => x[0] === hanzi).map((x) => [e[0], x] as const))) {
+    const mine = own.get(d) ?? [];
+    const alts = pinyinAlternatives(f[1], length);
+    const keys = varietyKeys(f[2]);
+    const known = keys.map((v) => mine.filter((g) => varietyKeys(g[2]).includes(v)).flatMap((g) => pinyinAlternatives(g[1], length)));
+    const missing = keys.filter((_, i) => !known[i]!.length);
+    if (missing.length) {
+      const g: SiteForm = [hanzi, f[1], missing.length === keys.length ? f[2] : missing.join("、"), 0];
+      pushTo(forms, d, g);
+      pushTo(own, d, g);
     }
+    keys.forEach((v, i) => {
+      const extra = known[i]!.length ? alts.filter((a) => !known[i]!.includes(a)) : [];
+      if (!extra.length) return;
+      pushTo(readings, d, [v, extra] as [string, string[]]);
+      pushTo(own, d, [hanzi, extra.join(" / "), v, 0] as SiteForm);
+    });
   }
-  return { merged, extraReadings, kept };
+  return { forms, readings };
 }
 
 /** "dui" + ["di"] → "dui/di"; whole forms of several syllables are separated by " / ". */
@@ -69,7 +48,7 @@ function withReadings(pinyin: string, readings: string[]): string {
 }
 
 /**
- * Add 又音 (from splitAlso's extraReadings) to the word's form of each variety, its main form when
+ * Add 又音 (alsoReadings) to the word's form of each variety, its main form when
  * it has one; a variety without a form written `hanzi` gets a form of its own.
  */
 export function addReadings(hanzi: string, forms: SiteForm[], extras: [string, string[]][]): SiteForm[] {

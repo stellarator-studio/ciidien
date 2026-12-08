@@ -33,9 +33,9 @@ import { spokenReadings } from "../src/audio.ts";
 import { charReadings } from "../src/char-readings.ts";
 import { ERRATUM_KINDS, parseErrata } from "../src/errata.ts";
 import { fingerprint } from "../src/fingerprint.ts";
-import { buildHistory, changedFields, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsBack, unpublishedIn, type HistoryStep } from "../src/history.ts";
+import { branchesOf, buildHistory, changedFields, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsBack, unpublishedIn, type HistoryStep } from "../src/history.ts";
 import { editions, editionYears, linkSnapshots, previousState } from "../src/link.ts";
-import { groupConcepts, parseIds, splitByWord, wordKey } from "../src/merge.ts";
+import { conceptKey, groupConcepts, parseIds, splitByWord, wordKey } from "../src/merge.ts";
 import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
 import { readSnapshot, readSources, snapshotYears } from "../src/snapshots.ts";
 import { parseTsv } from "../src/tsv.ts";
@@ -44,6 +44,7 @@ import type {
   ChangeEntry,
   DetailChunk,
   DetailEntry,
+  HistoryBranch,
   HistoryChunk,
   IndexConcept,
   IndexWord,
@@ -105,7 +106,8 @@ const sound = sameSound(snapshots);
 const sources = readSources(SNAP, year);
 /** fields some year's list does not publish (111 高級: translations), not changes in 異動紀錄 */
 const unpublished = unpublishedIn(new Map(years.map((y) => [Number(y), readSources(SNAP, y)])));
-const history = buildHistory(snapshots, linked, sound, unpublished);
+const stepsOf = buildHistory(linked, sound, unpublished);
+const history = new Map(entries.map((e) => [e, stepsOf(e)]));
 /** entries that became another word, read as the one before (not 更改用字) */
 const replaced = replacedWords(linked);
 const ids = new Map(parseIds(readFileSync(join(ROOT, "data/ids.tsv"), "utf8")).map((r) => [r.key, r.id]));
@@ -158,6 +160,19 @@ const historyChunks: HistoryChunk[] = [];
 /** "concept|text|translation|tag" → the example, the dialects using it added up */
 const examples = new Map<string, SiteExample>();
 
+/** The places the entries `es` (splitsOf) are at, in order, with their headwords and dialects. */
+function splitInto(es: Entry[]): SplitInto[] {
+  const places = new Map<string, Entry[]>();
+  for (const e of es) pushTo(places, conceptKey(e), e);
+  return [...places.values()]
+    .sort(([a], [b]) => a!.level - b!.level || compareCodes(a!.code, b!.code))
+    .map((xs): SplitInto => {
+      const heads = new Map(xs.map((x) => [headHanzi(x), latestWord(x, headHanzi(x))]));
+      const ds = [...new Set(xs.map((x) => dIdx.get(x.dialect)!))].sort((a, b) => a - b);
+      return [xs[0]!.level, xs[0]!.code, [...heads], ds, ...(xs[0] === es[0] ? ([1] as const) : ([] as const))];
+    });
+}
+
 /** An entry's earlier versions with what each shares with the version it became left out (PackedHistoryStep). */
 function packHistory(e: Entry, steps: HistoryStep[]): PackedHistoryStep[] {
   return steps.map((s) => {
@@ -176,7 +191,7 @@ function packHistory(e: Entry, steps: HistoryStep[]): PackedHistoryStep[] {
       }),
       x.raw.headword === p.raw.headword ? null : x.raw.headword,
       x.raw.pinyin === p.raw.pinyin ? null : x.raw.pinyin,
-      s.split?.map((o): SplitInto => [o.level, o.code, headHanzi(o), latestWord(o, headHanzi(o))]) ?? null,
+      s.split ? splitInto(s.split) : null,
     ];
     const empty = (v: unknown, i: number) => v === null || (i === 4 && v === 0) || (i === 5 && Array.isArray(v) && !v.length);
     while (packed.length > 2 && empty(packed.at(-1), packed.length - 1)) packed.pop();
@@ -394,9 +409,14 @@ const latestWord = (e: Entry, hanzi: string): number => {
   return 0;
 };
 concepts.forEach((c, ci) => {
+  const branches = branchesOf(c.entries, stepsOf).map(({ entry: e, steps }): HistoryBranch => {
+    const text: DetailEntry = [dIdx.get(e.dialect)!, [], e.gloss, siteExamples(e), e.pos, e.note, [e.raw.headword, e.raw.pinyin]];
+    return [e.year, e.level, e.code, headHanzi(e), latestWord(e, headHanzi(e)), text, e.category, packHistory(e, steps)];
+  });
   (historyChunks[Math.floor(ci / CHUNK)] ??= []).push([
     c.entries.reduce((m, e) => m | (1 << dIdx.get(e.dialect)!), 0),
     c.entries.map((e) => packHistory(e, history.get(e)!)),
+    ...(branches.length ? ([branches] as const) : ([] as const)),
   ]);
 });
 
@@ -408,17 +428,22 @@ const oldHanziOf = new Map<string, OldHanzi>();
 for (const [e, steps] of history) {
   const { c } = conceptOfEntry.get(e)!;
   const current = new Set(c.words.map((w) => w.hanzi));
-  /** `old` was written by step `i`; the year it changed is that of the version after it, when that has it no longer. */
+  /** `old` was written by step `i`; the year it changed is that of the first version after it without it. */
   const add = (old: string, now: string, i: number) => {
     const key = ids.get(wordKey(c.key, now));
     const id = key === undefined ? undefined : finalTarget(key);
     if (id === undefined || !wordById.has(id) || current.has(old)) return;
-    const row = getOr(oldHanziOf, `${id}|${old}`, (): OldHanzi => [id, old, [], 0]);
+    const row = getOr(oldHanziOf, `${id}|${old}`, (): OldHanzi => [id, old, [], []]);
     const d = dIdx.get(e.dialect)!;
-    if (!row[2].includes(d)) row[2].push(d);
-    const { parent } = steps[i]!;
-    const later = parent < 0 ? e : steps[parent]!.entry;
-    if (!later.forms.some((f) => f.hanzi === old)) row[3] = Math.max(row[3], later.year);
+    if (!row[2].includes(d)) row[3][row[2].push(d) - 1] = 0;
+    let at = i;
+    let later: Entry;
+    do {
+      at = steps[at]!.parent;
+      later = at < 0 ? e : steps[at]!.entry;
+    } while (at >= 0 && later.forms.some((f) => f.hanzi === old));
+    const k = row[2].indexOf(d);
+    row[3][k] = Math.max(row[3][k]!, later.year);
   };
   const swappedOnly: boolean[] = [];
   steps.forEach((s, i) => {
@@ -430,8 +455,12 @@ for (const [e, steps] of history) {
     for (const [was, now] of rewrittenForms(s.entry, e)) if (!swappedOnly[i] || was !== old) add(was, now, i);
   });
 }
-const oldHanzi = [...oldHanziOf.values()].sort((a, b) => a[0] - b[0]);
-for (const [, , ds] of oldHanzi) ds.sort((a, b) => a - b);
+const oldHanzi = [...oldHanziOf.values()]
+  .sort((a, b) => a[0] - b[0])
+  .map(([id, old, ds, years]): OldHanzi => {
+    const order = ds.map((d, i) => [d, years[i]!] as const).sort((a, b) => a[0] - b[0]);
+    return [id, old, order.map(([d]) => d), order.map(([, y]) => y)];
+  });
 
 // 歷年用字: the hanzi each edition's words and wordings swapped against the lists before it, whether
 // or not the latest lists still have the word, the most words first.

@@ -4,7 +4,7 @@
  * every page asks.
  */
 import { getOr, pushTo } from "../src/collections.ts";
-import { SYNONYM_BIT, type DetailChunk, type ExtraWord, type DetailEntry, type HistoryChunk, type IndexWord, type OldHanzi, type PackedHistoryStep, type SiteExample, type SiteIndex, type YearLists } from "../src/site-data.ts";
+import { SYNONYM_BIT, type DetailChunk, type ExtraWord, type DetailEntry, type HistoryBranch, type HistoryChunk, type IndexWord, type OldHanzi, type PackedHistoryStep, type SiteExample, type SiteIndex, type YearLists } from "../src/site-data.ts";
 import { makeLexicon, type HomographRule, type LexWord, type Lexicon } from "./analyze.ts";
 import type { HistoryContext } from "./history.ts";
 import { BASE } from "./html.ts";
@@ -115,9 +115,10 @@ export async function conceptDetail(ci: number): Promise<DetailEntry[]> {
 /** history/<n>.json; empty when the file is missing. */
 const historyChunk = cached((n: number) => fetchData<HistoryChunk>(`history/${n}.json`, []));
 
-/** Earlier versions of a concept's entries, in entry order. */
-export async function loadHistory(ci: number): Promise<PackedHistoryStep[][]> {
-  return (await historyChunk(chunkOf(ci)))[ci % idx.chunkSize]?.[1] ?? [];
+/** Earlier versions of a concept's entries, in entry order, and what was split off from them. */
+export async function loadHistory(ci: number): Promise<{ steps: PackedHistoryStep[][]; branches: HistoryBranch[] }> {
+  const [, steps = [], branches = []] = (await historyChunk(chunkOf(ci)))[ci % idx.chunkSize] ?? [];
+  return { steps, branches };
 }
 
 // ------------------------------------------------------------ names

@@ -64,9 +64,11 @@ export const subCard = (labelHtml: string, n: number, body: string) =>
 export const wordLink = (id: number | undefined, hanzi: string, cls = "hw", attrs = "") =>
   id ? `<a class="${cls}" href="${BASE}w/${id}"${attrs}>${esc(hanzi)}</a>` : `<span class="${cls}"${attrs}>${esc(hanzi)}</span>`;
 
-/** An earlier writing and the year the lists changed it, linked to the 歷年用字 of `c`, a hanzi that changed. */
+/** The year the lists changed a hanzi, linked to the 歷年用字 of `c`, one that changed. */
+export const changedYear = (year: number, c: string) => `<a href="${hanziHref(c)}" title="${year} 年度改；看「${esc(c)}」歷年的用字更改">${year} 年度</a>`;
+/** An earlier writing of a word (更改用字), after its chip, and the year it changed: 「[舊用字] 濞水 115 年度」. */
 export const oldHanziItem = (hanzi: string, year: number, c: string) =>
-  `<span class="old-hz">${esc(hanzi)}</span>（<a href="${hanziHref(c)}" title="「${esc(c)}」歷年的用字更改">${year} 年度</a>改）`;
+  `<span class="badge old" title="以前的詞表寫法不同、讀音相同（更改用字）；不另立詞條">舊用字</span><span class="old-hz">${esc(hanzi)}</span> <span class="old-note">${changedYear(year, c)}</span>`;
 
 /** Buttons or links of a dialect's places joined, the dialect's name under them. */
 export const chipGroup = (name: string, items: string[]) =>

@@ -449,11 +449,11 @@ function sandhiRule(dialect: DialectId, variety: string): Rule | undefined {
 /** The places of a Form.variety (「卓蘭、平鎮」) whose 連讀變調 is known. */
 export const sandhiPlaces = (dialect: DialectId, variety: string): string[] => variety.split("、").filter((v) => sandhiRule(dialect, v));
 
-/** A change of a tone: its new 調值, the 調類 it has it before, and the 調類 it does not. */
+/** A change of a tone: its new 調值, the tones it has it before, and those it does not (one of each 調類). */
 export interface ToneChange {
   value: string;
-  before: ToneName[];
-  except: ToneName[];
+  before: Tone[];
+  except: Tone[];
 }
 
 /**
@@ -463,12 +463,12 @@ export interface ToneChange {
 export function toneChanges(dialect: DialectId, variety: string, tone: Tone): ToneChange[] {
   const rule = sandhiRule(dialect, variety);
   const nexts = toneSystem(dialect, variety).tones.filter((x, i, all) => !x.name.startsWith("超") && all.findIndex((y) => y.name === x.name) === i);
-  const changes = new Map<string, ToneName[]>();
+  const changes = new Map<string, Tone[]>();
   for (const next of nexts) {
     const v = rule?.(tone, next);
-    if (v !== undefined && v !== tone.value) pushTo(changes, v, next.name);
+    if (v !== undefined && v !== tone.value) pushTo(changes, v, next);
   }
-  return [...changes].map(([value, before]) => ({ value, before, except: nexts.map((x) => x.name).filter((n) => !before.includes(n)) }));
+  return [...changes].map(([value, before]) => ({ value, before, except: nexts.filter((x) => !before.includes(x)) }));
 }
 
 /** 詔安 後字變調 (p. 36): the second syllable changes instead, [first, second, its new 調值]. */

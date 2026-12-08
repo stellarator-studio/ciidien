@@ -79,10 +79,10 @@ export const SYNONYM_BIT = 1 << 7;
 /**
  * A word's earlier hanzi (更改用字: some hanzi swapped one for one, read the same, 濞 → 鼻), a
  * headword's or another wording's: [word ID of the latest, earlier hanzi, dialect indices, the
- * latest year a list changed it]. Found by
- * search; listed on the word's page, not a word of its own.
+ * latest year each of those dialects' lists changed it]. Found by search; listed on the word's page
+ * among the other wordings, not a word of its own.
  */
-export type OldHanzi = [number, string, number[], number];
+export type OldHanzi = [number, string, number[], number[]];
 
 /**
  * hanzi.json (歷年用字), one hanzi an edition swapped for another in its words and wordings, read the
@@ -178,12 +178,16 @@ export type DetailChunk = DetailEntry[][];
  *   when empty, and for headword and pinyin, which are in raw)] for the fields that differ from the
  *   version it became (the parent)
  * - merged: the parent also continues another earlier entry, listed before this one
- * - split: the other entries it was split into beside the parent, if any
+ * - split: where its list entry was split, every place it went on at, the parent's too (in any dialect)
  */
 export type SiteHistoryStep = [number, number, number, string, number, [number, number, string?][], [string, string], SplitInto[]?];
 
-/** An entry another was split into: [level, code, hanzi of its headword, word ID of the latest year it continues as (0 = none)]. */
-export type SplitInto = [number, string, string, number];
+/**
+ * A place a list entry that was split went on at: [level, code, its headwords [hanzi, word ID of the
+ * latest year it continues as (0 = none)], the dialects (indices) that went on there, 1 for the one
+ * it mainly went on at: what is at the others was split off].
+ */
+export type SplitInto = [number, string, [string, number][], number[], 1?];
 
 /**
  * A SiteHistoryStep as stored, without what it shares with the version it became (most earlier
@@ -194,10 +198,18 @@ export type SplitInto = [number, string, string, number];
 export type PackedHistoryStep = [number, number, ...(number | string | null | [number, number, string?][] | SplitInto[])[]];
 
 /**
- * One file history/<n>.json, beside concepts/<n>.json: per concept its dialects (bit 1 << dialect
- * index; the entries, in dialect order) and per entry its steps, newest first.
+ * An entry elsewhere that part of a list entry of a concept's history went on as when that was split
+ * (src/history.ts branchesOf): [year, level, code, its headword's hanzi, word ID of the latest year
+ * (0 = none), the entry's text (as a DetailEntry, without forms), category, steps back through the split entry].
  */
-export type HistoryChunk = [number, PackedHistoryStep[][]][];
+export type HistoryBranch = [number, number, string, string, number, DetailEntry, string, PackedHistoryStep[]];
+
+/**
+ * One file history/<n>.json, beside concepts/<n>.json: per concept its dialects (bit 1 << dialect
+ * index; the entries, in dialect order), per entry its steps, newest first, and what was split off
+ * from them (left out when nothing).
+ */
+export type HistoryChunk = [number, PackedHistoryStep[][], HistoryBranch[]?][];
 
 /**
  * One entry of a concept on a 異動紀錄 page (YearChanges), as the year lists it:
