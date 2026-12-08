@@ -80,9 +80,10 @@ export const SYNONYM_BIT = 1 << 7;
  * A word's earlier hanzi (更改用字: some hanzi swapped one for one, read the same, 濞 → 鼻), a
  * headword's or another wording's: [word ID of the latest, earlier hanzi, dialect indices, the
  * latest year each of those dialects' lists changed it]. Found by search; listed on the word's page
- * among the other wordings, not a word of its own.
+ * among the other wordings, not a word of its own. A final 1: once listed beside the word as another
+ * wording (無幾多時【無一多時】), so its hanzi were not changed for the word's (not in 歷年用字).
  */
-export type OldHanzi = [number, string, number[], number[]];
+export type OldHanzi = [number, string, number[], number[], 1?];
 
 /**
  * What the lists' 備註 say of a hanzi (src/hanzi-notes.ts): [hanzi, what it says ("" = 暫用字), the words

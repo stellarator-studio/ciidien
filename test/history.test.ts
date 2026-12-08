@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { conceptHistory, coveredBefore, type HistoryContext, type HistoryInput, type Version } from "../site/history.ts";
-import { branchesOf, buildHistory, changedFields, hanziSwaps, replacedWords, rewrittenForms, sameSound, splitsOf } from "../src/history.ts";
+import { branchesOf, buildHistory, changedFields, hanziSwaps, replacedWords, rewrittenForms, sameSound, splitsOf, wordingsApart } from "../src/history.ts";
 import type { Link } from "../src/link.ts";
 import type { Entry } from "../src/model.ts";
 import type { SiteHistoryStep, Snapshot } from "../src/site-data.ts";
@@ -285,6 +285,16 @@ describe("rewrittenForms", () => {
   it("in every place that had it", () => {
     const was = of({ hanzi: "佢兜", pinyin: "gi deuˇ" }, { hanzi: "佢兜", pinyin: "giˋ denˇ", variety: "卓蘭" });
     expect(rewrittenForms(was, of({ hanzi: "佢兜人", pinyin: "gi deuˇ ngin" }, { hanzi: "佢等", pinyin: "giˋ denˇ", variety: "卓蘭" }))).toEqual([]);
+  });
+});
+
+describe("wordingsApart", () => {
+  it("two wordings of one entry read otherwise, not two writings of a reading or tone", () => {
+    const of = (...forms: Entry["forms"]): Entry => ({ ...entry(forms[0]!.hanzi, forms[0]!.pinyin), forms });
+    const d = of({ hanzi: "x", pinyin: "x" }).dialect;
+    expect([...wordingsApart([of({ hanzi: "幾久", pinyin: "gidˋ giuˋ" }, { hanzi: "一久", pinyin: "idˋ giuˋ", variety: "六堆" })])]).toEqual([`${d}|幾久|一久`, `${d}|一久|幾久`]);
+    expect([...wordingsApart([of({ hanzi: "桔醬", pinyin: "gidˋ jiong" }, { hanzi: "橘醬", pinyin: "gidˋ jiong" })])]).toEqual([]);
+    expect([...wordingsApart([of({ hanzi: "藥坊", pinyin: "iog fongˊ" }, { hanzi: "藥房", pinyin: "iog fongˇ" })])]).toEqual([]);
   });
 });
 

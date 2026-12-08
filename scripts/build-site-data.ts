@@ -34,7 +34,7 @@ import { spokenReadings } from "../src/audio.ts";
 import { charReadings } from "../src/char-readings.ts";
 import { ERRATUM_KINDS, parseErrata, type Erratum } from "../src/errata.ts";
 import { fingerprint } from "../src/fingerprint.ts";
-import { branchesOf, buildHistory, changedFields, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsBack, unpublishedIn, type HistoryStep } from "../src/history.ts";
+import { branchesOf, buildHistory, changedFields, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsBack, unpublishedIn, wordingsApart, type HistoryStep } from "../src/history.ts";
 import { mentionGloss, newExamples, splitGloss } from "../src/gloss.ts";
 import { hanziNote, hasAll } from "../src/hanzi-notes.ts";
 import { editions, editionYears, linkSnapshots, previousState, readOverrides } from "../src/link.ts";
@@ -500,8 +500,13 @@ for (const c of concepts) {
 }
 
 // 歷年用字: the hanzi each edition's words and wordings swapped against the lists before it, whether
-// or not the latest lists still have the word, the most words first.
-const hanziYears: HanziYear[] = [...linked].flatMap(([y, links]) => {
+// or not the latest lists still have the word, the most words first. Not those only of words of which
+// one of two wordings was left out (wordingsApart: 無幾多時【無一多時】).
+const apart = wordingsApart([...snapshots.values()].flat());
+/** two hanzi, sorted, some word was changed between */
+const pairOf = (p: string, q: string) => [p, q].sort().join("");
+const hanziPairs = new Set<string>();
+const allHanziYears: HanziYear[] = [...linked].flatMap(([y, links]) => {
   /** "old hanzi + new hanzi" → "earlier|later wording" → its row */
   const swaps = new Map<string, Map<string, HanziYear[3][number]>>();
   for (const l of links) {
@@ -516,6 +521,7 @@ const hanziYears: HanziYear[] = [...linked].flatMap(([y, links]) => {
         const row = getOr(getOr(swaps, p + q, () => new Map()), `${a}|${b}`, (): HanziYear[3][number] => [0, a, b, []]);
         row[0] ||= latestWord(l.to, b);
         if (!row[3].includes(d)) row[3].push(d);
+        if (!apart.has(`${l.to.dialect}|${a}|${b}`)) hanziPairs.add(pairOf(p, q));
       }
     }
   }
@@ -528,6 +534,10 @@ const hanziYears: HanziYear[] = [...linked].flatMap(([y, links]) => {
     })
     .sort((a, b) => b[3].length - a[3].length || a[1].localeCompare(b[1]));
 });
+const hanziYears = allHanziYears.filter(([, p, q]) => hanziPairs.has(pairOf(p, q)));
+/** pairs left out of it: a word's earlier writing with one is still found, its hanzi are not 舊用字 of each other */
+const notChanged = new Set(allHanziYears.map(([, p, q]) => pairOf(p, q)).filter((k) => !hanziPairs.has(k)));
+for (const row of oldHanzi) if (hanziSwaps(row[1], wordById.get(row[0])![1])?.some(([p, q]) => notChanged.has(pairOf(p, q)))) row[4] = 1;
 
 // Unicode 修正, from every edition's errata, and where the next edition's files have it right.
 const errataOf = new Map<Entry, Erratum[]>();
