@@ -36,12 +36,15 @@ cell	sixian	2	17-41	街市頭（街路頭）【（街路項、街仔項）】	pi
 cell	raoping	2	18-57	學寮	examples	學尞	學寮	例句「學尞」為詞目「學寮」之誤
 cell	raoping	2	18-77	遶	gloss	科系	逛	詞義誤植為前一條「科系」的；109、112 作「逛」
 cell	raoping	3	1-83	蜒着	examples	灼傷皮膚，例如：「分蟲仔蜒着」。	灼傷皮膚，如「分蟲仔蜒着」。	「例如：」後的引號句是詞義中的短語；改為他腔的「，如「…」」寫法
+cell	dabu	3	1-151	手丫	headword	手ㄚ	手丫	漢字「丫」誤作注音符號「ㄚ」；同條例句和 114 起的詞目為「手丫」
 cell	zhaoan	3	1-166	烏青	note	形容詞		備註欄誤填詞性「形容詞」；112 起沒有
 cell	hailu	3	2-50	囓牙𫠛齒	headword	囓牙齒星齒	囓牙𫠛齒	造字「𫠛」（⿰齒星，senˇ）拆成「齒星」兩字；112 起作「齧牙𫠛齒」
 cell	hailu	3	2-50	囓牙𫠛齒	examples	囓牙齒星齒	囓牙𫠛齒	同上
 cell	dabu	3	4-154	攝	examples	包起或捲起，\n例如	包起或捲起。\n例如	詞義結尾為逗號；饒平 4-154 為句號
 cell	dabu	3	4-265	嘴都合毋密	headword	嘴都合毋密微	嘴都合毋密	詞目多一個「微」，讀音只有五個音節；112 起作「嘴都合毋密」
 cell	dabu	3	4-265	嘴都合毋密	examples	嘴都合毋密微	嘴都合毋密	同上
+cell	dabu	3	8-175	丫叉	headword	ㄚ叉	丫叉	漢字「丫」誤作注音符號「ㄚ」；114 起同編號為「丫叉」
+cell	dabu	3	8-175	丫叉	examples	ㄚ叉	丫叉	漢字「丫」誤作注音符號「ㄚ」；114 起同編號為「丫叉」
 cell	raoping	3	8-210	屋簷（屋簷頭）【屋簷（屋簷下）】	pinyin	vugˋ rhaimˋ	vugˋ rhiamˋ	卓蘭「屋簷」的 rhaimˋ 為 rhiamˋ 之誤（i、a 顛倒）；同條卓蘭「屋簷下」作 vugˋ rhiamˋ haˇ
 cell	zhaoan	3	9-247	塞塞	examples	塞塞」。	塞塞。	例句多一個「」」
 cell	zhaoan	3	9-285	鮮	examples	\n※		例句欄最後多一個「※」，沒有翻譯；112 起沒有
@@ -52,6 +55,8 @@ cell	hailu	3	15-22	起福（許福）	headword	起(許)福	起福（許福）	�
 cell	dabu	3	15-22	起福（祈福）	headword	起（祈）福	起福（祈福）	「（祈）」只替換「起」一字，括號後還有字；112 起作「起福（祈福）」
 cell	sixian	3	17-33	貨腳仔（貨尾、貨底）	pinyin	fo giogˋ eˇ【fo giogˋ eˋ】(fo miˊ、fo daiˋ)	fo giogˋ eˇ (fo miˊ、fo daiˋ)【fo giogˋ eˋ】	同義詞讀音寫在六堆讀音【】之後；112 起寫在【】之前
 cell	sixian	3	17-37	雞塒（雞棲）	headword	雞塒（棲）	雞塒（雞棲）	「（棲）」只替換一字；112 作「雞塒（雞棲）」
+cell	hailu	3	17-44	公務員	examples	ㄔ亍	彳亍	漢字「彳」誤作注音符號「ㄔ」；114 起同句為「彳亍」
+cell	raoping	3	17-44	公務員	examples	ㄔ亍	彳亍	漢字「彳」誤作注音符號「ㄔ」；114 起同句為「彳亍」
 category	dabu	2	5-6	秧	category		5生物	分類欄和編號（分類-流水號）不一致，依編號改用同級別該編號的分類
 category	sixian	2	8-134	西餐	category	自然與景觀	8居家生活	分類欄和編號（分類-流水號）不一致，依編號改用同級別該編號的分類
 category	hailu	2	8-134	西餐	category	6自然與景觀	8居家生活	分類欄和編號（分類-流水號）不一致，依編號改用同級別該編號的分類

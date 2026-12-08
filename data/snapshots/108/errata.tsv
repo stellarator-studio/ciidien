@@ -71,6 +71,8 @@ cell	dabu	3	1-32	嗽到會死（嗽都會死）	headword	嗽到（都）會死	�
 cell	sixian	3	1-77	血洋洋仔	pinyin	haidˋ	hiadˋ	六堆「血」的 hiadˋ 誤植為 haidˋ（i、a 顛倒）；109 起作 hiadˋ
 cell	dabu	3	2-19	驚到會死（驚都會死）	headword	驚到（都）會死	驚到會死（驚都會死）	「（都）」只替換一字，寫在詞中間；107 作「驚到會死」
 cell	dabu	3	8-174	抔垃圾	pinyin	la^ sab^/ leb^ seb^	la^ sab^/bud^ leb^ seb^	「垃圾」的又讀只寫了兩字，缺「抔」的 bud^
+cell	dabu	3	8-175	丫叉	headword	ㄚ叉	丫叉	漢字「丫」誤作注音符號「ㄚ」；114 起同編號為「丫叉」
+cell	dabu	3	8-175	丫叉	examples	ㄚ叉	丫叉	漢字「丫」誤作注音符號「ㄚ」；114 起同編號為「丫叉」
 cell	raoping	3	8-210	屋簷（屋簷頭）【屋簷（屋簷下）】	pinyin	vugˋ rhaimˋ	vugˋ rhiamˋ	卓蘭「屋簷」的 rhaimˋ 為 rhiamˋ 之誤（i、a 顛倒）；同條卓蘭「屋簷下」作 vugˋ rhiamˋ haˇ
 cell	hailu	3	9-55	反性(變性)	pinyin	xinˇ	sinˇ	「性」的 sinˇ 誤植為 xinˇ，海陸腔沒有 x；同條「反性」作 sinˇ
 cell	dabu	3	9-185	無味無緒（無味無瑞）	headword	無味無緒（瑞）	無味無緒（無味無瑞）	「（瑞）」只替換一字；107 例句作「無味無瑞」
