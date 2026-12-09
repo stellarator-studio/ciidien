@@ -1,0 +1,113 @@
+/**
+ * 設定 (/settings): the reader's choices kept in this browser, in one place. Most can be made where
+ * they act too (the 聲調 menu, the search page's 篩選, the home page's 今日詞彙, the 學習 page); 離線使用
+ * is only here.
+ */
+import { dialectId, idx } from "../data.ts";
+import { BASE, esc } from "../html.ts";
+import { clearPlace, learnedCount, loadLog, placeKey, savedPlace } from "../learn-log.ts";
+import { renderOffline } from "../offline.ts";
+import { syncControls, TONE_CHOICES } from "../pinyin.ts";
+import { clearRecent, DAILY_COUNTS, dailyCount, dialectScope, placePressed, recentWords, saveDailyCount, selectedDialects, selectedVarieties, togglePlace } from "../prefs.ts";
+import { learnHref } from "../route.ts";
+import { app, placeButtons, placeOfButton } from "../ui.ts";
+import { showView } from "../views.ts";
+import { placeName } from "./learn.ts";
+
+/** The places with a 學習 record: [key, name, entries learned], in the order of the places. */
+function learnedPlaces(): [string, string, number][] {
+  const log = loadLog();
+  return idx.dialects.flatMap((_, d) =>
+    (idx.varieties[d] ?? [undefined]).flatMap((__, v) => {
+      const key = placeKey(dialectId(d), v);
+      const n = learnedCount(log, key);
+      return n ? [[key, placeName(d, v), n] as [string, string, number]] : [];
+    }),
+  );
+}
+
+/** 搜尋範圍: the place buttons as chosen, and what is in force. */
+function scopeHtml(): string {
+  const ds = selectedDialects();
+  const vm = selectedVarieties(ds);
+  const buttons = placeButtons("搜尋範圍", (d, v) => placePressed(d, v, ds, vm));
+  const scope = ds.size ? [...ds].sort((a, b) => a - b).map((d) => dialectScope(d, vm)).join("、") : "各腔";
+  return `${buttons}<p class="note">目前：${esc(scope)}</p>`;
+}
+
+function learnHtml(): string {
+  const saved = savedPlace();
+  const at = saved && saved[0] < idx.dialects.length ? placeName(saved[0], saved[1]) : "";
+  const places = learnedPlaces();
+  const rows = places.length
+    ? `<ul class="set-log">${places
+        .map(([key, name, n]) => `<li><span>${esc(name)}</span><span class="n">學過 ${n} 個詞條</span><button type="button" class="clear-place" data-place="${esc(key)}" data-name="${esc(name)}">清除</button></li>`)
+        .join("")}</ul>`
+    : `<p class="note">還沒有學習紀錄。</p>`;
+  return `<p>${at ? `正在學：<a href="${learnHref(saved![0], saved![1])}">${esc(at)}</a>，在<a href="${learnHref(saved![0], saved![1])}">學習頁</a>上方換地方。` : `還沒有選地方，到<a href="${learnHref()}">學習頁</a>選一個。`}</p>
+    ${rows}`;
+}
+
+function recentHtml(): string {
+  const n = recentWords().length;
+  return n ? `<p>首頁列出最近看過的 ${n} 個詞條。<button type="button" class="clear-recent">清除</button></p>` : `<p class="note">沒有最近看過的詞條。</p>`;
+}
+
+export function renderSettings() {
+  document.title = "設定｜植碘 ciidien";
+  const n = dailyCount();
+  app().innerHTML = `
+    <article class="settings">
+      <h1>設定</h1>
+      <p class="note">這些設定只存在這個瀏覽器。</p>
+      <section>
+        <h2>讀音標示</h2>
+        <p>拼音的聲調用調型符號或調值數字標示，以及是否標出連讀變調。各頁讀音旁的「聲調」選單也能切換。</p>
+        <div class="set-tones">${TONE_CHOICES}</div>
+        <p class="note"><a href="${BASE}phonology/tones">各腔聲調與變調規則</a></p>
+      </section>
+      <section>
+        <h2>搜尋範圍</h2>
+        <p>搜尋、首頁的今日詞彙和分析頁只看選的腔調，詞條頁的例句和單字頁也先開這些腔調。四縣、饒平可以只選某些地方，搜尋結果就列那些地方的說法和讀音。不選就是各腔都看。搜尋頁的「篩選」和分析頁的腔調按鈕也能改。</p>
+        <div class="set-scope">${scopeHtml()}</div>
+      </section>
+      <section>
+        <h2>首頁</h2>
+        <p>今日詞彙每天列幾個詞：</p>
+        <nav class="levels set-daily" aria-label="每日詞數">${DAILY_COUNTS.map((c) => `<button type="button" data-n="${c}" aria-pressed="${c === n}">${c}</button>`).join("")}</nav>
+        <div class="set-recent">${recentHtml()}</div>
+      </section>
+      <section>
+        <h2>學習</h2>
+        <div class="set-learn">${learnHtml()}</div>
+      </section>
+      <section>
+        <h2>離線使用</h2>
+        <p>開過本站之後，沒有網路也能開啟本站、搜尋詞彙，看過的詞條也會留著。下載全部資料後，所有詞條、例句、詞表、單字、音韻和歷年異動都能離線使用；本站更新時會自動換成新的資料，只下載改過的檔案。</p>
+        <p>iPhone、iPad 請先把本站加到主畫面，從主畫面開啟後再下載；只在 Safari 開的話，一段時間沒有使用，系統可能會清掉資料。</p>
+        <div id="offline"></div>
+      </section>
+    </article>`;
+  const page = app().querySelector<HTMLElement>(".settings")!;
+  syncControls();
+  page.addEventListener("click", (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("button");
+    if (!b) return;
+    if (b.closest(".set-scope") && b.dataset.d !== undefined) {
+      togglePlace(...placeOfButton(b));
+      page.querySelector(".set-scope")!.innerHTML = scopeHtml();
+    } else if (b.closest(".set-daily")) {
+      saveDailyCount(Number(b.dataset.n));
+      page.querySelectorAll<HTMLButtonElement>(".set-daily button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    } else if (b.classList.contains("clear-recent")) {
+      clearRecent();
+      page.querySelector(".set-recent")!.innerHTML = recentHtml();
+    } else if (b.classList.contains("clear-place")) {
+      if (!confirm(`清除${b.dataset.name}的所有學習紀錄？`)) return;
+      clearPlace(b.dataset.place!);
+      page.querySelector(".set-learn")!.innerHTML = learnHtml();
+    }
+  });
+  void renderOffline(page.querySelector<HTMLElement>("#offline")!);
+  void showView();
+}

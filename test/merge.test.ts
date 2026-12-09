@@ -54,6 +54,20 @@ describe("groupConcepts", () => {
     ]);
   });
 
+  it("a variant writing (異寫) is the word it is beside, not a word of its own", () => {
+    const za: Entry = {
+      ...entry("zhaoan", 4, "10-373", "兩夥計"),
+      forms: [
+        { hanzi: "兩夥計", pinyin: "a" },
+        { hanzi: "兩伙計", pinyin: "a", synonym: true, variantOf: "兩夥計" },
+      ],
+    };
+    expect(groupConcepts([entry("sixian", 4, "10-373", "兩伙計"), za])[0]!.words).toEqual([
+      { key: "115:4:10-373:兩伙計", hanzi: "兩伙計", dialects: ["sixian"], alternates: [], mentionedBy: [] },
+      { key: "115:4:10-373:兩夥計", hanzi: "兩夥計", dialects: ["zhaoan"], alternates: [], mentionedBy: [] },
+    ]);
+  });
+
   it("orders codes numerically", () => {
     expect(["10-2", "2-10", "2-9", "2-9-ha"].sort(compareCodes)).toEqual(["2-9", "2-9-ha", "2-10", "10-2"]);
   });

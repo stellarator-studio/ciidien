@@ -27,7 +27,7 @@
   --del: #c0392b;
   --radius: 10px;
   /* Han Ext: 全字庫正宋體 subset for the rare hanzi in the data (scripts/build-font.ts). */
-  --han: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", "Han Ext", system-ui, sans-serif;
+  --han: "Noto Sans TC", "Noto Sans CJK TC", "Source Han Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", "Han Ext", system-ui, sans-serif;
   color-scheme: light dark;
 }
 
@@ -114,12 +114,76 @@ header.site {
 .links {
   flex: none;
   display: flex;
+  align-items: center;
   gap: 1rem;
 }
 
 @media (max-width: 40rem) {
   .ver {
     font-size: 0.65rem;
+  }
+}
+
+/* The pages after 學習 and 分析 (site/menu.ts): in the row on wide screens, in the ☰ menu where
+   the header is narrower. */
+.more,
+.more-links {
+  display: contents;
+}
+.menu-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0.25rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+.menu-toggle:hover,
+.menu-toggle[aria-expanded="true"] {
+  border-color: var(--line);
+  background: var(--card);
+}
+/* The page shown: its link, or ☰ when its link is in the menu. */
+.links a.nav[aria-current="page"] {
+  font-weight: 700;
+}
+.menu-toggle.here {
+  background: var(--accent-soft);
+}
+@media (max-width: 64rem) {
+  .more {
+    position: relative;
+    display: flex;
+  }
+  .menu-toggle {
+    display: inline-flex;
+  }
+  .more-links {
+    display: none;
+  }
+  .more[data-open] .more-links {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    min-width: 8rem;
+    padding: 0.35rem 0;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+  }
+  .more-links .nav {
+    padding: 0.5rem 1rem;
+    font-size: 1rem;
+  }
+  .more-links .nav:hover {
+    background: var(--bg);
   }
 }
 
@@ -177,24 +241,24 @@ header.site .searchbar input {
   padding: 0.45rem 1.1rem;
 }
 /*
- * No search box on the 分析, 詞表 (勘誤表 and 異動紀錄 included) and 關於 pages. Wide screens keep
+ * No search box on the 詞表 (勘誤表 and 異動紀錄 included), 用字, 設定 and 關於 pages. Wide screens keep
  * its room in the header, so the header is as tall as on the other pages.
  */
 @media (min-width: 40.01rem) {
-  body:is([data-page="analyze"], [data-page="lists"], [data-page="list"], [data-page="errata"], [data-page="changes"], [data-page="hanzi"], [data-page="about"]) header.site .searchbar {
+  body:is([data-page="lists"], [data-page="list"], [data-page="errata"], [data-page="changes"], [data-page="hanzi"], [data-page="about"], [data-page="settings"]) header.site .searchbar {
     visibility: hidden;
   }
 }
 @media (max-width: 40rem) {
-  body:is([data-page="analyze"], [data-page="lists"], [data-page="list"], [data-page="errata"], [data-page="changes"], [data-page="hanzi"], [data-page="about"]) header.site .searchbar {
+  body:is([data-page="lists"], [data-page="list"], [data-page="errata"], [data-page="changes"], [data-page="hanzi"], [data-page="about"], [data-page="settings"]) header.site .searchbar {
     display: none;
   }
-  /* 詞表 and 分析 have readings: the bottom bar stays for the 聲調 button, at its right as on the
+  /* A 詞表 has readings: the bottom bar stays for the 聲調 button, at its right as on the
      other pages, without the box. */
-  body:is([data-page="list"], [data-page="analyze"]) header.site .searchbar {
+  body[data-page="list"] header.site .searchbar {
     display: grid;
   }
-  body:is([data-page="list"], [data-page="analyze"]) header.site .searchbar input {
+  body[data-page="list"] header.site .searchbar input {
     visibility: hidden;
   }
 }
@@ -273,6 +337,26 @@ body[data-page="search"] .searchbar[data-open] .filters,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.filter-toggle .fi {
+  display: none;
+  flex: none;
+  fill: none;
+}
+.filter-toggle.active .fi {
+  fill: currentColor;
+}
+@container searchbar (max-width: 32rem) {
+  .filter-toggle {
+    padding-inline: 0.65rem;
+  }
+  .filter-toggle .fi {
+    display: block;
+  }
+  .filter-toggle .fl,
+  .filter-toggle::after {
+    display: none;
+  }
+}
 :is(.filter-toggle, .pick, .tone-toggle).active {
   border-color: var(--accent);
   color: var(--accent);
@@ -297,6 +381,11 @@ body[data-page="search"] .searchbar[data-open] .filters,
     display: inline-flex;
     flex: 0 1 auto;
     max-width: 12rem;
+  }
+  /* A search box a little narrow: 篩選 as a funnel only, filled when a filter is in force; its
+     title names them. */
+  header.site .searchbar {
+    container: searchbar / inline-size;
   }
   body[data-page="search"] .searchbar[data-open] .filters {
     width: max-content;
@@ -414,7 +503,10 @@ button[aria-selected="true"],
 .per-dialect,
 .glosses,
 .wordlist,
-.cgroups {
+.cgroups,
+.char-changes,
+.hanzi-words ul,
+.set-log {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -694,6 +786,10 @@ button.share svg {
   display: block;
   color: var(--muted);
 }
+/* A variant writing (異寫) in use now: on a line of its own too, not muted. */
+.readings .wdcol .form.old.variant {
+  color: var(--fg);
+}
 .badge.old {
   margin-right: 0.25rem;
   padding: 0 0.3rem;
@@ -713,13 +809,15 @@ button.share svg {
   white-space: nowrap;
 }
 /* 單字: the words whose hanzi changed, under 濞 → 鼻. */
-.char-changes {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
 .char-changes > li {
-  padding: 0.3rem 0;
+  padding: 0.4rem 0;
+}
+.char-changes > li + li {
+  border-top: 1px solid var(--line);
+}
+/* A variant writing (異寫) after the word: 乳（奶）. */
+.charpage .vw {
+  font-weight: 400;
 }
 .char-changes .chp {
   margin: 0;
@@ -1332,6 +1430,38 @@ a.fh {
   font-size: 1rem;
   margin: 0 0.35rem 0 0;
 }
+/* A variant writing (否性地（歹性地）) has no reading after it. */
+.wordlist .hw.syn.variant {
+  margin-right: 0;
+}
+/* The button reading a list entry through (its wordings, then its examples), under its code. */
+.wordlist .code .lplay {
+  display: block;
+  margin-top: 0.35rem;
+}
+.wordlist .code .lplay button.play {
+  margin: 0;
+  width: 2rem;
+  height: 2rem;
+}
+/* With how often it was listened to (學習). */
+.wordlist .code .lplay button.play.lab {
+  width: auto;
+  min-width: 2rem;
+  padding: 0 0.5rem 0 0.35rem;
+  font-family: var(--han);
+}
+/* An entry with examples: its code column as tall as all three rows, the examples taking up the
+   room a tall one (▶, ✓) leaves, not the headword and gloss. */
+.wordlist li:has(> .lex) {
+  grid-template-rows: auto auto 1fr;
+}
+.wordlist li:has(> .lex) > .code {
+  grid-row: 1 / span 3;
+}
+.wordlist .lplay:empty {
+  display: none;
+}
 .wordlist .syns .fp {
   margin-right: 0;
 }
@@ -1875,6 +2005,27 @@ a.fh {
   border-radius: var(--radius) var(--radius) 0 0;
   box-shadow: inset 0 -1px var(--line);
 }
+/* 詞表 categories: no line under the heading nor after the last entry, only between entries; under
+   the heading while it is stuck at the top, where entries pass under it (browsers with scroll-state
+   queries). */
+.fold-card[open]:has(> ol.wordlist) > summary {
+  box-shadow: none;
+  container-type: scroll-state;
+}
+@container scroll-state(stuck: top) {
+  .fold-card > summary h2::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: var(--line);
+  }
+}
+.fold-card > ol.wordlist > li:last-child {
+  border-bottom: 0;
+}
 .cg-subs {
   border-top: 1px solid var(--line);
 }
@@ -2069,11 +2220,9 @@ sup.sd {
 .sd {
   color: var(--accent);
 }
-sup.sd {
+/* The arrow's tone a little larger, unless a 調值. */
+sup.sd:not(.num) {
   font-size: 0.8em;
-}
-sup.sd.num {
-  font-size: 0.68em;
 }
 
 /* Places reading alike but for the 連讀變調: each reading after the place's tag, and not the tag of
@@ -2115,13 +2264,13 @@ sup.sd.num {
   margin: 0;
   font-size: 0.8rem;
 }
-/* The header's copy: for wide screens on 詞表 and 分析, which have readings but no search box,
+/* The header's copy: for wide screens on a 詞表, which has readings but no search box,
    at the right after the links. */
 .tonebox-head {
   display: none;
 }
 @media (min-width: 40.01rem) {
-  body:is([data-page="list"], [data-page="analyze"]) .tonebox-head {
+  body[data-page="list"] .tonebox-head {
     display: block;
     margin-left: -0.25rem;
   }
@@ -2143,24 +2292,6 @@ sup.sd.num {
   }
   .links {
     gap: 0.7rem;
-  }
-  /* The narrowest phones: five links beside the name, without the logo below 340px. */
-  @media (max-width: 24rem) {
-    header.site {
-      gap: 0.4rem;
-      padding-inline: 0.7rem;
-    }
-    .links {
-      gap: 0.5rem;
-    }
-  }
-  @media (max-width: 21.25rem) {
-    .logo-link {
-      display: none;
-    }
-    .brand-wrap {
-      grid-template-columns: auto;
-    }
   }
   /* Beside the box, as tall as it; its dropdown opens over the bar, at the right. */
   .searchbar .tonebox {
@@ -2498,6 +2629,19 @@ sup.sd.num {
   font-size: 0.9rem;
   color: var(--muted);
 }
+/* 異寫: the hanzi instead, after the word's, in （）, as the lists write them. */
+.variant-list .bc {
+  width: auto;
+  min-width: 2.2rem;
+  white-space: nowrap;
+}
+.variant-list .var-of {
+  font-size: 1.2rem;
+  color: var(--muted);
+}
+.variant-list .var-hz {
+  margin-right: 0.4rem;
+}
 .prov-list .prs {
   display: flex;
   flex-wrap: wrap;
@@ -2567,11 +2711,6 @@ sup.sd.num {
   margin: 0 0 0.3rem;
   font-size: 0.85rem;
   color: var(--muted);
-}
-.hanzi-words ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 .hanzi-words li {
   padding: 0.15rem 0;
@@ -3175,7 +3314,322 @@ button.play.failed {
   width: 1.4rem;
   height: 1.4rem;
 }
-.whole-note {
+
+/*
+ * An example's ▶ before it (one per place where several read it); one read otherwise in some places
+ * (四縣, 饒平) a line per place, what differs shaded. Two columns: the ▶ or place, the text.
+ */
+.ex.rows {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 0.4rem;
+  align-items: baseline;
+}
+.ex.rows .pl {
+  display: contents;
+}
+/* The ▶ centred on the text's first line. */
+.ex.rows .who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem;
+  align-self: start;
+  min-height: 1lh;
+}
+.ex.rows .tag {
+  grid-column: 2;
+  justify-self: start;
+  margin-left: 0;
+}
+.ex.rows .place {
+  font-size: 0.75rem;
   color: var(--muted);
+  line-height: 1.6rem;
+}
+.ex.rows button.play {
+  margin: 0;
+}
+/* A ▶ named by its place. */
+button.play.lab {
+  width: auto;
+  gap: 0.15rem;
+  padding: 0 0.4rem 0 0.25rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.examples .ex button.play.lab {
+  width: auto;
+}
+button.play.lab svg {
+  flex: none;
+}
+/* A reading's ▶ before it. */
+button.play.before {
+  margin: 0 0.25rem 0 0;
+}
+.ex .pd {
+  background: var(--accent-soft);
+  border-radius: 2px;
+}
+/* A reading split at its 「/」 (pienˋ/penˋ ngiˋ): each whole, the syllables a later one repeats greyed. */
+.rd-alt {
+  white-space: nowrap;
+}
+.fp .rep {
+  color: var(--muted);
+}
+/* On a word's card: what each place reads where the example differs. */
+.word-card .said {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-top: 0.4rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.95rem;
+}
+.word-card .said:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.word-card .said .variety {
+  cursor: default;
+}
+
+/* ---------------------------------------------------------------- 學習 (site/pages/learn.ts) */
+
+/* The place's progress over all its entries. */
+.learn .lsum {
+  margin: 0.8rem 0 0.2rem;
+}
+.learn .lsum p {
+  margin: 0.3rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.learn .lsum b {
+  color: var(--fg);
+}
+.lbar {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.lbar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+/* Under an entry's ▶: its ✓ and how often it was checked. */
+.learn .wordlist .lrn {
+  display: block;
+  margin-top: 0.3rem;
+}
+button.check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  height: 2rem;
+  min-width: 2rem;
+  padding: 0 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--muted);
+  font: inherit;
+  font-family: var(--han);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+button.check svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+button.check .n:empty {
+  display: none;
+}
+button.check.on {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+button.check.cool {
+  background: var(--accent-soft);
+}
+/* An entry listened to or checked: its code in the accent colour. */
+.learn .wordlist li.learned > .code {
+  color: var(--accent);
+  font-weight: 600;
+}
+/* 進度: each level's bar. */
+.lvprog {
+  width: 100%;
+  border-collapse: collapse;
+}
+.lvprog th,
+.lvprog td {
+  padding: 0.35rem 0.4rem 0.35rem 0;
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+.lvprog td:nth-child(2) {
+  width: 100%;
+}
+.lvprog .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+}
+/* The heatmap: a column per week, Sunday on top; the months over it, every other weekday beside it. */
+.heat-wrap {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas: ". months" "days heat";
+  gap: 0.2rem 0.3rem;
+  max-width: 34rem;
+  margin-top: 0.5rem;
+}
+.heat-months {
+  grid-area: months;
+  display: grid;
+  grid-template-columns: repeat(var(--weeks), 1fr);
+  font-size: 0.65rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.heat-days {
+  grid-area: days;
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  font-size: 0.6rem;
+  color: var(--muted);
+  line-height: 1;
+  align-items: center;
+}
+.heat {
+  grid-area: heat;
+  display: grid;
+  grid-template-columns: repeat(var(--weeks), 1fr);
+  grid-template-rows: repeat(7, auto);
+  grid-auto-flow: column;
+  gap: 2px;
+}
+.heat span,
+.heat-legend span {
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: var(--line);
+}
+.heat span.future {
+  background: none;
+}
+.heat span[data-n="1"],
+.heat-legend span[data-n="1"] {
+  background: color-mix(in srgb, var(--accent) 30%, var(--card));
+}
+.heat span[data-n="2"],
+.heat-legend span[data-n="2"] {
+  background: color-mix(in srgb, var(--accent) 55%, var(--card));
+}
+.heat span[data-n="3"],
+.heat-legend span[data-n="3"] {
+  background: color-mix(in srgb, var(--accent) 80%, var(--card));
+}
+.heat span[data-n="4"],
+.heat-legend span[data-n="4"] {
+  background: var(--accent);
+}
+.heat-legend {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0.4rem 0 0;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.heat-legend span {
+  width: 0.7rem;
+}
+.heat-legend span:first-child {
+  margin-left: 0.25rem;
+}
+.heat-legend span:last-child {
+  margin-right: 0.25rem;
+}
+/* Buttons forgetting what is kept (學習紀錄, 最近看過): red pills. */
+.learn .clear-log,
+.settings :is(.clear-recent, .clear-place) {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--del);
+  cursor: pointer;
+}
+.learn .wordlist li.learned > .code button {
+  font-weight: 400;
+}
+
+/* ---------------------------------------------------------------- 設定 (site/pages/settings.ts) */
+
+.settings section + section {
+  margin-top: 1.6rem;
+}
+.settings .note {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.settings .levels {
+  margin-top: 0.3rem;
+  flex-wrap: wrap;
+}
+.settings .levels button {
+  flex: 0 0 auto;
+  font-size: 0.9rem;
+  padding: 0.3rem 0.8rem;
+}
+.set-tones .filter-label {
+  margin: 0.8rem 0 0;
   font-size: 0.8rem;
+  color: var(--muted);
+}
+.settings .dialects.places {
+  flex-wrap: wrap;
+}
+.settings .dialects.places > button {
+  flex: 0 0 auto;
+}
+.settings .dialects.places > .chip-group {
+  flex: 0 0 auto;
+}
+.settings .clear-recent {
+  margin-left: 0.5rem;
+}
+.set-log {
+  margin-top: 0.5rem;
+}
+.set-log li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.set-log .n {
+  flex: 1;
+  color: var(--muted);
+  font-size: 0.9rem;
 }

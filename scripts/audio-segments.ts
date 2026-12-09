@@ -12,8 +12,9 @@
  *
  * data/audio/<year>.tsv: dialect, level, code, bytes (the recording's size, to notice a new
  * recording), then the readings and their times "start-end reading" joined by ";", empty when the
- * recording was not split (the site then plays it whole), "missing" when there is none online.
- * The recordings themselves stay in .work/ (not published).
+ * recording was not split, "missing" when there is none online. The recordings themselves stay in
+ * .work/ (not published). The site plays the zips' recordings cut apart instead (scripts/audio-cut.py);
+ * these were used to check those cuts.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

@@ -73,12 +73,17 @@ const lookalikeFix = (e: Entry, field: string, l: (typeof LOOKALIKES)[number], c
     ? [{ kind: l.kind, dialect: e.dialect, level: e.level, code: e.code, headword: e.raw.headword, field, from: codePoint(l.from), to: l.to, reason: l.reason, count }]
     : [];
 
+const ANY_LOOKALIKE = new RegExp(`[${LOOKALIKES.map((l) => l.from).join("")}]`, "u");
+/** Whether an entry or the source of its corrections has any lookalike; few do. */
+const hasLookalike = (e: Entry, errata: Erratum[]) => cells(e).some(([, text]) => ANY_LOOKALIKE.test(text)) || errata.some((x) => ANY_LOOKALIKE.test(x.from + x.to));
+
 /** The lookalikes an entry's source still has. */
 export const lookalikesIn = (e: Entry, errata: Erratum[] = []): LookalikeFix[] =>
-  LOOKALIKES.flatMap((l) => cells(e).flatMap(([field, text]) => lookalikeFix(e, field, l, inSource(text, field, errata, l.from))));
+  !hasLookalike(e, errata) ? [] : LOOKALIKES.flatMap((l) => cells(e).flatMap(([field, text]) => lookalikeFix(e, field, l, inSource(text, field, errata, l.from))));
 
 /** Those of `from` that `later`, which it goes on as in the next edition, has right: as many fewer of the one as there are more of the other. */
 export function lookalikesCorrected(from: Entry, later: Entry, errata: Erratum[] = [], laterErrata: Erratum[] = []): LookalikeFix[] {
+  if (!hasLookalike(from, errata) && !hasLookalike(later, laterErrata)) return [];
   const before = new Map(cells(from));
   return LOOKALIKES.flatMap((l) =>
     cells(later).flatMap(([field, text]) => {

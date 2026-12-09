@@ -1,6 +1,6 @@
 /**
  * Using the site without a network, from the page's side: starting the service worker (site/sw.ts),
- * and the 離線使用 part of the 關於 page, where the reader can keep all the data on the device.
+ * and the 離線使用 part of the 設定 page, where the reader can keep all the data on the device.
  */
 import { BASE } from "./html.ts";
 import { deleteData, fetchMissing, keptPaths, loadList, setWantsAll, wantsAll, type OfflineList } from "./offline-files.ts";
@@ -10,7 +10,7 @@ const SUPPORTED = !!import.meta.env?.PROD && "serviceWorker" in navigator && "ca
 
 /** The download going on, with how much of it is done. */
 let running: { done: number; total: number } | undefined;
-/** Draws the 關於 page's part again as the download goes on; nothing on other pages. */
+/** Draws the 設定 page's part again as the download goes on; nothing on other pages. */
 let redraw: () => void = () => {};
 
 const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
@@ -55,7 +55,7 @@ async function removeAll(): Promise<void> {
   await deleteData(BASE);
 }
 
-/** Fills `box` (關於) with what is kept and the button to keep all of it, or to delete it. */
+/** Fills `box` (設定) with what is kept and the button to keep all of it, or to delete it. */
 export async function renderOffline(box: HTMLElement): Promise<void> {
   if (!SUPPORTED) {
     box.innerHTML = `<p>這個瀏覽器不支援離線使用。</p>`;

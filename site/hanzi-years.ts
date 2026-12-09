@@ -56,3 +56,20 @@ export function hanziGroups(rows: HanziYear[], hanzi?: string): HanziPair[][] {
     .map((g) => g.sort(byPair))
     .sort((a, b) => byPair(a[0]!, b[0]!));
 }
+
+/**
+ * The hanzi a variant writing has instead of its word's, each once, in order (否性地（歹性地）: 否, 歹;
+ * 燥燥（焦焦）: 燥, 焦; 阿腦（安哢）: 阿腦, 安哢).
+ */
+export function variantHanzi(word: string, variant: string): [string, string] {
+  const a = [...word];
+  const b = [...variant];
+  const from: string[] = [];
+  const to: string[] = [];
+  a.forEach((c, i) => {
+    if (c === b[i]) return;
+    if (!from.includes(c)) from.push(c);
+    if (b[i] !== undefined && !to.includes(b[i]!)) to.push(b[i]!);
+  });
+  return [from.join(""), to.join("")];
+}

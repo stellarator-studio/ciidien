@@ -76,7 +76,7 @@ export const INITIALS: SoundRow[] = [
 export const INITIAL_NOTES = ["bb 為有聲雙脣塞音，可用於詔安腔。", "ng(i) 實際讀音是舌面鼻音 [ȵ]。", "ø 表示本音節為零聲母。"];
 
 /** 表二 臺灣客語韻母對照表. */
-export const FINALS: SoundRow[] = [
+const FINALS: SoundRow[] = [
   { no: 1, spell: "nn", in: ["zhaoan"] },
   { no: 2, spell: "ii", in: ALL },
   { no: 3, spell: "i", in: ALL },
@@ -238,9 +238,9 @@ export function finalRow(final: string): SoundRow | undefined {
 }
 
 /** How finals end, in the order of their groups; "" = no consonant. */
-export const CODAS = ["", "m", "n", "ng", "nn", "b", "d", "g"] as const;
+const CODAS = ["", "m", "n", "ng", "nn", "b", "d", "g"] as const;
 export type Coda = (typeof CODAS)[number];
-export const codaOf = (final: string): Coda => (/(?:ng|nn|[mnbdg])$/.exec(final)?.[0] ?? "") as Coda;
+const codaOf = (final: string): Coda => (/(?:ng|nn|[mnbdg])$/.exec(final)?.[0] ?? "") as Coda;
 
 // The book's order, the finals it has no row for among them.
 const OPEN_ORDER = "ii i e ee a o oo u ie eu eeu ieu ia ua ai iai uai au iau io ioo oi ioi iu ui iui ue er".split(" ");
@@ -307,7 +307,7 @@ const t2 = (name: ToneName, column: number, mark: string, value: string, note?: 
 const SIXIAN_TONES = [t("陰平", 1, "ˊ", "24"), t("陽平", 2, "ˇ", "11"), t("上聲", 3, "ˋ", "31"), t2("去聲", 4, "", "55"), t("陰入", 6, "ˋ", "2", true), t("陽入", 7, "", "5", true)];
 const ZHUOLAN_TONES = [t("陰平", 1, "ˇ", "11"), t("陽平", 2, "ˋ", "53"), t2("上聲", 3, "^", "31", "上去合併"), t("陽去", 5, "", "55"), t("陰入", 6, "ˋ", "2", true), t("陽入", 7, "", "5", true)];
 
-export const TONE_SYSTEMS: Record<string, ToneSystem> = {
+const TONE_SYSTEMS: Record<string, ToneSystem> = {
   sixian: {
     id: "sixian",
     name: "四縣",
@@ -411,7 +411,7 @@ const is = (tone: Tone, ...names: ToneName[]) => names.includes(tone.name);
  * The rules of 客語變調規則 for the dialects it gives them (pp. 27–36), and of 徐貴榮's article for
  * 饒平 卓蘭 and 平鎮 (pp. 3–5; its rules, not the values on its examples, which have slips): 前字變調 only.
  */
-export const SANDHI: Record<string, Rule> = {
+const SANDHI: Record<string, Rule> = {
   // 陰平（24）＋陰平、去聲（55）、陽入（5）→ 陽平（11）
   sixian: (a, b) => (is(a, "陰平") && is(b, "陰平", "去聲", "陽入") ? "11" : undefined),
   // 上聲（24）＋任何聲調 → 33；陰入（5）＋任何聲調 → 2

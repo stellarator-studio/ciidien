@@ -35,15 +35,26 @@
           <div id="tonepanel" class="tonepanel" hidden></div>
         </div>
       </form>
-      <nav class="links">
-        <a class="nav" href="%BASE_URL%analyze">分析</a>
-        <a class="nav" href="%BASE_URL%lists">詞表</a>
-        <a class="nav" href="%BASE_URL%hanzi">用字</a>
-        <a class="nav" href="%BASE_URL%phonology">音韻</a>
-        <a class="nav" href="%BASE_URL%about">關於</a>
+      <!-- 學習 and 分析 always; the other pages in a row after them on wide screens, in a ☰ menu where
+           the header is narrower (site/menu.ts). -->
+      <nav class="links" aria-label="頁面">
+        <a class="nav" href="%BASE_URL%learn" data-for="learn">學習</a>
+        <a class="nav" href="%BASE_URL%analyze" data-for="analyze">分析</a>
+        <div class="more">
+          <button type="button" class="menu-toggle" aria-label="其他頁面" aria-expanded="false" aria-controls="morelinks">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" /></svg>
+          </button>
+          <div id="morelinks" class="more-links">
+            <a class="nav" href="%BASE_URL%lists" data-for="lists list errata changes">詞表</a>
+            <a class="nav" href="%BASE_URL%hanzi" data-for="hanzi">用字</a>
+            <a class="nav" href="%BASE_URL%phonology" data-for="phonology char">音韻</a>
+            <a class="nav" href="%BASE_URL%settings" data-for="settings">設定</a>
+            <a class="nav" href="%BASE_URL%about" data-for="about">關於</a>
+          </div>
+        </div>
       </nav>
-      <!-- The same menu at the header's right, for wide screens on the pages with readings but no search
-           box (詞表, 分析); phones keep the bottom bar's, without the box. -->
+      <!-- The same menu at the header's right, for wide screens on the page with readings but no search
+           box (a 詞表); phones keep the bottom bar's, without the box. -->
       <div class="tonebox tonebox-head">
         <button type="button" class="tone-toggle" aria-label="聲調標示" aria-expanded="false" aria-controls="tonepanel-head"></button>
         <div id="tonepanel-head" class="tonepanel" hidden></div>

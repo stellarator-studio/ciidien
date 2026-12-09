@@ -27,7 +27,7 @@ import { basename, dirname, join } from "node:path";
 import { getOr } from "../src/collections.ts";
 import { codePoint, ERRATUM_KINDS, formatErrata, type Erratum } from "../src/errata.ts";
 import { extractSheet, sheetDialect, sheetLevel, type Correction, type Field, type PuaMap, type ReplacedChar } from "../src/extract.ts";
-import { assignWordIds, conceptKey, formatIds, groupConcepts, parseIds } from "../src/merge.ts";
+import { assignWordIds, conceptKey, formatIds, groupConcepts, parseIds, wordKey } from "../src/merge.ts";
 import { compareCodes, DIALECTS, LEVELS, type DialectId, type Entry, type Issue, type Level, type SourceFile } from "../src/model.ts";
 import { isPrivateUse } from "../src/notation.ts";
 import { MISSING, parsePdfItems, pdfListSheet } from "../src/raw/pdf-list.ts";
@@ -355,12 +355,17 @@ function main(): void {
       const hits = [...current].filter((k) => k.startsWith(key.slice(0, cut)) && k.slice(cut).endsWith(`…${key.slice(cut)}`));
       return hits.length === 1 ? hits[0]! : key;
     };
+    // A wording that turned out to be a variant writing of the one it is beside (否性地（歹性地）): now that word.
+    const variantOf = new Map(
+      concepts.flatMap((c) => c.entries.flatMap((e) => e.forms.filter((f) => f.variantOf).map((f) => [wordKey(c.key, f.hanzi), wordKey(c.key, f.variantOf!)] as const))),
+    );
     for (const r of ids) {
       if (year !== latest || !r.key.startsWith(`${year}:`) || current.has(r.key) || aliased.has(r.id)) continue;
       const fix = [
         { key: fixKey(r.key), reason: "private-use character fixed" },
         { key: splitKey(r.key), reason: "several wordings split" },
         { key: patternKey(r.key), reason: "pattern part read as the pattern" },
+        { key: variantOf.get(r.key) ?? r.key, reason: "variant writing (異寫) of the word" },
       ].find((x) => x.key !== r.key && current.has(x.key) && byKey.has(x.key));
       if (fix) {
         aliases.push({ id: String(r.id), same_as: String(byKey.get(fix.key)), reason: `${fix.reason}: ${r.key}` });

@@ -3,6 +3,7 @@ import { pushTo } from "../../src/collections.ts";
 import type { ExtraWord, SiteExample } from "../../src/site-data.ts";
 import {
   certified,
+  dialectId,
   dialectName,
   extraWords,
   glossOf,
@@ -18,16 +19,20 @@ import {
   SUPPLEMENT_NAME,
   UNLEVELED_NAME,
   UNLEVELED_TITLE,
+  variantsOf,
   wordsById,
 } from "../data.ts";
 import { dialectsOfBits, searchExamples, type ExampleHit } from "../example-search.ts";
-import { markedText, segmentedHtml } from "../examples.ts";
+import { exampleBodyHtml, markedText, segmentedHtml, type Diff } from "../examples.ts";
+import { readingsOf } from "../audio.ts";
+import { clipReaders } from "../../src/audio.ts";
+import type { DialectId } from "../../src/model.ts";
 import { BASE, dialectChip, esc, exampleItem, ROUTE_CHANGE } from "../html.ts";
 import { rewriteQuery } from "../old-hanzi.ts";
-import { chosenPlaces, dialectScope, saveDialects, saveVarieties, selectedDialects, selectedVarieties } from "../prefs.ts";
+import { chosenPlaces, dialectScope, placePressed, selectedDialects, selectedVarieties, togglePlace } from "../prefs.ts";
 import { here, navigate, parseRoute, render, searchHref, type Route } from "../route.ts";
 import { indexBatches, Searcher, SUPPLEMENT, UNLEVELED, type Hit, type Indexed } from "../search.ts";
-import { $, app, chip, levelBadge, levelChip, loadFailed, placeGroups, posBadge, readingsHtml, wordLink } from "../ui.ts";
+import { $, app, chip, levelBadge, levelChip, loadFailed, placeButtons, placeOfButton, posBadge, readingsHtml, wordLink } from "../ui.ts";
 import { comingBack, savedShown, saveView, showView, viewShown } from "../views.ts";
 import { renderHome } from "./home.ts";
 import { showCharCard } from "./sounds.ts";
@@ -129,37 +134,14 @@ export function setupFilters() {
   const box = $("#filters");
   const form = $<HTMLFormElement>("form.searchbar");
   const toggles = [...form.querySelectorAll<HTMLButtonElement>("[data-pick]")];
-  const places = placeGroups("dialects", "腔調篩選", (d, v) => {
-    const name = idx.dialects[d]!.name;
-    return v === undefined
-      ? `<button type="button" data-d="${d}">${esc(name)}</button>`
-      : `<button type="button" data-d="${d}" data-v="${v}" title="${esc(`${name}・${idx.varieties[d]![v]!.name}`)}">${esc(idx.varieties[d]![v]!.name)}</button>`;
-  });
+  const places = placeButtons("腔調篩選");
   box.innerHTML = `<div class="f-sec" data-sec="d"><p class="filter-label">腔調（不選＝各腔）</p>${places}</div>
     <div class="f-sec" data-sec="lv"><p class="filter-label">級別（不選＝全部）</p><nav class="levels" aria-label="級別篩選">${idx.levels
       .map((name, i) => `<button type="button" data-lv="${i}" title="${esc(name)}">${LEVEL_SHORT[i]}</button>`)
       .join("")}<button type="button" data-lv="${UNLEVELED}" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</button></nav></div>`;
   box.querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) =>
     b.addEventListener("click", () => {
-      const s = selectedDialects();
-      const vm = selectedVarieties(s);
-      const d = Number(b.dataset.d);
-      if (b.dataset.v === undefined) s.has(d) ? s.delete(d) : s.add(d);
-      else {
-        // A variety button: the dialect stays selected while one of its varieties is.
-        const v = Number(b.dataset.v);
-        const vs = s.has(d) ? vm.get(d)! : new Set<number>();
-        vs.has(v) ? vs.delete(v) : vs.add(v);
-        if (vs.size) {
-          s.add(d);
-          vm.set(d, vs);
-        } else {
-          s.delete(d);
-          vm.delete(d);
-        }
-      }
-      saveDialects(s);
-      saveVarieties(vm);
+      togglePlace(...placeOfButton(b));
       void render();
     }),
   );
@@ -195,6 +177,9 @@ export function setupFilters() {
   window.addEventListener(ROUTE_CHANGE, () => setOpen(undefined));
 }
 
+/** 篩選 as a funnel, where the search box is narrow (style.css); filled when a filter is in force. */
+const FUNNEL = `<svg class="fi" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>`;
+
 /**
  * The dropdown buttons' labels: the filters in force; 篩選 (wide screens) both, 腔調 and 級別
  * (phones) each its own, or 「各腔」「全部級別」 when none.
@@ -206,16 +191,19 @@ function filterLabel(ds: Set<number>, lv: Set<number>, vm: Map<number, Set<numbe
     .flatMap((d) => chosenPlaces(d, vm) ?? [dialectName(d)])
     .join("、");
   const levels = [...lv].sort((a, b) => a - b).map(levelShort).join("、");
-  const label = (b: HTMLButtonElement, text: string, none: string, title: string) => {
-    b.innerHTML = `<span class="fl">${esc(text || none)}</span>`;
+  const label = (b: HTMLButtonElement, text: string, none: string, title: string, icon = "") => {
+    b.innerHTML = `${icon}<span class="fl">${esc(text || none)}</span>`;
     b.title = text ? `${title}：${text}` : `依${title}篩選`;
     b.classList.toggle("active", text !== "");
   };
   const all = [places, levels].filter(Boolean).join("・");
-  label($<HTMLButtonElement>(".filter-toggle"), all, "篩選", "腔調、級別");
+  label($<HTMLButtonElement>(".filter-toggle"), all, "篩選", "腔調、級別", FUNNEL);
   label($<HTMLButtonElement>('.pick[data-pick="d"]'), places, "各腔", "腔調");
   label($<HTMLButtonElement>('.pick[data-pick="lv"]'), levels, "全部級別", "級別");
 }
+
+/** Whether `hanzi` is a variant writing (異寫) of word `id`. */
+const isVariant = (id: number, hanzi: string | undefined) => (variantsOf.get(id) ?? []).some(([, , , h]) => h === hanzi);
 
 /** A result: the word, its levels and parts of speech or how it was found, its readings and gloss. */
 function resultHtml({ word: w, via, old, rewritten }: Hit, ds: Set<number>, vm: Map<number, Set<number>>): string {
@@ -225,7 +213,9 @@ function resultHtml({ word: w, via, old, rewritten }: Hit, ds: Set<number>, vm: 
     : via === "old"
       ? `<span class="via" title="${esc(`「${w[1]}」以前的寫法`)}">舊用字「${esc(old ?? "")}」</span>`
       : via === "variant"
-        ? `<span class="via">其他說法符合</span>`
+        ? isVariant(w[0], old)
+          ? `<span class="via" title="${esc(`「${w[1]}」的另一種寫法`)}">異寫「${esc(old ?? "")}」</span>`
+          : `<span class="via">其他說法符合</span>`
         : certified(w)
           ? ""
           : `<span class="via">${w[3].length ? "其他說法" : "見於詞義說明"}</span>`;
@@ -257,7 +247,7 @@ const extraHtml = ([id, hz]: ExtraWord) => `<li><a href="${BASE}w/${id}">
  * is from: the concept's level and code, and each dialect's headword there (dialects with the same
  * one together).
  */
-export function exampleHitHtml({ example: [ci, bits, text, translation, tag], inText, inTranslation }: ExampleHit, self: number[] = [], at?: number): string {
+export function exampleHitHtml({ example: [ci, bits, text, translation, tag, audio], inText, inTranslation }: ExampleHit, self: number[] = [], at?: number): string {
   const ds = dialectsOfBits(bits);
   const heads = new Map<number, number[]>();
   for (const d of ds) pushTo(heads, headwordOf(ci, d)?.[0] ?? 0, d);
@@ -269,7 +259,13 @@ export function exampleHitHtml({ example: [ci, bits, text, translation, tag], in
   // Its words open at dialect `at`, else at a dialect of the example, one chosen in the filter first.
   const chosen = selectedDialects();
   const open = at ?? ds.find((d) => chosen.has(d)) ?? ds[0];
-  return exampleItem(segmentedHtml(text, new Set(ds), { marks: inText, self, at: open, ci, translation }), tag ?? "", translation ? markedText(translation, inTranslation) : "", src);
+  // In one dialect (其他例句), read as there: its recordings, a line per place (exampleBodyHtml).
+  const a = at === undefined ? undefined : audio?.find((x) => x[0] === at);
+  const d = a && (dialectId(a[0]) as DialectId);
+  const readings = a && d ? readingsOf(ci, d, a[1], a[2], [...clipReaders(d, []), ...(a[4] ? a[4].split("|") : [])]) : [];
+  const shown = (x: string, diffs: Diff[] = []) => segmentedHtml(x, new Set(ds), { marks: x === text ? inText : [], self, at: open, ci, translation, diffs });
+  const [body, cls] = at === undefined ? [shown(text), ""] : exampleBodyHtml(text, at, a?.[3] || undefined, readings, shown);
+  return exampleItem(body, tag ?? "", translation ? markedText(translation, inTranslation) : "", src, cls);
 }
 
 /**
@@ -293,8 +289,7 @@ export function renderSearch(typed: string, lv: Set<number>, examples: boolean) 
   const vm = selectedVarieties(ds);
   const box = $("#filters");
   box.querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) => {
-    const d = Number(b.dataset.d);
-    b.setAttribute("aria-pressed", String(ds.has(d) && (b.dataset.v === undefined || vm.get(d)!.has(Number(b.dataset.v)))));
+    b.setAttribute("aria-pressed", String(placePressed(...placeOfButton(b), ds, vm)));
   });
   box.querySelectorAll<HTMLButtonElement>(".levels button").forEach((b) => b.setAttribute("aria-pressed", String(lv.has(Number(b.dataset.lv)))));
   filterLabel(ds, lv, vm);

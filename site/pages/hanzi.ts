@@ -1,17 +1,18 @@
 /**
  * 用字, a tab each: 歷年用字 (/hanzi, of one hanzi /hanzi?c=鼻), the hanzi the lists' words changed, every
  * year in one table; 暫用字 (/hanzi/provisional), those the lists write for the time being; Unicode 修正
- * (/hanzi/unicode), the characters of the source files replaced, in a table like the first.
+ * (/hanzi/unicode), the characters of the source files replaced, in a table like the first; 異寫
+ * (/hanzi/variants), the variant writings the lists give in （） beside their words, read the same.
  */
 import { pushTo } from "../../src/collections.ts";
 import { codePoint } from "../../src/errata.ts";
 import type { HanziYear, SiteHanziNote, UnicodeEntry, UnicodeFix } from "../../src/site-data.ts";
 import { charCount } from "../../src/unicode-fixes.ts";
-import { cachedOnce, changeYears, dialectName, editionLabel, fetchData, glossOf, hanziChanges, hanziNotes, idx, levelsIn, varietyName, wordsById } from "../data.ts";
-import { hanziGroups, type HanziPair } from "../hanzi-years.ts";
+import { cachedOnce, changeYears, dialectName, editionLabel, fetchData, glossOf, hanziChanges, hanziNotes, idx, levelsIn, readingIn, varietyName, wordsById } from "../data.ts";
+import { hanziGroups, variantHanzi, type HanziPair } from "../hanzi-years.ts";
 import { dialectChip, esc } from "../html.ts";
 import { pinyinSpan } from "../pinyin.ts";
-import { hanziHref, provisionalHref, unicodeHref } from "../route.ts";
+import { hanziHref, provisionalHref, unicodeHref, variantsHref } from "../route.ts";
 import { charHref } from "../sounds.ts";
 import { app, chip, levelBadge, loadForPage, wordLink } from "../ui.ts";
 import { showView } from "../views.ts";
@@ -25,10 +26,11 @@ const loadUnicode = cachedOnce(() => fetchData<UnicodeFix[]>("unicode.json"));
 const TABS: [string, string, () => string, string][] = [
   ["years", "歷年用字", () => hanziHref(), "各年度的詞把哪個字換成哪個字，所有年度一起看"],
   ["provisional", "暫用字", provisionalHref, "詞表的備註說是暫用字的字，和用到它的詞"],
+  ["variants", "異寫", variantsHref, "詞表在詞目後的（）裡並列、讀音相同的另一種寫法"],
   ["unicode", "Unicode 修正", unicodeHref, "原始檔的造字、相容漢字、注音符號和形近字改成哪個 Unicode 漢字"],
 ];
 /** Heading of the 用字 pages, with their tabs. */
-const hanziHead = (tab: "years" | "provisional" | "unicode") => `<h1>用字</h1>
+const hanziHead = (tab: "years" | "provisional" | "variants" | "unicode") => `<h1>用字</h1>
     <nav class="page-tabs" aria-label="用字">${TABS.map(([t, label, href, title]) => chip(href(), label, t === tab, title)).join("")}</nav>`;
 
 /** A table with a column for an edition, oldest first, whose numbers show a card (setupCard). */
@@ -196,6 +198,49 @@ export async function renderProvisional() {
       ${hanziHead("provisional")}
       <p class="status">${idx.year} 年度詞表的備註標為「暫用字」的字，共 ${rows.length} 字、${words.size} 詞。只有在列出的詞裡是暫用字，拼音是那個字在詞裡的讀音，腔是備註這樣說的詞表。</p>
       <ul class="prov-list">${rows.map(([c, , ws]) => `<li><span class="bc">${hanziLink(c)}</span><ul>${ws.map((x) => word(c, x)).join("")}</ul></li>`).join("")}</ul>
+    </article>`;
+  await showView();
+}
+
+/**
+ * 異寫: the variant writings of the latest lists (SiteIndex.variants), by the hanzi they have instead
+ * (否（歹）: 否勢（歹勢）, 否性地（歹性地）…), the most words first; each word with its level, gloss and the
+ * dialects writing it so, read as the word.
+ */
+export async function renderVariants() {
+  document.title = "異寫｜植碘 ciidien";
+  /** "word ID|variant" → dialects */
+  const byWord = new Map<string, number[]>();
+  for (const [, d, , id, hanzi] of idx.variants ?? []) {
+    const ds = byWord.get(`${id}|${hanzi}`) ?? [];
+    if (!ds.includes(d)) ds.push(d);
+    byWord.set(`${id}|${hanzi}`, ds);
+  }
+  /** "from|to" → [word, variant, dialects] */
+  const groups = new Map<string, [number, string, number[]][]>();
+  for (const [key, ds] of byWord) {
+    const [id, hanzi] = [Number(key.slice(0, key.indexOf("|"))), key.slice(key.indexOf("|") + 1)];
+    const w = wordsById.get(id);
+    if (w) pushTo(groups, variantHanzi(w[1], hanzi).join("|"), [id, hanzi, ds.sort((a, b) => a - b)]);
+  }
+  const sorted = [...groups].sort(([a, x], [b, y]) => y.length - x.length || a.localeCompare(b));
+  const readings = (id: number, ds: number[]) =>
+    ds.map((d) => `<span class="pr">${dialectChip(dialectName(d))}${pinyinSpan(readingIn(wordsById.get(id)!, d), idx.dialects[d]!.id)}</span>`).join("");
+  const word = ([id, hanzi, ds]: [number, string, number[]]) => {
+    const w = wordsById.get(id)!;
+    return `<li><p>${wordLink(id, w[1])}<span class="var-hz">（${esc(hanzi)}）</span>${levelsIn(w, new Set()).map(levelBadge).join("")}<span class="gl">${esc(glossOf(w))}</span></p><p class="prs">${readings(id, ds)}</p></li>`;
+  };
+  const head = (key: string) => {
+    const [from, to] = key.split("|") as [string, string];
+    const link = (cs: string) => [...cs].map(hanziLink).join("");
+    return `<span class="bc">${link(from)}<span class="var-of">（${link(to)}）</span></span>`;
+  };
+  const words = [...groups.values()].reduce((n, g) => n + g.length, 0);
+  app().innerHTML = `
+    <article class="lists hanzi-page">
+      ${hanziHead("variants")}
+      <p class="status">${idx.year} 年度詞表在詞目後的（）裡並列、原表沒有另外標音的寫法，讀音和詞目相同，例如「否性地（歹性地）」。本站算同一個詞的另一種寫法（異寫），不另立詞條；搜尋異寫找得到那個詞，文章分析也認得。共 ${groups.size} 組字、${words} 詞，依換的字分組。</p>
+      <ul class="prov-list variant-list">${sorted.map(([key, ws]) => `<li>${head(key)}<ul>${ws.map(word).join("")}</ul></li>`).join("")}</ul>
     </article>`;
   await showView();
 }

@@ -35,7 +35,8 @@ import {
 } from "../src/phonology.ts";
 import type { SiteChars } from "../src/site-data.ts";
 import { groupReadings, readingSimilarity, type CharGroup, type CharReading, type ReadingSimilarity } from "./char-groups.ts";
-import { dialectName, hanziChanges, hanziNotes, idx, varietyName, wordsById } from "./data.ts";
+import { dialectName, hanziChanges, hanziNotes, idx, variantsOf, varietyName, wordsById } from "./data.ts";
+import { variantHanzi } from "./hanzi-years.ts";
 import { BASE, esc, wordHref } from "./html.ts";
 import type { HanziChange } from "./old-hanzi.ts";
 import { pinyinSpan, rhyme, toneHtml, toneValueHtml } from "./pinyin.ts";
@@ -521,7 +522,7 @@ export function phonologyHtml(chars: SiteChars, part: PhonologyPart): { html: st
       </section>
       <section><h2>連讀變調</h2>
         <p class="note">「聲調」選單（搜尋框旁）開啟「變調」後，全站的讀音依這些規則標出前字變調（→ 變調後）。六堆、美濃書中沒有規則，不計算；卓蘭、平鎮書中也沒有，另依教育部《臺灣客語辭典》的文章，只用在詞表【】中另外標音的讀音，兩地讀音相同而變調不同時分別標出。看的是同一個說法裡相連的音節；斜線、標點隔開的不算相連。</p>
-        <p class="note">圖中圓圈是前字的聲調，箭頭從本調指向變調後的聲調，線旁的小字是後字的聲調，後字是其中之一才這樣變；聲調寫法同上表（v 舒聲、vd 入聲）。沒有箭頭出去的聲調，和沒有列出的後字，都不變調。虛線圈是這一腔單字調沒有的調值，沒有調型符號，只寫調值。每個字只依本調變一次，不會沿著箭頭再變下去。</p>
+        <p class="note">圖中圓圈是前字的聲調，箭頭從本調指向變調後的聲調，線旁的小字是後字的聲調，後字是其中之一才這樣變；聲調寫法同上表（v 舒聲、vd 入聲）。沒有箭頭出去的聲調，和沒有列出的後字，都不變調。虛線圈是這一腔單字調沒有的調值，不是正式的聲調，只寫調值（不加 v、vd 和調型符號）。每個字只依本調變一次，不會沿著箭頭再變下去。</p>
         ${sandhiRules()}
       </section>
       <section class="tcorr"><h2>聲調對應</h2>
@@ -711,7 +712,12 @@ const WORDS_SHOWN = 12;
 function wordsHtml(c: string, ids: number[], at?: number): string {
   const words = ids.map((id) => [id, wordsById.get(id)?.[1]] as const).filter((x): x is readonly [number, string] => !!x[1]);
   const highlight = (h: string) => esc(h).replaceAll(esc(c), `<b>${esc(c)}</b>`);
-  const link = ([id, h]: readonly [number, string]) => `<a href="${wordHref(id, at)}">${highlight(h)}</a>`;
+  // A word with `c` only in a variant writing (乳（奶）, on 奶's page) is written with it.
+  const variant = (id: number, h: string) => (h.includes(c) ? undefined : variantWritings(id).find((x) => x.includes(c)));
+  const link = ([id, h]: readonly [number, string]) => {
+    const v = variant(id, h);
+    return `<a href="${wordHref(id, at)}">${highlight(h)}${v ? `<span class="vw">（${highlight(v)}）</span>` : ""}</a>`;
+  };
   const list = (ws: (readonly [number, string])[]) => `<p class="wl">${ws.map(link).join(SEP)}</p>`;
   const more = words.length > WORDS_SHOWN ? `<details class="more"><summary>還有 ${words.length - WORDS_SHOWN} 個詞</summary>${list(words.slice(WORDS_SHOWN))}</details>` : "";
   return `<div class="cwords">${list(words.slice(0, WORDS_SHOWN))}${more}</div>`;
@@ -745,18 +751,63 @@ function dialectPanel(c: string, groups: CharGroup[], d: number): string {
     .join("")}</ul>`;
 }
 
+/** The variant writings of a word (異寫), each once. */
+const variantWritings = (id: number) => [...new Set((variantsOf.get(id) ?? []).map(([, , , h]) => h))];
+
 /**
  * The words whose hanzi the lists changed, as written now: those with `c`, by the hanzi they had before
  * (舊用字 濞 → 鼻: 鼻水), and those that had `c`, by what they have instead (改用他字 咈 → 㧾: 亂㧾); each
  * with the latest year a list changed one.
  */
-function hanziChangesHtml(c: string): string {
-  const { before, now, inUse } = hanziChanges();
-  const hanzi = (x: string) => (x !== c && inUse.has(x) ? `<a href="${charHref(x)}">${esc(x)}</a>` : esc(x));
-  const row = (from: string, to: string, x: HanziChange) =>
-    `<li><p class="chp"><b>${hanzi(from)}<span class="arrow">→</span>${hanzi(to)}</b> <span class="old-note">${x.words.length} 詞，${changedYear(x.year, c)}改</span></p>${wordsHtml(to, x.words)}</li>`;
-  const part = (title: string, rows: string[]) => (rows.length ? `<h2>${title}</h2><ul class="char-changes">${rows.join("")}</ul>` : "");
-  return `${part("舊用字", (before.get(c) ?? []).map((x) => row(x.hanzi, c, x)))}${part("改用他字", (now.get(c) ?? []).map((x) => row(c, x.hanzi, x)))}`;
+function hanziChangesHtml(c: string): string[] {
+  const { before, now } = hanziChanges();
+  const row = (kind: string, title: string, from: string, to: string, x: HanziChange) =>
+    usageRow(kind, title, `${hanziOf(c, from)}<span class="arrow">→</span>${hanziOf(c, to)}`, `${x.words.length} 詞，${changedYear(x.year, c)}改`, wordsHtml(to, x.words));
+  return [
+    ...(before.get(c) ?? []).map((x) => row("舊用字", "以前寫別的字，現在寫這個字", x.hanzi, c, x)),
+    ...(now.get(c) ?? []).map((x) => row("改用他字", "以前寫這個字，現在改寫別的字", c, x.hanzi, x)),
+  ];
+}
+
+/** A hanzi, linked to its 單字 page unless it is `c`'s or the lists no longer write it. */
+const hanziOf = (c: string, x: string) => (x !== c && hanziChanges().inUse.has(x) ? `<a href="${charHref(x)}">${esc(x)}</a>` : esc(x));
+
+/** One row of 用字 on a 單字 page: its kind's chip, the hanzi, what is said of them, the words. */
+const usageRow = (kind: string, title: string, hanzi: string, note: string, words: string) =>
+  `<li><p class="chp"><span class="badge old" title="${esc(title)}">${esc(kind)}</span><b>${hanzi}</b> <span class="old-note">${note}</span></p>${words}</li>`;
+
+/**
+ * The words the lists write with `c` beside another writing (異寫), by the hanzi written instead:
+ * those whose word has `c` (否（歹）, on 否's page) and those whose variant does (on 歹's).
+ */
+function variantsHtml(c: string): string[] {
+  const groups = new Map<string, { ids: number[]; ds: Set<number> }>();
+  for (const [id, rows] of variantsOf) {
+    const w = wordsById.get(id);
+    if (!w) continue;
+    for (const [, d, , h] of rows) {
+      const [from, to] = variantHanzi(w[1], h);
+      if (!from.includes(c) && !to.includes(c)) continue;
+      const g = getOr(groups, `${from}|${to}`, () => ({ ids: [], ds: new Set<number>() }));
+      if (!g.ids.includes(id)) g.ids.push(id);
+      g.ds.add(d);
+    }
+  }
+  return [...groups].map(([key, { ids, ds }]) => {
+    const [from, to] = key.split("|") as [string, string];
+    const link = (cs: string) => [...cs].map((x) => hanziOf(c, x)).join("");
+    const names = ds.size === idx.dialects.length ? "各腔" : [...ds].sort((a, b) => a - b).map(dialectName).join("、");
+    // The words as the lists write them: 否勢（歹勢）.
+    const words = `<div class="cwords"><p class="wl">${ids
+      .map((id) => {
+        const w = wordsById.get(id)!;
+        const vs = variantWritings(id).filter((h) => variantHanzi(w[1], h).join("|") === key);
+        const hl = (x: string) => esc(x).replaceAll(esc(c), `<b>${esc(c)}</b>`);
+        return `<a href="${wordHref(id)}">${hl(w[1])}<span class="vw">（${vs.map(hl).join("、")}）</span></a>`;
+      })
+      .join(SEP)}</p></div>`;
+    return usageRow("異寫", "詞表在（）裡並列、讀音相同的另一種寫法，算同一個詞", `${link(from)}<span class="vw">（${link(to)}）</span>`, `${ids.length} 詞，${esc(names)}`, words);
+  });
 }
 
 /** What 備註 say of the hanzi itself, its parts or what the dictionaries write (字形：丙＋一), under it. */
@@ -767,13 +818,18 @@ const hanziNotesHtml = (c: string) =>
     .join("");
 
 /** The words in which the lists' 備註 say the hanzi is 暫用字, by the dialects that say so. */
-function provisionalHtml(c: string): string {
+function provisionalHtml(c: string): string[] {
   const byDialects = new Map<string, number[]>();
   for (const [, text, words] of hanziNotes.get(c) ?? []) if (!text) for (const [id, ds] of words) pushTo(byDialects, ds.map(dialectName).join("、"), id);
-  if (!byDialects.size) return "";
-  return `<h2>暫用字</h2><ul class="char-changes">${[...byDialects]
-    .map(([names, ids]) => `<li><p class="chp"><span class="old-note">${esc(names)}詞表的備註說「${esc(c)}」在${ids.length > 1 ? "這些" : "這個"}詞裡是暫用字</span></p>${wordsHtml(c, ids)}</li>`)
-    .join("")}</ul>`;
+  return [...byDialects].map(([names, ids]) =>
+    usageRow("暫用字", "詞表的備註說這個字是暫用字", "", `${esc(names)}詞表的備註說「${esc(c)}」在${ids.length > 1 ? "這些" : "這個"}詞裡是暫用字`, wordsHtml(c, ids)),
+  );
+}
+
+/** 用字 of a 單字 page: 暫用字, 異寫, 舊用字 and 改用他字, a row each with its chip. */
+function usageHtml(c: string): string {
+  const rows = [...provisionalHtml(c), ...variantsHtml(c), ...hanziChangesHtml(c)];
+  return rows.length ? `<h2>用字</h2><ul class="char-changes">${rows.join("")}</ul>` : "";
 }
 
 /** Each tab of `root` shows its panel when pressed. */
@@ -804,7 +860,7 @@ export function charPageHtml(chars: SiteChars, c: string, prefer?: number): { ht
       <div class="tabs" role="tablist">${tab("all", "全部")}${dialects.map((d) => tab(String(d), dialectName(d))).join("")}</div>
       ${panel("all", allPanel(c, groups))}
       ${dialects.map((d) => panel(String(d), dialectPanel(c, groups, d))).join("")}
-      ${provisionalHtml(c)}${hanziChangesHtml(c)}
+      ${usageHtml(c)}
       <p class="status"><a href="${BASE}?q=${encodeURIComponent(c)}">搜尋含「${esc(c)}」的詞</a></p>
     </article>`;
   return { html, ready: (root) => setupTabs(root.querySelector<HTMLElement>("article.charpage")!) };

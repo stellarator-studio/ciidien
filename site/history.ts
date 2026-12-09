@@ -8,7 +8,7 @@
  * lists the same for every concept of a year. Dialects are marked with chips where not all share it.
  */
 import { getOr, pushTo } from "../src/collections.ts";
-import type { DetailEntry, PackedHistoryStep, SiteHistoryStep, Snapshot, SplitInto } from "../src/site-data.ts";
+import type { DetailEntry, PackedHistoryStep, SiteExampleRow, SiteHistoryStep, Snapshot, SplitInto } from "../src/site-data.ts";
 import { dialectChip, esc, exampleItem, linesHtml, wordHref } from "./html.ts";
 import { hanziSwaps, typography } from "../src/history.ts";
 import { compareCodes, DIALECTS, sameLevel, stayed } from "../src/model.ts";
@@ -53,7 +53,7 @@ export interface Version {
   raw: [string, string];
   gloss: string;
   /** [text, translation, tag] */
-  examples: [string, string, string][];
+  examples: SiteExampleRow[];
   pos: string[];
   note: string;
   /** category as the source has it (the concept's; the entry page fills it in for 異動紀錄) */

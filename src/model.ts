@@ -37,6 +37,8 @@ export const VARIETIES: Partial<Record<DialectId, Variety[]>> = {
 
 /** Index = the level digit used in 客委會 codes (編碼「級別-流水碼」). */
 export const LEVELS = ["基礎級", "初級", "中級", "中高級", "高級"] as const;
+/** The levels in two characters, for badges and buttons. */
+export const LEVEL_SHORT = ["基礎", "初級", "中級", "中高", "高級"];
 export type Level = 0 | 1 | 2 | 3 | 4;
 
 /**
@@ -80,12 +82,16 @@ export function stayed(from: ListPlace, to: ListPlace): boolean {
  * One written form of an entry.
  * - `variety` absent: the dialect's base variety (四縣 = 北四縣, 饒平 = 新竹).
  * - `synonym`: an alternative wording given in （）.
+ * - `variantOf`: a synonym that is the same word written otherwise (異寫): the source gives it no
+ *   reading of its own, so it reads as the form it is beside, whose hanzi this is (否性地（歹性地）
+ *   painn^ sin^ ti: 歹性地 is 否性地's). Not a word of its own.
  */
 export interface Form {
   hanzi: string;
   pinyin: string;
   variety?: string;
   synonym?: boolean;
+  variantOf?: string;
 }
 
 export interface Example {

@@ -23,6 +23,7 @@ import {
   roleIn,
   synonymHeads,
   varietyHeads,
+  variantsOf,
   varietyName,
   wordsByConcept,
   wordsByHanzi,
@@ -35,11 +36,12 @@ import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
 import { hanziNote } from "../../src/hanzi-notes.ts";
 import { byMeaning, meaningAs, meaningKey, meaningOf, quotedExamples, wordingsOf, wordsDiffer } from "../meanings.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
-import { app, baseVariety, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, selectTab, SEP, shownTags, showStatus, varietyTag, wordLink } from "../ui.ts";
+import { app, baseVariety, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, selectTab, SEP, shownTags, showStatus, variantItem, varietyTag, wordLink } from "../ui.ts";
 import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { timelineHtml } from "../timeline.ts";
 import { showView } from "../views.ts";
-import { clipsOf, exampleClip, playButton, RECORDINGS_SHOWN, recordingsOf, type Recordings } from "../audio.ts";
+import { hanziLength, pinyinAlternatives } from "../../src/notation.ts";
+import { clipsOf, exampleReadings, playButton, recordingsOf, type Recordings } from "../audio.ts";
 import { drawInBatches, exampleHitHtml } from "./search.ts";
 import { charLinks } from "./sounds.ts";
 import { here, navigate } from "../route.ts";
@@ -89,7 +91,8 @@ function wordingGroups(cis: number[], d: number, forms: SiteForm[], wordHanzi: s
   const base = baseVariety(d, forms);
   const ws = new Map<string, { f: SiteForm; tags: Set<string>; plain: boolean }>();
   for (const f of forms) {
-    if (f[0] === wordHanzi || (!mains && !f[2] && !f[3])) continue;
+    // Variant writings (異寫) are with the word they are written for (variantWordingsHtml).
+    if (f[0] === wordHanzi || f[3] === 2 || (!mains && !f[2] && !f[3])) continue;
     const x = getOr(ws, f[0], () => ({ f, tags: new Set<string>(), plain: false }));
     // One only the gloss names (wordingsOf) is the dialect's, not its base variety's.
     const v = f[2] || (f[1] && base);
@@ -126,6 +129,12 @@ function wordingsHtml(groups: WordingGroup[]): string {
   return items.map((x, i) => `<span class="form">${x}${i < items.length - 1 ? SEP : ""}</span>`).join("");
 }
 
+/** The variant writings (異寫) of word `x` in dialect `d`'s lists, among its other wordings: 「[異寫] 歹性地」. */
+function variantWordingsHtml(x: IndexWord, d: number): string {
+  const hanzi = [...new Set((variantsOf.get(x[0]) ?? []).filter(([, vd]) => vd === d).map(([, , , h]) => h))];
+  return hanzi.map((h) => `<span class="form old variant">${variantItem(h)}</span>`).join("");
+}
+
 /**
  * The hanzi dialect `d` wrote word `x` with before (更改用字), among its other wordings: 「[舊用字] 濞水
  * 115 年度」, the year linked to the 歷年用字 of a hanzi that changed. Searching them finds the word.
@@ -141,14 +150,26 @@ function oldWordingsHtml(x: IndexWord, d: number): string {
     .join("");
 }
 
-/** A form's reading, with a ▶ playing it from the 客委會 recordings `recs` when they have it. */
-function readingHtml(f: SiteForm, d: number, recs?: Recordings, variety = f[2]): string {
-  return `${pinyinHtml(f[1], d, variety)}${playButton(clipsOf(recs, f[0], f[1]), `播放「${f[0]}」${f[1]}`)}`;
-}
+/** Most readings a form's 「/」 is split into (pienˋ/penˋ ngiˋ: two); more stay as written. */
+const MAX_SPLIT = 4;
 
-/** A line under the readings playing recordings that read several readings at once, not split. */
-const wholeLine = (recs?: Recordings) =>
-  RECORDINGS_SHOWN && recs?.whole.length ? `${playButton(recs.whole, "播放錄音（依序念全部讀音）", "whole")}<span class="whole-note">錄音依序念全部讀音</span>` : "";
+/**
+ * A form's reading, after a ▶ playing it from the 客委會 recordings `recs` when they have it. One
+ * with alternatives (便宜大碗 詔安 pienˋ/penˋ ngiˋ tai bban^) is each of them, the syllables of the
+ * later ones the first has as well greyed (penˋ ngiˋ tai bban^).
+ */
+function readingHtml(f: SiteForm, d: number, recs?: Recordings, variety = f[2]): string {
+  const one = (p: string, dim: number[] = []) => `${playButton(clipsOf(recs, f[0], p), `播放「${f[0]}」${p}`, "before")}${pinyinHtml(p, d, variety, dim)}`;
+  const alts = f[1].includes("/") ? pinyinAlternatives(f[1], hanziLength(f[0])) : [];
+  if (alts.length < 2 || alts.length > MAX_SPLIT) return one(f[1]);
+  const first = alts[0]!.split(" ");
+  return alts
+    .map((p, k) => {
+      const ss = p.split(" ");
+      return `<span class="rd-alt">${one(p, k && ss.length === first.length ? ss.flatMap((x, i) => (x === first[i] ? [i] : [])) : [])}</span>`;
+    })
+    .join(SEP);
+}
 
 /** One row of 各腔對照: the dialect, the word's readings (發音), the other wordings (其他說法). */
 const readingRow = (d: number, lines: string[], wordings: string) =>
@@ -180,14 +201,13 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
     if (same) same.tags.push(v);
     else lines.push({ tags: [v], html });
   }
-  const whole = wholeLine(recs);
   return readingRow(
     d,
-    [...lines.map((l) => `${shownTags(d, l.tags).map(varietyTag).join("")}${l.html}`), ...(whole ? [whole] : [])],
+    lines.map((l) => `${shownTags(d, l.tags).map(varietyTag).join("")}${l.html}`),
     `${wordingsHtml([
       ...wordingGroups(cis, d, forms, wordHanzi, false, recs),
       ...wordingGroups(cis, d, more.filter((f) => !forms.some((g) => g[0] === f[0])), wordHanzi),
-    ])}${oldWordingsHtml(x, d)}`,
+    ])}${variantWordingsHtml(x, d)}${oldWordingsHtml(x, d)}`,
   );
 }
 
@@ -200,7 +220,7 @@ function alternateRow(cis: number[], d: number, forms: SiteForm[], entryForms: S
   const base = baseVariety(d, entryForms);
   const tag = (v: string) => (v || base ? varietyTag(v || base) : "");
   const html = forms.map((f) => `<span class="form">${tag(f[2])}${readingHtml(f, d, recs)}</span>`).join(SEP);
-  return readingRow(d, [html], wordingsHtml(wordingGroups(cis, d, entryForms, x[1], true, recs)) + oldWordingsHtml(x, d));
+  return readingRow(d, [html], wordingsHtml(wordingGroups(cis, d, entryForms, x[1], true, recs)) + variantWordingsHtml(x, d) + oldWordingsHtml(x, d));
 }
 
 const mentionedRow = (ds: number[]) => `<li class="mentioned">${ds.map(dialectName).join("、")}的詞義說明提到這個說法，原資料沒有標音。</li>`;
@@ -348,7 +368,7 @@ function sameFormHtml(w: IndexWord): string {
 
 /** A link looking the word up in 哈客網路學院's 客語辭典. */
 const dictionaryLink = (hz: string) =>
-  `<p class="ext-links"><a href="https://elearning.hakka.gov.tw/hakka/dictionary?keyword=${encodeURIComponent(hz)}" target="_blank" rel="noopener">在哈客網辭典查「${esc(hz)}」↗</a></p>`;
+  `<p class="ext-links"><a href="https://elearning.hakka.gov.tw/hakka/dictionary?keyword=${encodeURIComponent(hz)}" target="_blank" rel="noopener" title="${esc(`在哈客網路學院的客語辭典查「${hz}」`)}">哈客網辭典 ↗</a></p>`;
 
 /** Level, local list, category and part of speech of a certified word; whose other wording it is otherwise. */
 function metaHtml(w: IndexWord, cis: number[]): string {
@@ -391,7 +411,7 @@ function entryExamplesHtml(w: IndexWord, cis: number[], details: DetailEntry[][]
     for (const e of detail) {
       const list = getOr(examples, e[0], () => []);
       e[3].forEach((x, i) => {
-        if (usesWording(x[0], w[1], e[1]) && !list.some((y) => y[0] === x[0])) list.push([...x, exampleClip(cis[k]!, e[0], e[3].length, i)]);
+        if (usesWording(x[0], w[1], e[1]) && !list.some((y) => y[0] === x[0])) list.push([x[0], x[1], x[2], exampleReadings(cis[k]!, e, i), x[3]]);
       });
       for (const x of quotedExamples(e)) {
         const mine = usesWording(x[0], w[1], e[1]) || !e[1].some((f) => matchRanges(x[0], f[0]).length);

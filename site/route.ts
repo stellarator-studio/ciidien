@@ -7,12 +7,12 @@ import { BASE, ROUTE_CHANGE } from "./html.ts";
 import { UNLEVELED } from "./search.ts";
 
 export interface Route {
-  page: "search" | "entry" | "about" | "lists" | "list" | "analyze" | "errata" | "changes" | "hanzi" | "phonology" | "char";
+  page: "search" | "entry" | "about" | "lists" | "list" | "analyze" | "errata" | "changes" | "hanzi" | "phonology" | "char" | "learn" | "settings";
   id?: number;
   /** char page: the hanzi; hanzi page: the hanzi whose changes it lists (undefined = all); phonology page: its part (initials, finals, tones) */
   key?: string;
-  /** hanzi page (用字): its tab (undefined = 歷年用字) */
-  tab?: "unicode" | "provisional";
+  /** hanzi page (用字): its tab (undefined = 歷年用字); learn page: its tab (undefined = 單詞) */
+  tab?: "unicode" | "provisional" | "variants" | "progress";
   /** errata page: year (undefined = the latest with errata); lists and changes pages: year (undefined = the latest) */
   year?: number;
   /** search page: the query, and whether to search the example sentences instead of the words */
@@ -21,7 +21,8 @@ export interface Route {
   lv?: Set<number>;
   /**
    * list page: level (or UNLEVELED), dialect and local variety (0 = base); changes page: level and
-   * dialect filter (-1 = all); entry page: the dialect it was reached from (undefined = none)
+   * dialect filter (-1 = all); entry page: the dialect it was reached from (undefined = none); learn
+   * page: dialect (undefined = none chosen yet), variety and level
    */
   level?: number;
   dialect?: number;
@@ -67,6 +68,7 @@ function parseAddress(): Route {
     return { page: "entry", id: Number(path.slice(3)), dialect: d !== null && /^\d$/.test(d) ? Number(d) : undefined };
   }
   if (path === "/about") return { page: "about" };
+  if (path === "/settings") return { page: "settings" };
   const phonology = path.match(/^\/phonology(?:\/(\w*))?$/);
   if (phonology) return { page: "phonology", key: phonology[1] || undefined };
   if (path.startsWith("/c/")) {
@@ -81,6 +83,17 @@ function parseAddress(): Route {
   const lists = yearPage(path, "lists");
   if (lists !== null) return { page: "lists", year: lists };
   if (path === "/analyze") return { page: "analyze" };
+  const learn = path.match(/^\/learn(?:\/(\d)(?:\/(\d))?)?$/);
+  if (learn) {
+    const lv = params.get("lv");
+    return {
+      page: "learn",
+      dialect: learn[1] ? Number(learn[1]) : undefined,
+      variety: Number(learn[2] ?? 0),
+      level: lv && /^\d$/.test(lv) ? Number(lv) : 0,
+      tab: params.get("tab") === "progress" ? "progress" : undefined,
+    };
+  }
   const changes = yearPage(path, "changes");
   if (changes !== null) {
     const num = (k: string) => (params.has(k) && /^\d$/.test(params.get(k)!) ? Number(params.get(k)) : -1);
@@ -88,6 +101,7 @@ function parseAddress(): Route {
   }
   if (path === "/hanzi/unicode") return { page: "hanzi", tab: "unicode" };
   if (path === "/hanzi/provisional") return { page: "hanzi", tab: "provisional" };
+  if (path === "/hanzi/variants") return { page: "hanzi", tab: "variants" };
   if (path === "/hanzi") return { page: "hanzi", key: params.get("c") || undefined };
   const errata = yearPage(path, "errata");
   if (errata !== null) return { page: "errata", year: errata };
@@ -113,8 +127,18 @@ const yearHref = (name: string, y: number) => `${BASE}${name}${y === idx.year ? 
 export const listHref = (l: number, d: number, v = 0, year = idx.year) =>
   `${BASE}list/${year === idx.year ? "" : `${year}/`}${lvParam(l)}/${d}${v ? `/${v}` : ""}`;
 export const listsHref = (y: number) => yearHref("lists", y);
+/** The 學習 page: of a place (dialect, variety), at a level of its words or its progress; none = choosing one. */
+export const learnHref = (d?: number, v = 0, lv = 0, progress = false) => {
+  if (d === undefined) return `${BASE}learn`;
+  const q = new URLSearchParams();
+  if (lv) q.set("lv", String(lv));
+  if (progress) q.set("tab", "progress");
+  return `${BASE}learn/${d}${v ? `/${v}` : ""}${q.toString() ? `?${q}` : ""}`;
+};
 /** 用字, 暫用字. */
 export const provisionalHref = () => `${BASE}hanzi/provisional`;
+/** 用字, 異寫. */
+export const variantsHref = () => `${BASE}hanzi/variants`;
 /** 用字, Unicode 修正. */
 export const unicodeHref = () => `${BASE}hanzi/unicode`;
 /** 用字, 歷年用字: all, or of the hanzi `c` and those related to it. */

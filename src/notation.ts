@@ -283,8 +283,9 @@ export function parseForms(dialect: DialectId, headwordRaw: string, pinyinRaw: s
     if (h.trailing) issues.push(`headword: text after ）: ${h.trailing}`);
     if (p?.trailing) issues.push(`pinyin: text after ): ${p.trailing}`);
     if (h.head) forms.push(withVariety({ hanzi: h.head, pinyin: p?.head ?? "" }, variety));
-    // Synonyms with no reading of their own are variant characters read like the head: 「乳（奶）」 nen.
+    // Synonyms with no reading of their own are variant characters read like the head (異寫): 「乳（奶）」 nen.
     const sameReading = p !== undefined && p.synonyms.length === 0 && h.synonyms.every((x) => hanziLength(x) === hanziLength(h.head));
+    const variant = sameReading && h.synonyms.length > 0 && !!h.head && !!p.head;
     if (p && p.synonyms.length !== h.synonyms.length && !sameReading) {
       issues.push(`synonym count differs: headword ${h.synonyms.length}, pinyin ${p.synonyms.length}`);
     }
@@ -292,7 +293,7 @@ export function parseForms(dialect: DialectId, headwordRaw: string, pinyinRaw: s
       const synPinyin = sameReading ? p.head : (p?.synonyms[i] ?? "");
       const form: Form = patternPart(h.head, p?.head ?? "", syn, synPinyin) ?? { hanzi: syn, pinyin: synPinyin };
       if (synonymVariety) forms.push({ ...form, variety: synonymVariety });
-      else forms.push(withVariety({ ...form, synonym: true }, variety));
+      else forms.push(withVariety({ ...form, synonym: true, ...(variant ? { variantOf: h.head } : {}) }, variety));
     });
   };
 
@@ -531,6 +532,7 @@ function dedupe(forms: Form[]): Form[] {
  */
 export function pinyinAlternatives(pinyin: string, length?: number, limit = Infinity): string[] {
   const syllables = (s: string) => s.trim().split(/\s+/).filter(Boolean);
+  if (!pinyin.includes("/")) return [syllables(pinyin).join(" ")]; // most of them
   const out = pinyin.split(" / ").flatMap((form) => {
     const whole = form.split("/").map(syllables);
     const n = whole[0]!.length;

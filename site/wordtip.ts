@@ -3,9 +3,10 @@
  * opens, with its levels, its readings in the example's dialects (as the 聲調 menu shows readings)
  * and its gloss. With a mouse it shows while the pointer is on the word, with the keyboard while
  * the word has the focus; on a touch screen a tap shows it (and a link to the word's page), a
- * second tap on the word opens the page, a tap elsewhere closes it. A note's button
- * (`button[data-note]`, the ⓘ of the tone table) shows its note on the same card; a second tap
- * closes it.
+ * second tap on the word opens the page, a tap elsewhere closes it. Where places read the example
+ * otherwise (`.pd[data-said]`), the card says what each reads there, also for text no word covers. A
+ * note's button (`button[data-note]`, the ⓘ of the tone table) shows its note on the same card; a
+ * second tap closes it.
  */
 import { extraWords, glossOf, levelsIn, SUPPLEMENT_TITLE, wordsById } from "./data.ts";
 import { esc, ROUTE_CHANGE } from "./html.ts";
@@ -33,6 +34,19 @@ function tipHtml(id: number, ds: Set<number>, href?: string): string {
   return `<div class="cand"><span class="hw">${esc(w[1])}</span>${tags}${rd ? `<span class="rds">${rd}</span>` : ""}<span class="gl">${esc(glossOf(w))}</span>${go}</div>`;
 }
 
+/** What each place reads where `el` is (data-said, site/examples.ts: 「苗栗：兩儕\n六堆・美濃：兩個人」). */
+function saidHtml(el: HTMLElement): string {
+  const pd = el.matches(".pd[data-said]") ? el : (el.querySelector<HTMLElement>(".pd[data-said]") ?? el.closest<HTMLElement>(".pd[data-said]"));
+  const lines = pd?.dataset.said?.split("\n") ?? [];
+  if (!lines.length) return "";
+  return `<div class="said">${lines
+    .map((l) => {
+      const [places, text] = [l.slice(0, l.indexOf("：")), l.slice(l.indexOf("：") + 1)];
+      return `<span><span class="variety">${esc(places)}</span>${esc(text)}</span>`;
+    })
+    .join("")}</div>`;
+}
+
 /** The card's content for a note's button. */
 const noteHtml = (b: HTMLElement) => `<div class="cand"><span class="nt">${esc(b.dataset.title ?? "")}</span><p>${esc(b.dataset.note!)}</p></div>`;
 
@@ -52,7 +66,11 @@ export function setupWordTips() {
   };
   const show = (a: HTMLElement, touch = false) => {
     const ds = new Set(a.dataset.ds ? a.dataset.ds.split(",").map(Number) : []);
-    tip.innerHTML = a.dataset.note ? noteHtml(a) : tipHtml(Number(a.dataset.w), ds, touch ? a.getAttribute("href") ?? undefined : undefined);
+    tip.innerHTML = a.dataset.note
+      ? noteHtml(a)
+      : a.dataset.w
+        ? tipHtml(Number(a.dataset.w), ds, touch ? (a.getAttribute("href") ?? undefined) : undefined) + saidHtml(a)
+        : saidHtml(a);
     if (!tip.innerHTML) return;
     tip.classList.toggle("touch", touch);
     tip.hidden = false;
@@ -65,7 +83,9 @@ export function setupWordTips() {
     a.setAttribute("aria-describedby", tip.id);
     at = a;
   };
-  const wordOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>("a.w[data-w], button[data-note]") : null);
+  // A word, else a part places read otherwise that no word covers.
+  const wordOf = (t: EventTarget | null) =>
+    t instanceof Element ? (t.closest<HTMLElement>("a.w[data-w], button[data-note]") ?? t.closest<HTMLElement>(".pd[data-said]")) : null;
   const showSoon = (a: HTMLElement) => {
     if (a === at) return;
     hide();

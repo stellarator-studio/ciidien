@@ -13,7 +13,8 @@ import { BASE } from "./html.ts";
 import { oldHanziTable, type OldHanziTable } from "./old-hanzi.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 
-export const LEVEL_SHORT = ["基礎", "初級", "中級", "中高", "高級"];
+import { LEVEL_SHORT } from "../src/model.ts";
+export { LEVEL_SHORT };
 export const UNLEVELED_NAME = "未分級";
 export const UNLEVELED_TITLE = "不在認證詞彙表上的其他說法：地方說法【】裡的同義說法、詞義說明提到的說法";
 export const SUPPLEMENT_NAME = "本站補充";
@@ -56,6 +57,8 @@ export const searchedAs = (query: string) => fixChars(query, charFixes()).trim()
 export const varietyHeads = new Map<number, [number, number, number][]>();
 /** word ID → [concept, dialect, lists (bits as in SynonymRow)] where it is in （） beside a headword */
 export const synonymHeads = new Map<number, [number, number, number][]>();
+/** word ID → [concept, dialect, lists (bits as in SynonymRow), hanzi]: its variant writings in （） (異寫, SiteIndex.variants) */
+export const variantsOf = new Map<number, [number, number, number, string][]>();
 /** "word ID|dialect|pinyin" → lists reading it so (bits as in SynonymRow), of the rows of varietyRows and synonymRows */
 const readingLists = new Map<string, number>();
 
@@ -105,6 +108,7 @@ export async function loadIndex(): Promise<void> {
     for (let v = 1; 1 << v <= mask; v++) if (mask & (1 << v)) pushTo(varietyHeads, id, [ci, d, v]);
   }
   for (const [ci, d, bits, id] of idx.synonymRows) pushTo(synonymHeads, id, [ci, d, bits]);
+  for (const [ci, d, bits, id, hanzi] of idx.variants ?? []) pushTo(variantsOf, id, [ci, d, bits, hanzi]);
   for (const [, d, bits, id, pinyin] of [...idx.varietyRows, ...idx.synonymRows]) {
     const k = `${id}|${d}|${pinyin}`;
     readingLists.set(k, (readingLists.get(k) ?? 0) | bits);
@@ -301,6 +305,12 @@ export function lexiconFor(ds: Set<number>): Lexicon {
       const level = ds.size && [...ds].every((d) => olds.includes(d)) ? levelIn(wordsById.get(id)!, ds) : undefined;
       if (level !== undefined) words.push({ id, hanzi, level, old: true });
     }
+    // Variant writings (歹性地 for 否性地), in the dialects that write them so: the word, at its level there.
+    for (const [, d, , id, hanzi] of idx.variants ?? []) {
+      const w = wordsById.get(id);
+      const level = w && (!ds.size || ds.has(d)) ? levelIn(w, new Set([d])) : undefined;
+      if (level !== undefined && !words.some((x) => x.id === id && x.hanzi === hanzi)) words.push({ id, hanzi, level });
+    }
     // Words this site adds, in their dialects.
     for (const [id, hanzi, eds] of idx.extraWords ?? []) if (!ds.size || eds.some((d) => ds.has(d))) words.push({ id, hanzi, level: SUPPLEMENT });
     // Phrases with a set split; one kept whole is a word of other dialects' lists that these use too (平常時, on 大埔's).
@@ -391,6 +401,11 @@ export function latestLists(): YearListsData {
   for (const [ci, d, bits, id, pinyin] of idx.synonymRows) {
     const w = wordsById.get(id);
     if (w) addListRow(byEntry, [ci, d, bits | SYNONYM_BIT, w[1], pinyin, id]);
+  }
+  // Variant writings (否性地（歹性地）), with the reading of the word they are written for.
+  for (const [ci, d, bits, id, hanzi] of idx.variants ?? []) {
+    const w = wordsById.get(id);
+    if (w) addListRow(byEntry, [ci, d, bits | SYNONYM_BIT, hanzi, mainReadingIn(w, ci, d), id]);
   }
   const concepts = idx.concepts.map(([l, code, cat, gloss]): [number, string, number, string] => [l, code, cat, gloss]);
   latestListsData = { year: idx.year, sources: idx.sources, categories: idx.categories, concepts, byEntry };

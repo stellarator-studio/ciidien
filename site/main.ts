@@ -10,8 +10,10 @@ import { renderAnalyze } from "./pages/analyze.ts";
 import { renderChanges } from "./pages/changes.ts";
 import { renderEntry } from "./pages/entry.ts";
 import { renderErrata } from "./pages/errata.ts";
-import { renderHanzi, renderProvisional, renderUnicode } from "./pages/hanzi.ts";
+import { renderHanzi, renderProvisional, renderUnicode, renderVariants } from "./pages/hanzi.ts";
+import { renderLearn, setupLearn } from "./pages/learn.ts";
 import { renderList, renderLists } from "./pages/lists.ts";
+import { renderSettings } from "./pages/settings.ts";
 import { buildIndexWhenIdle, renderSearch, setupFilters, setupSearchBox, syncSearchBox } from "./pages/search.ts";
 import { renderChar, renderPhonology } from "./pages/sounds.ts";
 import { setupToneControls } from "./pinyin.ts";
@@ -22,6 +24,7 @@ import { $, loadFailed, showStatus } from "./ui.ts";
 import { setupWordTips } from "./wordtip.ts";
 import { setupViews } from "./views.ts";
 import { setupAudio } from "./audio.ts";
+import { setupMenu } from "./menu.ts";
 
 async function renderPage() {
   const r = parseRoute();
@@ -29,12 +32,14 @@ async function renderPage() {
   syncSearchBox(r);
   if (r.page === "entry") return renderEntry(r.id!, r.dialect);
   if (r.page === "about") return renderAbout();
+  if (r.page === "settings") return renderSettings();
   if (r.page === "lists") return renderLists(r.year ?? idx.year);
   if (r.page === "list") return renderList(r.year ?? idx.year, r.level!, r.dialect!, r.variety ?? 0);
+  if (r.page === "learn") return renderLearn(r.dialect, r.variety ?? 0, r.level ?? 0, r.tab === "progress");
   if (r.page === "analyze") return renderAnalyze();
   if (r.page === "errata") return renderErrata(r.year);
   if (r.page === "changes") return renderChanges(r.year, r.level ?? -1, r.dialect ?? -1);
-  if (r.page === "hanzi") return r.tab === "unicode" ? renderUnicode() : r.tab === "provisional" ? renderProvisional() : renderHanzi(r.key);
+  if (r.page === "hanzi") return r.tab === "unicode" ? renderUnicode() : r.tab === "provisional" ? renderProvisional() : r.tab === "variants" ? renderVariants() : renderHanzi(r.key);
   if (r.page === "phonology") return renderPhonology(r.key);
   if (r.page === "char") return renderChar(r.key ?? "");
   document.title = "植碘 ciidien・客語認證詞彙查詢";
@@ -124,11 +129,14 @@ async function boot() {
   buildIndexWhenIdle();
   renderVersion();
   setupViews();
+  setupMenu();
   setupSearchBox();
   setupFilters();
   setupToneControls();
   setupWordTips();
   setupAudio();
+  // After setupAudio: a ▶ is marked playing by the time a click reaches it.
+  setupLearn();
   setupShare();
   trackSearchBarHeight();
   onRender(renderPage);

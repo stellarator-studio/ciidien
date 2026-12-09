@@ -31,12 +31,13 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { getOr, pushTo } from "../src/collections.ts";
-import { spokenReadings } from "../src/audio.ts";
+import { clipReaders, spokenReadings } from "../src/audio.ts";
 import { charReadings } from "../src/char-readings.ts";
 import { ERRATUM_KINDS, parseErrata, type Erratum } from "../src/errata.ts";
 import { fingerprint } from "../src/fingerprint.ts";
-import { branchesOf, buildHistory, changedFields, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsBack, unpublishedIn, wordingsApart, type HistoryStep } from "../src/history.ts";
+import { branchesOf, buildHistory, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsByYear, unpublishedIn, wordingsApart, type HistoryStep } from "../src/history.ts";
 import { mentionGloss, newExamples, splitGloss } from "../src/gloss.ts";
+import { dialectLexicon, exampleSplits } from "../src/example-places.ts";
 import { hanziNote, hasAll } from "../src/hanzi-notes.ts";
 import { editions, editionYears, linkSnapshots, previousState, readOverrides } from "../src/link.ts";
 import { conceptKey, groupConcepts, parseIds, splitByWord, wordKey } from "../src/merge.ts";
@@ -61,6 +62,8 @@ import type {
   SiteChars,
   SiteErratum,
   SiteExample,
+  SiteExampleRow,
+  ExampleAudio,
   SiteHanziNote,
   ExtraWord,
   HomographRow,
@@ -68,6 +71,7 @@ import type {
   Snapshot,
   SplitInto,
   SynonymRow,
+  VariantRow,
   VarietyRow,
   YearChanges,
   YearLists,
@@ -114,10 +118,12 @@ const sound = sameSound(snapshots);
 const sources = readSources(SNAP, year);
 /** fields some year's list does not publish (111 高級: translations), not changes in 異動紀錄 */
 const unpublished = unpublishedIn(new Map(years.map((y) => [Number(y), readSources(SNAP, y)])));
-const stepsOf = buildHistory(linked, sound, unpublished);
-const history = new Map(entries.map((e) => [e, stepsOf(e)]));
 /** entries that became another word, read as the one before (not 更改用字) */
 const replaced = replacedWords(linked);
+/** per edition, each entry's steps back to the lists before it */
+const stepsIn = stepsByYear(linked, sound, unpublished, replaced);
+const stepsOf = buildHistory(linked, sound, unpublished, stepsIn);
+const history = new Map(entries.map((e) => [e, stepsOf(e)]));
 const ids = new Map(parseIds(readFileSync(join(ROOT, "data/ids.tsv"), "utf8")).map((r) => [r.key, r.id]));
 const readTsv = (path: string) => parseTsv(readFileSync(join(ROOT, path), "utf8"));
 const aliases = readTsv("data/id-aliases.tsv").map((r): [number, number] => [Number(r.id), Number(r.same_as)]);
@@ -127,30 +133,65 @@ const sameWord = new Map(readTsv("data/mapping/same-word.tsv").map((r) => [Numbe
 
 const dIdx = new Map(DIALECTS.map((d, i) => [d.id, i]));
 
-// Where each reading is in the headword recordings (data/audio/<year>.tsv, npm run audio-segments).
-// A row whose readings no longer match the entry's (the data changed since) is played whole.
-const AUDIO = join(ROOT, "data/audio", `${year}.tsv`);
-const audioRows = new Map(
-  existsSync(AUDIO) ? parseTsv<"dialect" | "level" | "code" | "bytes" | "segments">(readFileSync(AUDIO, "utf8")).map((r) => [`${r.dialect}|${r.level}|${r.code}`, r.segments]) : [],
-);
-const audioStale: string[] = [];
-function recordingOf(e: Entry): number[] | 0 | 1 | undefined {
-  const readings = spokenReadings(e.forms);
-  if (readings.length < 2) return undefined;
+// The clips on the audio sites (data/audio/<year>-clips.tsv, scripts/audio-cut.py): per entry, the
+// readings (bit i: w<i>) and for each example the times it is read (bit n: e<i>, e<i>-<n>).
+const CLIPS = join(ROOT, "data/audio", `${year}-clips.tsv`);
+const clipsOf = new Map<string, { w: number; e: number[] }>();
+if (existsSync(CLIPS))
+  for (const r of parseTsv<"dialect" | "level" | "recording" | "clips">(readFileSync(CLIPS, "utf8")))
+    for (const c of r.clips ? r.clips.split(";") : []) {
+      const m = /^(\d+-\d+)-(w|e)(\d+)(?:-(\d+))? /.exec(c);
+      if (!m) throw new Error(`${CLIPS}: clip ${c}`);
+      const x = getOr(clipsOf, `${r.dialect}|${r.level}|${m[1]}`, () => ({ w: 0, e: [] }));
+      const i = Number(m[3]);
+      if (m[2] === "w") x.w |= 1 << i;
+      else x.e[i] = (x.e[i] ?? 0) | (1 << Number(m[4] ?? 0));
+    }
+/** clips of readings or examples the entry no longer has (the data changed since the cut) */
+const clipsStale: string[] = [];
+function recordingOf(e: Entry): [number, number[]] | undefined {
   const key = `${e.dialect}|${e.level}|${e.code}`;
-  const segs = audioRows.get(key);
-  if (segs === "missing") return 0;
-  if (!segs) return 1;
-  const parts = segs.split(";").map((x) => /^([\d.]+)-([\d.]+) (.+)$/.exec(x));
-  if (parts.length !== readings.length || parts.some((m, i) => m?.[3] !== readings[i])) {
-    audioStale.push(key);
-    return 1;
-  }
-  return parts.flatMap((m) => [Number(m![1]), Number(m![2])]);
+  const c = clipsOf.get(key);
+  if (!c) return undefined;
+  const w = c.w & ((1 << spokenReadings(e.forms).length) - 1);
+  const ex = Array.from({ length: e.examples.length }, (_, i) => c.e[i] ?? 0);
+  if (w !== c.w || c.e.length > e.examples.length) clipsStale.push(key);
+  while (ex.length && !ex.at(-1)) ex.pop();
+  return w || ex.length ? [w, ex] : undefined;
 }
-const concepts = groupConcepts(entries);
+/** the concepts of each edition; the latest is one year */
+const conceptsIn = new Map([...editionEntries].map(([y, es]) => [y, groupConcepts(es)]));
+const concepts = conceptsIn.get(Number(year))!;
 /** Examples as the site has them: [text, translation, tag]. */
 const siteExamples = (e: Entry): [string, string, string][] => e.examples.map((x) => [x.text, x.translation, x.tag ?? ""]);
+/** What 四縣 and 饒平 lists say of their words, to split their examples by place (src/example-places.ts). */
+// What a （） replaces where the guess is wrong, set by hand: 「擎怙杖仔（怙等杖仔）」.
+const placeWords = readTsv("data/mapping/place-words.tsv").map((r) => {
+  const replaced = r.replaced ?? "";
+  if (!/^[^（）]+（[^（）]+）$/u.test(replaced)) throw new Error(`place-words.tsv: ${replaced || "(empty)"} is not 「…（…）」`);
+  const ds = (r.dialects ?? "").split("、").map((n) => {
+    const d = DIALECTS.find((x) => x.name === n)?.id;
+    if (d !== "sixian" && d !== "raoping") throw new Error(`place-words.tsv: ${n} for ${replaced} is not 四縣 or 饒平`);
+    return d;
+  });
+  return { replaced, ds };
+});
+const lexicons = new Map(
+  (["sixian", "raoping"] as const).map((d) => [
+    d,
+    dialectLexicon(
+      entries.filter((e) => e.dialect === d),
+      placeWords.filter((w) => w.ds.includes(d)).map((w) => w.replaced),
+    ),
+  ]),
+);
+/** The year's examples: as siteExamples, and where places read one otherwise, how (exampleSplits). */
+const placedExamples = (e: Entry): SiteExampleRow[] =>
+  e.examples.map((x) => {
+    const lex = lexicons.get(e.dialect as "sixian" | "raoping");
+    const splits = lex ? exampleSplits(x.text, e.dialect, lex) : [];
+    return splits.length ? [x.text, x.translation, x.tag ?? "", splits] : [x.text, x.translation, x.tag ?? ""];
+  });
 
 /** An entry's gloss apart from the examples quoted in it. */
 const glossParts = (e: Entry) => splitGloss(e.gloss, e.forms.map((f) => f.hanzi));
@@ -166,6 +207,7 @@ const indexConcepts: IndexConcept[] = [];
 const words: IndexWord[] = [];
 const varietyRows: VarietyRow[] = [];
 const synonymRows: SynonymRow[] = [];
+const variantRows: VariantRow[] = [];
 const chunks: DetailChunk[] = [];
 const historyChunks: HistoryChunk[] = [];
 /** "concept|text|translation|tag" → the example, the dialects using it added up */
@@ -227,7 +269,7 @@ function varietyForms(e: Entry, v: Variety): Form[] {
 function baseSynonyms(e: Entry): Form[] {
   if (varietyOnly(e)) return [];
   const seen = new Set([headHanzi(e)]);
-  return e.forms.filter((f) => f.synonym && !f.variety && !seen.has(f.hanzi) && seen.add(f.hanzi));
+  return e.forms.filter((f) => f.synonym && !f.variantOf && !f.variety && !seen.has(f.hanzi) && seen.add(f.hanzi));
 }
 
 /**
@@ -239,7 +281,16 @@ function varietySynonyms(e: Entry, v: Variety): Form[] {
   const mine = e.forms.filter((f) => f.variety && v.forms.includes(f.variety));
   const seen = new Set(mine.filter((f) => !f.synonym).map((f) => f.hanzi));
   if (!seen.size) return [];
-  return mine.filter((f) => f.synonym && !seen.has(f.hanzi) && seen.add(f.hanzi));
+  return mine.filter((f) => f.synonym && !f.variantOf && !seen.has(f.hanzi) && seen.add(f.hanzi));
+}
+
+/**
+ * The variant writings in （） (異寫) beside the entry's wordings on list `v` (0 = the dialect's base
+ * list): those of its forms of no variety, or of the variety's.
+ */
+function variantsOf(e: Entry, v: number): Form[] {
+  const vs = VARIETIES[e.dialect] ?? [];
+  return e.forms.filter((f) => f.variantOf && (v ? !!f.variety && vs[v]!.forms.includes(f.variety) : !f.variety));
 }
 
 concepts.forEach((c, ci) => {
@@ -311,13 +362,25 @@ concepts.forEach((c, ci) => {
       if (vi) for (const f of varietySynonyms(e, v)) add(1 << vi, f);
     });
     synonymRows.push(...rows);
+    // Variant writings beside them (否性地（歹性地）): the word they are beside.
+    const variants: VariantRow[] = [];
+    (VARIETIES[e.dialect] ?? [undefined]).forEach((_, vi) => {
+      for (const f of variantsOf(e, vi)) {
+        const id = ids.get(wordKey(c.key, f.variantOf!));
+        if (id === undefined) throw new Error(`no ID for ${wordKey(c.key, f.variantOf!)}, which ${f.hanzi} is a variant writing of`);
+        const same = variants.find((r) => r[3] === id && r[4] === f.hanzi);
+        if (same) same[2] |= 1 << vi;
+        else variants.push([ci, di, 1 << vi, id, f.hanzi]);
+      }
+    });
+    variantRows.push(...variants);
   }
   const detail: DetailEntry[] = c.entries.map((e) => {
     const d: DetailEntry = [
       dIdx.get(e.dialect)!,
-      e.forms.map((f) => [f.hanzi, f.pinyin, f.variety ?? "", f.synonym ? 1 : 0]),
+      e.forms.map((f) => [f.hanzi, f.pinyin, f.variety ?? "", f.variantOf ? 2 : f.synonym ? 1 : 0]),
       e.gloss,
-      siteExamples(e),
+      placedExamples(e),
       e.pos,
       e.note,
       [e.raw.headword, e.raw.pinyin],
@@ -327,12 +390,24 @@ concepts.forEach((c, ci) => {
     return d;
   });
   for (const e of c.entries) {
-    const quoted = newExamples(glossParts(e), e.examples.map((x) => x.text)).map(([text, says]): [string, string, string] => [text, says, ""]);
-    for (const [text, translation, tag] of [...siteExamples(e), ...quoted]) {
+    const quoted = newExamples(glossParts(e), e.examples.map((x) => x.text)).map(([text, says]): SiteExampleRow => [text, says, ""]);
+    const own = placedExamples(e);
+    const times = recordingOf(e)?.[1] ?? [];
+    const di = dIdx.get(e.dialect)!;
+    [...own, ...quoted].forEach(([text, translation, tag, splits], i) => {
       const tr = translation === text ? "" : translation;
       const x = getOr(examples, [ci, text, tr, tag].join("\u0001"), (): SiteExample => (tag ? [ci, 0, text, tr, tag] : [ci, 0, text, tr]));
-      x[1] |= 1 << dIdx.get(e.dialect)!;
-    }
+      x[1] |= 1 << di;
+      // Its recordings and places in this dialect (ExampleAudio).
+      const t = i < own.length ? (times[i] ?? 0) : 0;
+      if (!t && !splits) return;
+      const readers = e.dialect === "raoping" && t & ~1 ? clipReaders(e.dialect, e.forms).slice(1).join("|") : "";
+      const a: ExampleAudio = [di, i, t];
+      if (splits || readers) a.push(splits ?? 0);
+      if (readers) a.push(readers);
+      x[4] ??= "";
+      (x[5] ??= []).push(a);
+    });
   }
   (chunks[Math.floor(ci / CHUNK)] ??= []).push(detail);
 });
@@ -390,6 +465,7 @@ for (const from of sameWord.keys()) {
 words.splice(0, words.length, ...words.filter((w) => !sameWord.has(w[0])));
 for (const r of varietyRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
 for (const r of synonymRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
+for (const r of variantRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
 for (const w of words) if (w[7]?.length === 0 && !w[8]) w.length = w[6]?.length ? 7 : 6;
 for (const list of errata.values()) for (const e of list) if (e[9]) e[9] = finalTarget(e[9]);
 
@@ -531,7 +607,7 @@ const allHanziYears: HanziYear[] = [...linked].flatMap(([y, links]) => {
     const forms = new Map(rewrittenForms(l.from, l.to));
     const [was, now] = [headHanzi(l.from), headHanzi(l.to)];
     if (replaced.has(l.to)) forms.delete(was);
-    if (changedFields(l.from, l.to, sound, unpublished, replaced).some(([f, k]) => f === 0 && k === 4) && was !== now) forms.set(was, now);
+    if (stepsIn.get(y)!.get(l.to)!.find((s) => s.entry === l.from)!.changes.some(([f, k]) => f === 0 && k === 4) && was !== now) forms.set(was, now);
     const d = dIdx.get(l.to.dialect)!;
     for (const [a, b] of forms) {
       for (const [p, q] of hanziSwaps(a, b) ?? []) {
@@ -595,7 +671,7 @@ const charFixes: SiteIndex["charFixes"] = [
 ];
 
 const yearLists: YearLists[] = [...yearsOf].slice(0, -1).map(([y, ys]) => {
-  const cs = groupConcepts(editionEntries.get(y)!);
+  const cs = conceptsIn.get(y)!;
   const cats = categoriesOf(editionEntries.get(y)!);
   const concepts = cs.map((c): YearLists["concepts"][number] => {
     const rows: PackedYearRow[] = [];
@@ -659,8 +735,11 @@ const latestConcept = (e: Entry) => {
   const l = e.year === Number(year) ? e : latestOf.get(e);
   return l && conceptOfEntry.get(l)!.ci;
 };
-const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
-  const steps = stepsBack(links, sound, unpublished, replaced);
+/** the entries of every year by place (conceptKey), in list order */
+const listedAt = new Map<string, Entry[]>();
+for (const es of snapshots.values()) for (const e of es) pushTo(listedAt, conceptKey(e), e);
+const yearChanges: YearChanges[] = [...linked].map(([y]) => {
+  const steps = stepsIn.get(y)!;
   // New: the dialect's list of that level was published before (a list some year left out is not new).
   const coveredBefore = (e: Entry) => [...publishedLists].some(([z, ls]) => z < y && ls.has(`${e.level}|${e.dialect}`));
   const changed = (e: Entry) => {
@@ -670,7 +749,7 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
   };
   // Entries from different codes were merged, though each stayed (from the old 初級).
   const merged = (es: Entry[]) => new Set(es.flatMap((e) => (steps.get(e) ?? []).map((s) => `${s.entry.level}|${s.entry.code}`))).size > 1;
-  const concepts = groupConcepts(editionEntries.get(y)!)
+  const concepts = conceptsIn.get(y)!
     .flatMap((c) => splitByWord(c.entries, latestConcept))
     .filter((es) => es.some(changed) || merged(es))
     .map((es): YearChanges["concepts"][number] => [
@@ -710,7 +789,7 @@ const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
     .sort(([a], [b]) => a!.level - b!.level || compareCodes(a!.code, b!.code))
     .flatMap((es) => {
       const [e] = es as [Entry];
-      const there = splitByWord(snapshots.get(e.year)!.filter((x) => x.level === e.level && x.code === e.code), latestConcept);
+      const there = splitByWord(listedAt.get(conceptKey(e))!, latestConcept);
       return there
         .map((all) => [all.filter((x) => es.includes(x)), all] as const)
         .filter(([mine]) => mine.length)
@@ -795,6 +874,7 @@ const index: SiteIndex = {
   ) as Record<number, Variety[]>,
   varietyRows,
   synonymRows,
+  variants: variantRows,
   extraWords,
   cuts,
   homographs,
@@ -831,9 +911,9 @@ for (const [y, list] of errata) writeFileSync(join(OUT, "errata", `${y}.json`), 
 chunks.forEach((chunk, n) => writeFileSync(join(OUT, "concepts", `${n}.json`), JSON.stringify(chunk)));
 historyChunks.forEach((chunk, n) => writeFileSync(join(OUT, "history", `${n}.json`), JSON.stringify(chunk)));
 for (const yl of yearLists) writeFileSync(join(OUT, "years", `${yl.year}.json`), JSON.stringify(yl));
-if (audioStale.length) {
+if (clipsStale.length) {
   rmSync(STAMP, { force: true }); // so that every run warns
-  console.warn(`data/audio/${year}.tsv: readings differ from the entry's, played whole (npm run audio-segments): ${audioStale.join(", ")}`);
+  console.warn(`data/audio/${year}-clips.tsv: clips of readings or examples the entry no longer has, left out (cut again: scripts/audio-cut.py): ${clipsStale.join(", ")}`);
 } else {
   mkdirSync(dirname(STAMP), { recursive: true });
   writeFileSync(STAMP, stamp());

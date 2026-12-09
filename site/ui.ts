@@ -2,7 +2,7 @@
 import { getOr } from "../src/collections.ts";
 import type { IndexWord, SiteForm } from "../src/site-data.ts";
 import { dialectId, dialectName, headwordOf, idx, latestLists, levelName, levelShort, listWordings, mainReadings, readingPlaces, SUPPLEMENT_TITLE, UNLEVELED_TITLE, varietyName } from "./data.ts";
-import { BASE, esc } from "./html.ts";
+import { esc, wordHref } from "./html.ts";
 import { pinyinSpan } from "./pinyin.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 import { hanziHref, here } from "./route.ts";
@@ -60,9 +60,9 @@ export const foldCard = (title: string, n: number, body: string) =>
 export const subCard = (labelHtml: string, n: number, body: string) =>
   `<details class="change-sub"><summary><span class="cs-title">${labelHtml}</span>${foldCount(n)}</summary>${body}</details>`;
 
-/** 「詞」 linked to its page, or plain when there is no word to link to. */
-export const wordLink = (id: number | undefined, hanzi: string, cls = "hw", attrs = "") =>
-  id ? `<a class="${cls}" href="${BASE}w/${id}"${attrs}>${esc(hanzi)}</a>` : `<span class="${cls}"${attrs}>${esc(hanzi)}</span>`;
+/** 「詞」 linked to its page (opening at dialect `d`), or plain when there is no word to link to. */
+export const wordLink = (id: number | undefined, hanzi: string, cls = "hw", attrs = "", d?: number) =>
+  id ? `<a class="${cls}" href="${wordHref(id, d)}"${attrs}>${esc(hanzi)}</a>` : `<span class="${cls}"${attrs}>${esc(hanzi)}</span>`;
 
 /** The year the lists changed a hanzi, linked to the 歷年用字 of `c`, one that changed. */
 export const changedYear = (year: number, c: string) => `<a href="${hanziHref(c)}" title="${year} 年度改；看「${esc(c)}」歷年的用字更改">${year} 年度</a>`;
@@ -76,6 +76,10 @@ export const oldHanziItem = (hanzi: string, year: number, c: string, another = f
       ? `<span class="badge old" title="以前的詞表另列這個說法，後來只列現在的寫法；不另立詞條">舊說法</span>`
       : `<span class="badge old" title="以前的詞表寫法不同、讀音相同（更改用字）；不另立詞條">舊用字</span>`
   }<span class="old-hz">${esc(hanzi)}</span> <span class="old-note">${another ? `${year} 年度` : changedYear(year, c)}</span>`;
+
+/** A variant writing of a word (異寫), after its chip: 「[異寫] 歹性地」. */
+export const variantItem = (hanzi: string) =>
+  `<span class="badge old" title="詞表在（）裡並列的另一種寫法，讀音相同；不另立詞條">異寫</span><span class="old-hz">${esc(hanzi)}</span>`;
 
 /** Buttons or links of a dialect's places joined, the dialect's name under them. */
 export const chipGroup = (name: string, items: string[]) =>
@@ -95,6 +99,28 @@ export function placeGroups(cls: string, label: string, item: (d: number, v?: nu
     .join("")}</nav>`;
 }
 
+/** A place's name on its button, and its tooltip: 「六堆」, 「四縣・六堆」; a dialect without varieties by its name alone. */
+const placeLabel = (d: number, v?: number): [string, string] =>
+  v === undefined ? [dialectName(d), ""] : [varietyName(d, v), `${dialectName(d)}・${varietyName(d, v)}`];
+
+/** placeGroups of links: place (d, v) to `href(d, v)` (v 0 for a dialect without varieties), `current` marked. */
+export const placeChips = (href: (d: number, v: number) => string, current: (d: number, v: number) => boolean) =>
+  placeGroups("chips", "腔與地方", (d, v) => {
+    const [name, tip] = placeLabel(d, v);
+    return chip(href(d, v ?? 0), name, current(d, v ?? 0), tip);
+  });
+
+/** placeGroups of buttons choosing places (data-d, data-v): the search filter's and the 設定 page's. */
+export const placeButtons = (label: string, pressed?: (d: number, v?: number) => boolean) =>
+  placeGroups("dialects", label, (d, v) => {
+    const [name, tip] = placeLabel(d, v);
+    const attrs = `${v === undefined ? "" : ` data-v="${v}"`}${pressed ? ` aria-pressed="${pressed(d, v)}"` : ""}${tip ? ` title="${esc(tip)}"` : ""}`;
+    return `<button type="button" data-d="${d}"${attrs}>${esc(name)}</button>`;
+  });
+
+/** The place of a button of placeButtons. */
+export const placeOfButton = (b: HTMLElement): [number, number | undefined] => [Number(b.dataset.d), b.dataset.v === undefined ? undefined : Number(b.dataset.v)];
+
 /** Columns of the 詞表 overview and the 音韻 tables: [dialect, variety] (variety 0 = the dialect's base). */
 export const placeColumns = (): [number, number][] =>
   idx.dialects.flatMap((_, d) => (idx.varieties[d] ?? [undefined]).map((__, v) => [d, v] as [number, number]));
@@ -103,14 +129,14 @@ export const placeColumns = (): [number, number][] =>
 export const placeClass = (v: number) => (v ? "var" : "grp");
 
 /** The two head rows over placeColumns: a dialect with places over its places' heads; `tip`: a variety's tooltip. */
-export function placeHeads(tip?: (d: number) => string): [string, string] {
+export function placeHeads(tip?: (d: number, v: number) => string): [string, string] {
   const dialects = idx.dialects.map((x, d) => {
     const vs = idx.varieties[d];
     return vs ? `<th scope="colgroup" colspan="${vs.length}" class="grp">${esc(x.name)}</th>` : `<th scope="col" rowspan="2" class="grp">${esc(x.name)}</th>`;
   });
   const places = placeColumns()
     .filter(([d]) => idx.varieties[d])
-    .map(([d, v]) => `<th scope="col" class="${placeClass(v)}"${v && tip ? ` title="${esc(tip(d))}"` : ""}>${esc(varietyName(d, v))}</th>`);
+    .map(([d, v]) => `<th scope="col" class="${placeClass(v)}"${v && tip ? ` title="${esc(tip(d, v))}"` : ""}>${esc(varietyName(d, v))}</th>`);
   return [dialects.join(""), places.join("")];
 }
 
@@ -158,7 +184,8 @@ export function baseVariety(d: number, forms: SiteForm[]): string {
 }
 
 /** A reading of dialect `d` (variety as Form.variety, "" = the base); a wording may have none in the source. */
-export const pinyinHtml = (p: string, d: number, variety = "") => (p ? pinyinSpan(p, dialectId(d), variety) : `<span class="fp none">原資料未標音</span>`);
+export const pinyinHtml = (p: string, d: number, variety = "", dim: number[] = []) =>
+  p ? pinyinSpan(p, dialectId(d), variety, "fp", dim) : `<span class="fp none">原資料未標音</span>`;
 
 /**
  * The main readings of a word in the dialects `ds` (empty = all), each after the dialect's name,

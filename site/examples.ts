@@ -5,24 +5,38 @@
  * query is in the text, marked.
  */
 import { analyze, pickHomograph, type WordToken } from "./analyze.ts";
-import { extraWords, homographRules, inConcept, lexiconFor, wordsById } from "./data.ts";
+import { dialectId, extraWords, homographRules, inConcept, lexiconFor, wordsById } from "./data.ts";
 import { dialectsOfBits, matchRanges, type ExampleHit } from "./example-search.ts";
 import type { SiteExample } from "../src/site-data.ts";
 import { esc, exampleItem, wordHref } from "./html.ts";
-import { playButton, type Clip } from "./audio.ts";
+import { playButton, type Reading } from "./audio.ts";
+import { exampleParts, placeText } from "../src/example-places.ts";
+import type { DialectId } from "../src/model.ts";
 
-/** `text[start, end)` escaped, the parts inside `marks` (sorted ranges) in <mark>. */
-function marked(text: string, start: number, end: number, marks: [number, number][]): string {
+/**
+ * Where some places read an example otherwise: [start, end, what each reads there, a line per group
+ * of places 「六堆・美濃：兩個人」 (on the word's card, site/wordtip.ts)].
+ */
+export type Diff = [number, number, string];
+
+/**
+ * `text[start, end)` escaped, the parts inside `marks` (sorted ranges) in <mark>, those inside
+ * `diffs` in <span class="pd">.
+ */
+function marked(text: string, start: number, end: number, marks: [number, number][], diffs: Diff[] = []): string {
+  const cuts = new Set([start, end]);
+  for (const [s, e] of [...marks, ...diffs]) for (const c of [s, e]) if (c > start && c < end) cuts.add(c);
+  const at = [...cuts].sort((a, b) => a - b);
   let out = "";
-  let at = start;
-  for (const [s, e] of marks) {
-    if (e <= at || s >= end) continue;
-    const from = Math.max(s, at);
-    const to = Math.min(e, end);
-    out += `${esc(text.slice(at, from))}<mark class="hit">${esc(text.slice(from, to))}</mark>`;
-    at = to;
+  for (let k = 0; k + 1 < at.length; k++) {
+    const [a, b] = [at[k]!, at[k + 1]!];
+    let html = esc(text.slice(a, b));
+    if (marks.some(([s, e]) => s <= a && b <= e)) html = `<mark class="hit">${html}</mark>`;
+    const diff = diffs.find(([s, e]) => s <= a && b <= e);
+    if (diff) html = `<span class="pd" data-said="${esc(diff[2])}">${html}</span>`;
+    out += html;
   }
-  return out + esc(text.slice(at, end));
+  return out;
 }
 
 /** Text with the parts inside `marks` marked. */
@@ -32,7 +46,7 @@ export const markedText = (text: string, marks: [number, number][]) => marked(te
  * The word a token of an example links to (its ID), read in dialect `d`: of homographs the one of the
  * example's concept `ci` first, then by what is around it and the translation (pickHomograph).
  */
-export function linkedWord(t: WordToken, d: number | undefined, ci: number | undefined, text: string, translation = ""): number | undefined {
+function linkedWord(t: WordToken, d: number | undefined, ci: number | undefined, text: string, translation = ""): number | undefined {
   const words = t.words.filter((w) => wordsById.has(w.id) || extraWords.has(w.id));
   if (words.length < 2) return words[0]?.id;
   const own = (id: number) => ci !== undefined && wordsById.has(id) && inConcept(wordsById.get(id)!, ci);
@@ -51,17 +65,19 @@ interface Shown {
   /** the concept the example is of, and its translation, to tell homographs apart */
   ci?: number;
   translation?: string;
+  /** where places read it otherwise */
+  diffs?: Diff[];
 }
 
 /**
  * An example's text split into the words of the dialects `ds` (empty = every dialect): each word
  * linked to its page, of homographs one (linkedWord), hanzi no word covers greyed.
  */
-export function segmentedHtml(text: string, ds: Set<number>, { marks = [], self = [], at, ci, translation }: Shown = {}): string {
+export function segmentedHtml(text: string, ds: Set<number>, { marks = [], self = [], at, ci, translation, diffs = [] }: Shown = {}): string {
   const d = at ?? (ds.size === 1 ? [...ds][0] : undefined);
   return analyze(text, lexiconFor(ds))
     .map((t) => {
-      const inner = marked(text, t.start, t.end, marks);
+      const inner = marked(text, t.start, t.end, marks, diffs);
       if (t.kind === "text") return inner;
       if (t.kind === "unknown") return `<span class="unk" title="不在認證詞彙裡">${inner}</span>`;
       if (t.words.some((w) => self.includes(w.id))) return `<span class="w self">${inner}</span>`;
@@ -73,20 +89,106 @@ export function segmentedHtml(text: string, ds: Set<number>, { marks = [], self 
     .join("");
 }
 
-/** An example as listed: [text, translation, tag, its 客委會 recording]. */
-export type ExampleRow = [string, string, string, Clip?];
+/** One way an example is read where places read it otherwise: the places, the text, what differs, who reads it. */
+export interface PlaceLine {
+  places: string[];
+  text: string;
+  diffs: Diff[];
+  readings: Reading[];
+}
+
+/** The places of a dialect's examples, as exampleParts orders them (src/example-places.ts). */
+const PLACES: Partial<Record<DialectId, string[][]>> = { sixian: [["苗栗"], ["六堆", "美濃"]], raoping: [["新竹"], ["卓蘭"], ["平鎮"]] };
+
+/**
+ * Example `text` of dialect `d` as each place reads it (`splits`: exampleSplits), places reading it
+ * alike on one line, each of its `readings` on the line of the place reading it. Undefined for one
+ * read alike everywhere.
+ */
+function placeLines(text: string, d: DialectId, splits: number[] | undefined, readings: Reading[] = []): PlaceLine[] | undefined {
+  const places = PLACES[d];
+  if (!splits?.length || !places) return undefined;
+  const parts = exampleParts(text, d, splits);
+  const lines: PlaceLine[] = [];
+  places.forEach((ps, n) => {
+    const t = placeText(parts, n);
+    const line = lines.find((l) => l.text === t);
+    if (line) line.places.push(...ps);
+    else lines.push({ places: [...ps], text: t, diffs: [], readings: [] });
+  });
+  if (lines.length < 2) return undefined;
+  // What each line reads where they differ, and who reads it.
+  const placeOf = (l: PlaceLine) => places.findIndex((ps) => ps.includes(l.places[0]!));
+  const said = (p: string[]) => lines.map((l) => `${l.places.join("・")}：${p[placeOf(l)]}`).join("\n");
+  for (const l of lines) {
+    let at = 0;
+    for (const p of parts) {
+      const s = typeof p === "string" ? p : p[placeOf(l)]!;
+      if (typeof p !== "string") l.diffs.push([at, at + s.length, said(p)]);
+      at += s.length;
+    }
+  }
+  // Each reading to the line of the place reading it (clipReaders: 四縣 苗栗, 六堆或美濃; 饒平 新竹, 卓蘭、平鎮 …).
+  const base = places[0]![0]!;
+  for (const r of readings) {
+    const who = r[0];
+    lines.find((l) => (who === base ? l.places.includes(base) : l.places.some((p) => p !== base && who.includes(p))))?.readings.push(r);
+  }
+  return lines;
+}
+
+/** A reader as a button names it (六堆或美濃, 卓蘭、平鎮: 六堆・美濃, 卓蘭・平鎮). */
+const readerName = (who: string, n: number) => who.replace(/[或、]/gu, "・") || `第 ${n + 1} 遍`;
+
+/**
+ * The ▶ before a text read as `readings`: one, or where it is read more than once (by more than one
+ * place), one per reading named by its place, so that none plays it twice. Of a line of places
+ * (`places`), their names, the button if one reading.
+ */
+function readingsHtml(readings: Reading[], places?: string[]): string {
+  const name = places?.join("・");
+  if (readings.length > 1) return readings.map(([who, clip], n) => playButton([clip], `播放例句（${readerName(who, n)}）`, "", readerName(who, n))).join("");
+  if (!readings.length) return name ? `<span class="place">${esc(name)}</span>` : "";
+  return name ? playButton([readings[0]![1]], `播放例句（${name}）`, "", name) : playButton([readings[0]![1]], "播放例句");
+}
+
+/**
+ * An example's text with its ▶ before it (readingsHtml), `shown` as segmentedHtml; one read
+ * otherwise in some places (`splits`) a line per place, what differs marked; or only the line of
+ * `place` (a variety's list), what differs marked as well. [HTML, class of its paragraph].
+ */
+export function exampleBodyHtml(
+  text: string,
+  d: number,
+  splits: number[] | undefined,
+  readings: Reading[],
+  shown: (text: string, diffs?: Diff[]) => string,
+  place?: string,
+): [string, string] {
+  const lines = placeLines(text, dialectId(d) as DialectId, splits, readings);
+  const mine = place ? lines?.find((l) => l.places.includes(place)) : undefined;
+  if (mine) return mine.readings.length ? [`${readingsHtml(mine.readings)}${shown(mine.text, mine.diffs)}`, ""] : [shown(mine.text, mine.diffs), ""];
+  const rows = lines ?? [{ places: undefined, text, diffs: [], readings }];
+  const cells = rows.map((l) => readingsHtml(l.readings, l.places));
+  if (!cells.some(Boolean)) return [shown(text), ""];
+  return [rows.map((l, k) => `<span class="pl"><span class="who">${cells[k]}</span><span class="t">${shown(l.text, l.diffs)}</span></span>`).join(""), "rows"];
+}
+
+/** An example as listed: [text, translation, tag, each time it is read, its splits (SiteExampleRow)]. */
+export type ExampleRow = [string, string, string, Reading[]?, number[]?];
 
 /**
  * Examples (ExampleRow) of dialect `d` in a list, split into words: the hanzi `hanzi`
- * (the word or headwords shown) marked, their words `self` not linked. A translation the same as
- * the text is left out.
+ * (the word or headwords shown) marked, their words `self` not linked; their recordings before them
+ * (exampleBodyHtml); of `place`, only as read there. A translation the same as the text is left out.
  */
-export function examplesHtml(examples: ExampleRow[], d: number, hanzi: string[], self: number[], cls: string, attrs = ""): string {
+export function examplesHtml(examples: ExampleRow[], d: number, hanzi: string[], self: number[], cls: string, attrs = "", place?: string): string {
   const ds = new Set([d]);
-  const items = examples.map(([t, tr, tag, clip]) => {
-    const marks = hanzi.flatMap((h) => matchRanges(t, h)).sort((a, b) => a[0] - b[0]);
-    const play = clip ? playButton([clip], "播放例句") : "";
-    return exampleItem(segmentedHtml(t, ds, { marks, self, translation: tr }) + play, tag, tr && tr !== t ? esc(tr) : "");
+  const items = examples.map(([t, tr, tag, readings = [], splits]) => {
+    const shown = (x: string, diffs: Diff[] = []) =>
+      segmentedHtml(x, ds, { marks: hanzi.flatMap((h) => matchRanges(x, h)).sort((a, b) => a[0] - b[0]), self, translation: tr, diffs });
+    const [body, pcls] = exampleBodyHtml(t, d, splits, readings, shown, place);
+    return exampleItem(body, tag, tr && tr !== t ? esc(tr) : "", "", pcls);
   });
   return `<ul class="${cls}"${attrs}>${items.join("")}</ul>`;
 }
