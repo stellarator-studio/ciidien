@@ -2,7 +2,7 @@
 import { getOr } from "../src/collections.ts";
 import type { IndexWord, SiteForm } from "../src/site-data.ts";
 import { dialectId, dialectName, headwordOf, idx, latestLists, levelName, levelShort, listWordings, mainReadings, readingPlaces, SUPPLEMENT_TITLE, UNLEVELED_TITLE, varietyName } from "./data.ts";
-import { BASE, esc, wordHref } from "./html.ts";
+import { esc, wordHref } from "./html.ts";
 import { pinyinSpan } from "./pinyin.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 import { hanziHref, here } from "./route.ts";
@@ -99,6 +99,28 @@ export function placeGroups(cls: string, label: string, item: (d: number, v?: nu
     .join("")}</nav>`;
 }
 
+/** A place's name on its button, and its tooltip: 「六堆」, 「四縣・六堆」; a dialect without varieties by its name alone. */
+const placeLabel = (d: number, v?: number): [string, string] =>
+  v === undefined ? [dialectName(d), ""] : [varietyName(d, v), `${dialectName(d)}・${varietyName(d, v)}`];
+
+/** placeGroups of links: place (d, v) to `href(d, v)` (v 0 for a dialect without varieties), `current` marked. */
+export const placeChips = (href: (d: number, v: number) => string, current: (d: number, v: number) => boolean) =>
+  placeGroups("chips", "腔與地方", (d, v) => {
+    const [name, tip] = placeLabel(d, v);
+    return chip(href(d, v ?? 0), name, current(d, v ?? 0), tip);
+  });
+
+/** placeGroups of buttons choosing places (data-d, data-v): the search filter's and the 設定 page's. */
+export const placeButtons = (label: string, pressed?: (d: number, v?: number) => boolean) =>
+  placeGroups("dialects", label, (d, v) => {
+    const [name, tip] = placeLabel(d, v);
+    const attrs = `${v === undefined ? "" : ` data-v="${v}"`}${pressed ? ` aria-pressed="${pressed(d, v)}"` : ""}${tip ? ` title="${esc(tip)}"` : ""}`;
+    return `<button type="button" data-d="${d}"${attrs}>${esc(name)}</button>`;
+  });
+
+/** The place of a button of placeButtons. */
+export const placeOfButton = (b: HTMLElement): [number, number | undefined] => [Number(b.dataset.d), b.dataset.v === undefined ? undefined : Number(b.dataset.v)];
+
 /** Columns of the 詞表 overview and the 音韻 tables: [dialect, variety] (variety 0 = the dialect's base). */
 export const placeColumns = (): [number, number][] =>
   idx.dialects.flatMap((_, d) => (idx.varieties[d] ?? [undefined]).map((__, v) => [d, v] as [number, number]));
@@ -107,14 +129,14 @@ export const placeColumns = (): [number, number][] =>
 export const placeClass = (v: number) => (v ? "var" : "grp");
 
 /** The two head rows over placeColumns: a dialect with places over its places' heads; `tip`: a variety's tooltip. */
-export function placeHeads(tip?: (d: number) => string): [string, string] {
+export function placeHeads(tip?: (d: number, v: number) => string): [string, string] {
   const dialects = idx.dialects.map((x, d) => {
     const vs = idx.varieties[d];
     return vs ? `<th scope="colgroup" colspan="${vs.length}" class="grp">${esc(x.name)}</th>` : `<th scope="col" rowspan="2" class="grp">${esc(x.name)}</th>`;
   });
   const places = placeColumns()
     .filter(([d]) => idx.varieties[d])
-    .map(([d, v]) => `<th scope="col" class="${placeClass(v)}"${v && tip ? ` title="${esc(tip(d))}"` : ""}>${esc(varietyName(d, v))}</th>`);
+    .map(([d, v]) => `<th scope="col" class="${placeClass(v)}"${v && tip ? ` title="${esc(tip(d, v))}"` : ""}>${esc(varietyName(d, v))}</th>`);
   return [dialects.join(""), places.join("")];
 }
 

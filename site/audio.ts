@@ -98,6 +98,9 @@ export const playButton = (clips: Clip[], label: string, cls = "", text = "") =>
     ? `<button type="button" class="play${cls ? ` ${cls}` : ""}${text ? " lab" : ""}" data-clips="${esc(JSON.stringify(clips.map((c) => c.url)))}" title="${esc(label)}" aria-label="${esc(label)}">${ICON}${text ? `<span>${esc(text)}</span>` : ""}</button>`
     : "";
 
+/** Sent on a ▶ button (bubbling) when its clips have all played through, not stopped. */
+export const PLAYED = "ciidien:played";
+
 let player: HTMLAudioElement | undefined;
 let current: HTMLButtonElement | undefined;
 let queue: string[] = [];
@@ -146,7 +149,10 @@ export function setupAudio() {
     if (!player) {
       player = new Audio();
       player.preload = "auto";
-      player.addEventListener("ended", next);
+      player.addEventListener("ended", () => {
+        if (!queue.length) current?.dispatchEvent(new Event(PLAYED, { bubbles: true }));
+        next();
+      });
       player.addEventListener("error", failed);
     }
     current = b;

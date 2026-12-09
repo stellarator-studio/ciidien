@@ -11,6 +11,7 @@ import { renderChanges } from "./pages/changes.ts";
 import { renderEntry } from "./pages/entry.ts";
 import { renderErrata } from "./pages/errata.ts";
 import { renderHanzi, renderProvisional, renderUnicode, renderVariants } from "./pages/hanzi.ts";
+import { renderLearn, setupLearn } from "./pages/learn.ts";
 import { renderList, renderLists } from "./pages/lists.ts";
 import { buildIndexWhenIdle, renderSearch, setupFilters, setupSearchBox, syncSearchBox } from "./pages/search.ts";
 import { renderChar, renderPhonology } from "./pages/sounds.ts";
@@ -31,6 +32,7 @@ async function renderPage() {
   if (r.page === "about") return renderAbout();
   if (r.page === "lists") return renderLists(r.year ?? idx.year);
   if (r.page === "list") return renderList(r.year ?? idx.year, r.level!, r.dialect!, r.variety ?? 0);
+  if (r.page === "learn") return renderLearn(r.dialect, r.variety ?? 0, r.level ?? 0, r.tab === "progress");
   if (r.page === "analyze") return renderAnalyze();
   if (r.page === "errata") return renderErrata(r.year);
   if (r.page === "changes") return renderChanges(r.year, r.level ?? -1, r.dialect ?? -1);
@@ -129,6 +131,8 @@ async function boot() {
   setupToneControls();
   setupWordTips();
   setupAudio();
+  // After setupAudio: a ▶ is marked playing by the time a click reaches it.
+  setupLearn();
   setupShare();
   trackSearchBarHeight();
   onRender(renderPage);
