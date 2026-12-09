@@ -27,7 +27,7 @@
   --del: #c0392b;
   --radius: 10px;
   /* Han Ext: 全字庫正宋體 subset for the rare hanzi in the data (scripts/build-font.ts). */
-  --han: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", "Han Ext", system-ui, sans-serif;
+  --han: "Noto Sans TC", "Noto Sans CJK TC", "Source Han Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", "Han Ext", system-ui, sans-serif;
   color-scheme: light dark;
 }
 
