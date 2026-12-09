@@ -61,6 +61,29 @@ export function examplePlay(ci: number, e: DetailEntry, i: number): Play | undef
   };
 }
 
+/**
+ * A list entry read through: the readings of its wordings on the list (`wordings` [hanzi, pinyin]),
+ * then each example, read as for `place` (a local variety's name; none = the dialect's base: 四縣
+ * 苗栗, 饒平 新竹) where it is read once per place, else as first read. Undefined without clips.
+ */
+export function entryPlay(ci: number, e: DetailEntry, wordings: [string, string][], place?: string): Play | undefined {
+  const recs = recordingsOf([[ci, e]]);
+  const words = [...new Set(wordings.flatMap(([h, p]) => clipsOf(recs, h, p)))];
+  const [level, code] = idx.concepts[ci]!;
+  const d = dialectId(e[0]) as DialectId;
+  const readers = clipReaders(d, formsOf(e));
+  const mine = place ? readers.findIndex((r, n) => n > 0 && r.includes(place)) : 0;
+  const examples = (e[7]?.[1] ?? []).flatMap((times, i): Clip[] => {
+    if (!times) return [];
+    const n = mine > 0 && times & (1 << mine) ? mine : times & 1 ? 0 : Math.log2(times & -times);
+    return [{ url: clipUrl(idx.year, d, level, code, n ? `e${i}-${n}` : `e${i}`) }];
+  });
+  const clips = [...words, ...examples];
+  if (!clips.length) return undefined;
+  const what = words.length && examples.length ? "詞彙和例句" : words.length ? "詞彙" : "例句";
+  return { clips, label: `播放${what}${place ? `（${place}）` : ""}` };
+}
+
 const ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>`;
 
 /** A ▶ button playing `clips`, named `label` for screen readers and on hover; none without clips. */

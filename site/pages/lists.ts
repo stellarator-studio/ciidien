@@ -31,6 +31,7 @@ import {
   wordsById,
   type YearListsData,
 } from "../data.ts";
+import { entryPlay, playButton } from "../audio.ts";
 import { examplesHtml } from "../examples.ts";
 import { BASE, esc } from "../html.ts";
 import { quotedExamples } from "../meanings.ts";
@@ -367,11 +368,15 @@ export async function renderList(year: number, level: number, d: number, v: numb
         .join(SEP) + synHtml;
     const listed = [...heads, ...syns];
     const others = otherPlacesHtml(p, ci, d, v, new Set(listed.map((r) => r[3])));
-    // The latest year's examples, filled in when the category is unfolded (fillExamples).
-    const ex = latest ? `<div class="lex" data-ci="${ci}" data-hw="${esc(listed.map((r) => r[3]).join("|"))}" data-ids="${listed.map((r) => r[5]).join(",")}"></div>` : "";
+    // The latest year's examples, and a button reading the entry through, filled in when the category
+    // is unfolded (fillExamples).
+    const reads = heads.map((r) => `${r[3]}\u0001${r[4]}`).join("\u0002");
+    const ex = latest
+      ? `<div class="lex" data-ci="${ci}" data-hw="${esc(listed.map((r) => r[3]).join("|"))}" data-ids="${listed.map((r) => r[5]).join(",")}" data-reads="${esc(reads)}"${v ? ` data-place="${esc(varietyName(d, v))}"` : ""}></div>`
+      : "";
     out.add(
       categoryName(p.categories[cat] ?? "") || "未分類",
-      `<li><span class="code">${esc(code)}</span><div class="hwline">${hw}${others}</div><span class="gl">${esc(gloss)}</span>${ex}</li>`,
+      `<li><span class="code">${esc(code)}${latest ? `<span class="lplay"></span>` : ""}</span><div class="hwline">${hw}${others}</div><span class="gl">${esc(gloss)}</span>${ex}</li>`,
     );
     n++;
   });
@@ -433,5 +438,12 @@ async function fillExamples(root: HTMLElement, d: number) {
     const hanzi = (x.dataset.hw ?? "").split("|").filter(Boolean);
     const ids = (x.dataset.ids ?? "").split(",").map(Number).filter(Boolean);
     x.innerHTML = examples.length ? examplesHtml(examples, d, hanzi, ids, "list-ex") : "";
+    // The entry read through: its wordings on this list, then its examples.
+    const slot = x.closest("li")?.querySelector<HTMLElement>(".lplay");
+    if (slot && entry) {
+      const reads = (x.dataset.reads ?? "").split("\u0002").filter(Boolean).map((r) => r.split("\u0001") as [string, string]);
+      const play = entryPlay(ci, entry, reads, x.dataset.place);
+      slot.innerHTML = play ? playButton(play.clips, play.label) : "";
+    }
   }
 }
