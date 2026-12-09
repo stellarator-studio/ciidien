@@ -33,7 +33,7 @@ import {
 } from "../data.ts";
 import { entryPlay, playButton } from "../audio.ts";
 import { examplesHtml, type ExampleRow } from "../examples.ts";
-import { BASE, esc } from "../html.ts";
+import { BASE, esc, wordHref } from "../html.ts";
 import { quotedExamples } from "../meanings.ts";
 import { changesHref, errataHref, listHref, listsHref } from "../route.ts";
 import { UNLEVELED } from "../search.ts";
@@ -294,11 +294,11 @@ function renderUnleveledList(d: number) {
     const [, code, , gloss] = idx.concepts[ci]!;
     const p = readingIn(w, d);
     const head = headwordOf(ci, d) ?? (wordsByConcept.get(ci) ?? []).find(certified);
-    const of = head ? `<span class="of">「<a href="${BASE}w/${head[0]}">${esc(head[1])}</a>」的其他說法</span>` : "";
+    const of = head ? `<span class="of">「<a href="${wordHref(head[0], d)}">${esc(head[1])}</a>」的其他說法</span>` : "";
     const rd = p ? pinyinHtml(p, d) : w[6]?.includes(d) ? `<span class="fp none">見於詞義說明</span>` : pinyinHtml("", d);
     out.add(
       `出自${idx.levels[idx.concepts[ci]![0]] ?? "?"}詞義`,
-      `<li><span class="code">${esc(code)}</span><div><a class="hw" href="${BASE}w/${w[0]}">${esc(w[1])}</a>${rd}${of}</div><span class="gl">${esc(gloss)}</span></li>`,
+      `<li><span class="code">${esc(code)}</span><div><a class="hw" href="${wordHref(w[0], d)}">${esc(w[1])}</a>${rd}${of}</div><span class="gl">${esc(gloss)}</span></li>`,
     );
     n++;
   }
@@ -347,7 +347,7 @@ export async function renderList(year: number, level: number, d: number, v: numb
       const now = wordsById.get(id);
       // The latest list's 「否性地（歹性地）」: the variant writing (異寫) links to the word.
       const tip = now && now[1] !== h ? ` title="${latest ? `「${esc(now[1])}」的異寫` : `${idx.year} 年度寫作「${esc(now[1])}」`}"` : "";
-      return now ? wordLink(id, h, cls, tip) : wordLink(undefined, h, `${cls} gone`, ` title="${idx.year} 年度已不在詞表上"`);
+      return now ? wordLink(id, h, cls, tip, d) : wordLink(undefined, h, `${cls} gone`, ` title="${idx.year} 年度已不在詞表上"`);
     };
     // Wordings in （） beside the headword (屁（屁卵）) or the local variety's wordings (【跌撇（毋見撇）】),
     // as the list writes them.
@@ -412,7 +412,7 @@ function otherPlacesHtml(p: YearListsData, ci: number, d: number, v: number, sho
   if (!said.size) return "";
   return `<span class="others">${[...said]
     .map(([h, { tags, id }]) => {
-      const word = wordsById.has(id) ? `<a href="${BASE}w/${id}">${esc(h)}</a>` : esc(h);
+      const word = wordsById.has(id) ? `<a href="${wordHref(id, d)}">${esc(h)}</a>` : esc(h);
       return `<span class="other"><span class="variety">${esc(tags.join("・"))}</span>${word}</span>`;
     })
     .join("")}</span>`;

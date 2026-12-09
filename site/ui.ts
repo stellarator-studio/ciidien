@@ -2,7 +2,7 @@
 import { getOr } from "../src/collections.ts";
 import type { IndexWord, SiteForm } from "../src/site-data.ts";
 import { dialectId, dialectName, headwordOf, idx, latestLists, levelName, levelShort, listWordings, mainReadings, readingPlaces, SUPPLEMENT_TITLE, UNLEVELED_TITLE, varietyName } from "./data.ts";
-import { BASE, esc } from "./html.ts";
+import { BASE, esc, wordHref } from "./html.ts";
 import { pinyinSpan } from "./pinyin.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 import { hanziHref, here } from "./route.ts";
@@ -60,9 +60,9 @@ export const foldCard = (title: string, n: number, body: string) =>
 export const subCard = (labelHtml: string, n: number, body: string) =>
   `<details class="change-sub"><summary><span class="cs-title">${labelHtml}</span>${foldCount(n)}</summary>${body}</details>`;
 
-/** 「詞」 linked to its page, or plain when there is no word to link to. */
-export const wordLink = (id: number | undefined, hanzi: string, cls = "hw", attrs = "") =>
-  id ? `<a class="${cls}" href="${BASE}w/${id}"${attrs}>${esc(hanzi)}</a>` : `<span class="${cls}"${attrs}>${esc(hanzi)}</span>`;
+/** 「詞」 linked to its page (opening at dialect `d`), or plain when there is no word to link to. */
+export const wordLink = (id: number | undefined, hanzi: string, cls = "hw", attrs = "", d?: number) =>
+  id ? `<a class="${cls}" href="${wordHref(id, d)}"${attrs}>${esc(hanzi)}</a>` : `<span class="${cls}"${attrs}>${esc(hanzi)}</span>`;
 
 /** The year the lists changed a hanzi, linked to the 歷年用字 of `c`, one that changed. */
 export const changedYear = (year: number, c: string) => `<a href="${hanziHref(c)}" title="${year} 年度改；看「${esc(c)}」歷年的用字更改">${year} 年度</a>`;
