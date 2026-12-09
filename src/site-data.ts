@@ -200,18 +200,32 @@ export type SiteChars = Record<string, [number, number, string, number[]][]>;
  * examples.json, for searching the example sentences: each example of the latest year once, those
  * quoted in the gloss too (src/gloss.ts),
  * [concept index, dialects using it (bit per dialect index), text, translation ("" when the same as
- * the text), tag (歇後語 …, left out when none)], in concept order.
+ * the text), tag (歇後語 …, left out when none and with no audio), audio (ExampleAudio; left out
+ * when none)], in concept order.
  */
-export type SiteExample = [number, number, string, string, string?];
+export type SiteExample = [number, number, string, string, string?, ExampleAudio[]?];
 
 /**
- * [dialect index, forms, gloss, examples [text, translation, tag], pos, note, raw [headword, pinyin], recording?]
+ * An example's recordings and places in one dialect, where it has either: [dialect index, its index
+ * in the entry, times read (DetailEntry recording), splits (SiteExampleRow; 0 none), 饒平 readers
+ * after 新竹 (clipReaders, "|" between)]; the last two left out when none.
+ */
+export type ExampleAudio = [number, number, number, (number[] | 0)?, string?];
+
+/**
+ * An example in an entry: [text, translation, tag, splits]; splits only where places read it
+ * otherwise (四縣, 饒平): how many characters each （） of the text replaces (src/example-places.ts).
+ */
+export type SiteExampleRow = [string, string, string, number[]?];
+
+/**
+ * [dialect index, forms, gloss, examples (SiteExampleRow), pos, note, raw [headword, pinyin], recording?]
  * - recording: its clips on the audio sites (src/audio.ts clipUrl), [readings, examples]: bit i of
  *   readings for reading i (spokenReadings' order); for each example, bit n for the n-th time it is
  *   read (0 = the first; 四縣 and 饒平 read some again for other places, clipReaders). Trailing
  *   examples without any are left out; the whole is left out when the entry has none.
  */
-export type DetailEntry = [number, SiteForm[], string, [string, string, string][], string[], string, [string, string], [number, number[]]?];
+export type DetailEntry = [number, SiteForm[], string, SiteExampleRow[], string[], string, [string, string], [number, number[]]?];
 
 /** One chunk file: the entries of each concept in the chunk, in concept order. */
 export type DetailChunk = DetailEntry[][];

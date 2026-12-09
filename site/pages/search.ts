@@ -3,6 +3,7 @@ import { pushTo } from "../../src/collections.ts";
 import type { ExtraWord, SiteExample } from "../../src/site-data.ts";
 import {
   certified,
+  dialectId,
   dialectName,
   extraWords,
   glossOf,
@@ -22,7 +23,10 @@ import {
   wordsById,
 } from "../data.ts";
 import { dialectsOfBits, searchExamples, type ExampleHit } from "../example-search.ts";
-import { markedText, segmentedHtml } from "../examples.ts";
+import { exampleBodyHtml, markedText, segmentedHtml, type Diff } from "../examples.ts";
+import { readingsOf } from "../audio.ts";
+import { clipReaders } from "../../src/audio.ts";
+import type { DialectId } from "../../src/model.ts";
 import { BASE, dialectChip, esc, exampleItem, ROUTE_CHANGE } from "../html.ts";
 import { rewriteQuery } from "../old-hanzi.ts";
 import { chosenPlaces, dialectScope, saveDialects, saveVarieties, selectedDialects, selectedVarieties } from "../prefs.ts";
@@ -263,7 +267,7 @@ const extraHtml = ([id, hz]: ExtraWord) => `<li><a href="${BASE}w/${id}">
  * is from: the concept's level and code, and each dialect's headword there (dialects with the same
  * one together).
  */
-export function exampleHitHtml({ example: [ci, bits, text, translation, tag], inText, inTranslation }: ExampleHit, self: number[] = [], at?: number): string {
+export function exampleHitHtml({ example: [ci, bits, text, translation, tag, audio], inText, inTranslation }: ExampleHit, self: number[] = [], at?: number): string {
   const ds = dialectsOfBits(bits);
   const heads = new Map<number, number[]>();
   for (const d of ds) pushTo(heads, headwordOf(ci, d)?.[0] ?? 0, d);
@@ -275,7 +279,13 @@ export function exampleHitHtml({ example: [ci, bits, text, translation, tag], in
   // Its words open at dialect `at`, else at a dialect of the example, one chosen in the filter first.
   const chosen = selectedDialects();
   const open = at ?? ds.find((d) => chosen.has(d)) ?? ds[0];
-  return exampleItem(segmentedHtml(text, new Set(ds), { marks: inText, self, at: open, ci, translation }), tag ?? "", translation ? markedText(translation, inTranslation) : "", src);
+  // In one dialect (其他例句), read as there: its recordings, a line per place (exampleBodyHtml).
+  const a = at === undefined ? undefined : audio?.find((x) => x[0] === at);
+  const d = a && (dialectId(a[0]) as DialectId);
+  const readings = a && d ? readingsOf(ci, d, a[1], a[2], [...clipReaders(d, []), ...(a[4] ? a[4].split("|") : [])]) : [];
+  const shown = (x: string, diffs: Diff[] = []) => segmentedHtml(x, new Set(ds), { marks: x === text ? inText : [], self, at: open, ci, translation, diffs });
+  const [body, cls] = at === undefined ? [shown(text), ""] : exampleBodyHtml(text, at, a?.[3] || undefined, readings, shown);
+  return exampleItem(body, tag ?? "", translation ? markedText(translation, inTranslation) : "", src, cls);
 }
 
 /**

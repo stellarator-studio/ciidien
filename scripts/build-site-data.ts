@@ -31,12 +31,13 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { getOr, pushTo } from "../src/collections.ts";
-import { spokenReadings } from "../src/audio.ts";
+import { clipReaders, spokenReadings } from "../src/audio.ts";
 import { charReadings } from "../src/char-readings.ts";
 import { ERRATUM_KINDS, parseErrata, type Erratum } from "../src/errata.ts";
 import { fingerprint } from "../src/fingerprint.ts";
 import { branchesOf, buildHistory, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsByYear, unpublishedIn, wordingsApart, type HistoryStep } from "../src/history.ts";
 import { mentionGloss, newExamples, splitGloss } from "../src/gloss.ts";
+import { dialectLexicon, exampleSplits } from "../src/example-places.ts";
 import { hanziNote, hasAll } from "../src/hanzi-notes.ts";
 import { editions, editionYears, linkSnapshots, previousState, readOverrides } from "../src/link.ts";
 import { conceptKey, groupConcepts, parseIds, splitByWord, wordKey } from "../src/merge.ts";
@@ -61,6 +62,8 @@ import type {
   SiteChars,
   SiteErratum,
   SiteExample,
+  SiteExampleRow,
+  ExampleAudio,
   SiteHanziNote,
   ExtraWord,
   HomographRow,
@@ -161,6 +164,34 @@ const conceptsIn = new Map([...editionEntries].map(([y, es]) => [y, groupConcept
 const concepts = conceptsIn.get(Number(year))!;
 /** Examples as the site has them: [text, translation, tag]. */
 const siteExamples = (e: Entry): [string, string, string][] => e.examples.map((x) => [x.text, x.translation, x.tag ?? ""]);
+/** What 四縣 and 饒平 lists say of their words, to split their examples by place (src/example-places.ts). */
+// What a （） replaces where the guess is wrong, set by hand: 「擎怙杖仔（怙等杖仔）」.
+const placeWords = readTsv("data/mapping/place-words.tsv").map((r) => {
+  const replaced = r.replaced ?? "";
+  if (!/^[^（）]+（[^（）]+）$/u.test(replaced)) throw new Error(`place-words.tsv: ${replaced || "(empty)"} is not 「…（…）」`);
+  const ds = (r.dialects ?? "").split("、").map((n) => {
+    const d = DIALECTS.find((x) => x.name === n)?.id;
+    if (d !== "sixian" && d !== "raoping") throw new Error(`place-words.tsv: ${n} for ${replaced} is not 四縣 or 饒平`);
+    return d;
+  });
+  return { replaced, ds };
+});
+const lexicons = new Map(
+  (["sixian", "raoping"] as const).map((d) => [
+    d,
+    dialectLexicon(
+      entries.filter((e) => e.dialect === d),
+      placeWords.filter((w) => w.ds.includes(d)).map((w) => w.replaced),
+    ),
+  ]),
+);
+/** The year's examples: as siteExamples, and where places read one otherwise, how (exampleSplits). */
+const placedExamples = (e: Entry): SiteExampleRow[] =>
+  e.examples.map((x) => {
+    const lex = lexicons.get(e.dialect as "sixian" | "raoping");
+    const splits = lex ? exampleSplits(x.text, e.dialect, lex) : [];
+    return splits.length ? [x.text, x.translation, x.tag ?? "", splits] : [x.text, x.translation, x.tag ?? ""];
+  });
 
 /** An entry's gloss apart from the examples quoted in it. */
 const glossParts = (e: Entry) => splitGloss(e.gloss, e.forms.map((f) => f.hanzi));
@@ -349,7 +380,7 @@ concepts.forEach((c, ci) => {
       dIdx.get(e.dialect)!,
       e.forms.map((f) => [f.hanzi, f.pinyin, f.variety ?? "", f.variantOf ? 2 : f.synonym ? 1 : 0]),
       e.gloss,
-      siteExamples(e),
+      placedExamples(e),
       e.pos,
       e.note,
       [e.raw.headword, e.raw.pinyin],
@@ -359,12 +390,24 @@ concepts.forEach((c, ci) => {
     return d;
   });
   for (const e of c.entries) {
-    const quoted = newExamples(glossParts(e), e.examples.map((x) => x.text)).map(([text, says]): [string, string, string] => [text, says, ""]);
-    for (const [text, translation, tag] of [...siteExamples(e), ...quoted]) {
+    const quoted = newExamples(glossParts(e), e.examples.map((x) => x.text)).map(([text, says]): SiteExampleRow => [text, says, ""]);
+    const own = placedExamples(e);
+    const times = recordingOf(e)?.[1] ?? [];
+    const di = dIdx.get(e.dialect)!;
+    [...own, ...quoted].forEach(([text, translation, tag, splits], i) => {
       const tr = translation === text ? "" : translation;
       const x = getOr(examples, [ci, text, tr, tag].join("\u0001"), (): SiteExample => (tag ? [ci, 0, text, tr, tag] : [ci, 0, text, tr]));
-      x[1] |= 1 << dIdx.get(e.dialect)!;
-    }
+      x[1] |= 1 << di;
+      // Its recordings and places in this dialect (ExampleAudio).
+      const t = i < own.length ? (times[i] ?? 0) : 0;
+      if (!t && !splits) return;
+      const readers = e.dialect === "raoping" && t & ~1 ? clipReaders(e.dialect, e.forms).slice(1).join("|") : "";
+      const a: ExampleAudio = [di, i, t];
+      if (splits || readers) a.push(splits ?? 0);
+      if (readers) a.push(readers);
+      x[4] ??= "";
+      (x[5] ??= []).push(a);
+    });
   }
   (chunks[Math.floor(ci / CHUNK)] ??= []).push(detail);
 });

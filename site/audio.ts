@@ -46,19 +46,22 @@ export function recordingsOf(es: [number, DetailEntry][]): Recordings {
 export const clipsOf = (recs: Recordings | undefined, hanzi: string, pinyin: string): Clip[] =>
   recs && pinyin ? pinyinAlternatives(pinyin, hanziLength(hanzi)).flatMap((r) => recs.get(r) ?? []) : [];
 
-/** Example `i` of entry `e` (of concept `ci`) read each time it is (clipReaders), if it has clips. */
-export function examplePlay(ci: number, e: DetailEntry, i: number): Play | undefined {
-  const times = e[7]?.[1][i];
-  if (!times) return undefined;
+/** A time an example is read: who reads it (clipReaders; "" not known) and the clip. */
+export type Reading = [string, Clip];
+
+/**
+ * Each time example `i` of concept `ci` in dialect `d` is read (`times`: bit n for the n-th), by
+ * `readers` (clipReaders).
+ */
+export const readingsOf = (ci: number, d: DialectId, i: number, times: number, readers: string[]): Reading[] => {
   const [level, code] = idx.concepts[ci]!;
+  return [0, 1, 2, 3].filter((n) => times & (1 << n)).map((n) => [readers[n] ?? "", { url: clipUrl(idx.year, d, level, code, n ? `e${i}-${n}` : `e${i}`) }]);
+};
+
+/** Each time example `i` of entry `e` (of concept `ci`) is read. */
+export function exampleReadings(ci: number, e: DetailEntry, i: number): Reading[] {
   const d = dialectId(e[0]) as DialectId;
-  const ns = [0, 1, 2, 3].filter((n) => times & (1 << n));
-  const readers = clipReaders(d, formsOf(e));
-  const who = ns.length > 1 ? ns.map((n) => readers[n] ?? `第 ${n + 1} 遍`) : [];
-  return {
-    clips: ns.map((n) => ({ url: clipUrl(idx.year, d, level, code, n ? `e${i}-${n}` : `e${i}`) })),
-    label: who.length ? `播放例句：${who.join("／")}各念一遍` : "播放例句",
-  };
+  return readingsOf(ci, d, i, e[7]?.[1][i] ?? 0, clipReaders(d, formsOf(e)));
 }
 
 /**
@@ -86,10 +89,13 @@ export function entryPlay(ci: number, e: DetailEntry, wordings: [string, string]
 
 const ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>`;
 
-/** A ▶ button playing `clips`, named `label` for screen readers and on hover; none without clips. */
-export const playButton = (clips: Clip[], label: string, cls = "") =>
+/**
+ * A ▶ button playing `clips`, named `label` for screen readers and on hover, `text` beside the icon
+ * (a place); none without clips.
+ */
+export const playButton = (clips: Clip[], label: string, cls = "", text = "") =>
   clips.length
-    ? `<button type="button" class="play${cls ? ` ${cls}` : ""}" data-clips="${esc(JSON.stringify(clips.map((c) => c.url)))}" title="${esc(label)}" aria-label="${esc(label)}">${ICON}</button>`
+    ? `<button type="button" class="play${cls ? ` ${cls}` : ""}${text ? " lab" : ""}" data-clips="${esc(JSON.stringify(clips.map((c) => c.url)))}" title="${esc(label)}" aria-label="${esc(label)}">${ICON}${text ? `<span>${esc(text)}</span>` : ""}</button>`
     : "";
 
 let player: HTMLAudioElement | undefined;

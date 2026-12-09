@@ -40,7 +40,7 @@ import { app, baseVariety, levelBadge, levelChip, loadForPage, oldHanziItem, pin
 import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { timelineHtml } from "../timeline.ts";
 import { showView } from "../views.ts";
-import { clipsOf, examplePlay, playButton, recordingsOf, type Recordings } from "../audio.ts";
+import { clipsOf, exampleReadings, playButton, recordingsOf, type Recordings } from "../audio.ts";
 import { drawInBatches, exampleHitHtml } from "./search.ts";
 import { charLinks } from "./sounds.ts";
 import { here, navigate } from "../route.ts";
@@ -149,9 +149,9 @@ function oldWordingsHtml(x: IndexWord, d: number): string {
     .join("");
 }
 
-/** A form's reading, with a ▶ playing it from the 客委會 recordings `recs` when they have it. */
+/** A form's reading, after a ▶ playing it from the 客委會 recordings `recs` when they have it. */
 function readingHtml(f: SiteForm, d: number, recs?: Recordings, variety = f[2]): string {
-  return `${pinyinHtml(f[1], d, variety)}${playButton(clipsOf(recs, f[0], f[1]), `播放「${f[0]}」${f[1]}`)}`;
+  return `${playButton(clipsOf(recs, f[0], f[1]), `播放「${f[0]}」${f[1]}`, "before")}${pinyinHtml(f[1], d, variety)}`;
 }
 
 /** One row of 各腔對照: the dialect, the word's readings (發音), the other wordings (其他說法). */
@@ -394,7 +394,7 @@ function entryExamplesHtml(w: IndexWord, cis: number[], details: DetailEntry[][]
     for (const e of detail) {
       const list = getOr(examples, e[0], () => []);
       e[3].forEach((x, i) => {
-        if (usesWording(x[0], w[1], e[1]) && !list.some((y) => y[0] === x[0])) list.push([...x, examplePlay(cis[k]!, e, i)]);
+        if (usesWording(x[0], w[1], e[1]) && !list.some((y) => y[0] === x[0])) list.push([x[0], x[1], x[2], exampleReadings(cis[k]!, e, i), x[3]]);
       });
       for (const x of quotedExamples(e)) {
         const mine = usesWording(x[0], w[1], e[1]) || !e[1].some((f) => matchRanges(x[0], f[0]).length);

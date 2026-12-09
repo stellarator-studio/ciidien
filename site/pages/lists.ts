@@ -32,7 +32,7 @@ import {
   type YearListsData,
 } from "../data.ts";
 import { entryPlay, playButton } from "../audio.ts";
-import { examplesHtml } from "../examples.ts";
+import { examplesHtml, type ExampleRow } from "../examples.ts";
 import { BASE, esc } from "../html.ts";
 import { quotedExamples } from "../meanings.ts";
 import { changesHref, errataHref, listHref, listsHref } from "../route.ts";
@@ -372,7 +372,9 @@ export async function renderList(year: number, level: number, d: number, v: numb
     // is unfolded (fillExamples).
     const reads = heads.map((r) => `${r[3]}\u0001${r[4]}`).join("\u0002");
     const ex = latest
-      ? `<div class="lex" data-ci="${ci}" data-hw="${esc(listed.map((r) => r[3]).join("|"))}" data-ids="${listed.map((r) => r[5]).join(",")}" data-reads="${esc(reads)}"${v ? ` data-place="${esc(varietyName(d, v))}"` : ""}></div>`
+      ? `<div class="lex" data-ci="${ci}" data-hw="${esc(listed.map((r) => r[3]).join("|"))}" data-ids="${listed.map((r) => r[5]).join(",")}" data-reads="${esc(reads)}"${
+          v ? ` data-place="${esc(varietyName(d, v))}"` : ""
+        }${varietyName(d, v) ? ` data-at="${esc(varietyName(d, v))}"` : ""}></div>`
       : "";
     out.add(
       categoryName(p.categories[cat] ?? "") || "未分類",
@@ -433,11 +435,14 @@ async function fillExamples(root: HTMLElement, d: number) {
   for (const x of slots) {
     const ci = Number(x.dataset.ci);
     const entry = chunks.get(chunkOf(ci))?.[ci % idx.chunkSize]?.find((e) => e[0] === d);
-    const examples = entry ? [...entry[3], ...quotedExamples(entry)] : [];
+    // As the list's place reads them (the others' wordings on the words' cards), without a ▶ each:
+    // the entry's own reads them through.
+    const own = (entry?.[3] ?? []).map((x): ExampleRow => [x[0], x[1], x[2], undefined, x[3]]);
+    const examples: ExampleRow[] = entry ? [...own, ...quotedExamples(entry)] : [];
     // Split into words, the entry's headwords marked.
     const hanzi = (x.dataset.hw ?? "").split("|").filter(Boolean);
     const ids = (x.dataset.ids ?? "").split(",").map(Number).filter(Boolean);
-    x.innerHTML = examples.length ? examplesHtml(examples, d, hanzi, ids, "list-ex") : "";
+    x.innerHTML = examples.length ? examplesHtml(examples, d, hanzi, ids, "list-ex", "", x.dataset.at) : "";
     // The entry read through: its wordings on this list, then its examples.
     const slot = x.closest("li")?.querySelector<HTMLElement>(".lplay");
     if (slot && entry) {

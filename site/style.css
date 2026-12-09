@@ -3237,3 +3237,80 @@ button.play.failed {
   width: 1.4rem;
   height: 1.4rem;
 }
+
+/*
+ * An example's ▶ before it (one per place where several read it); one read otherwise in some places
+ * (四縣, 饒平) a line per place, what differs shaded. Two columns: the ▶ or place, the text.
+ */
+.ex.rows {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 0.4rem;
+  align-items: baseline;
+}
+.ex.rows .pl {
+  display: contents;
+}
+/* The ▶ centred on the text's first line. */
+.ex.rows .who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem;
+  align-self: start;
+  min-height: 1lh;
+}
+.ex.rows .tag {
+  grid-column: 2;
+  justify-self: start;
+  margin-left: 0;
+}
+.ex.rows .place {
+  font-size: 0.75rem;
+  color: var(--muted);
+  line-height: 1.6rem;
+}
+.ex.rows button.play {
+  margin: 0;
+}
+/* A ▶ named by its place. */
+button.play.lab {
+  width: auto;
+  gap: 0.15rem;
+  padding: 0 0.4rem 0 0.25rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.examples .ex button.play.lab {
+  width: auto;
+}
+button.play.lab svg {
+  flex: none;
+}
+/* A reading's ▶ before it. */
+button.play.before {
+  margin: 0 0.25rem 0 0;
+}
+.ex .pd {
+  background: var(--accent-soft);
+  border-radius: 2px;
+}
+/* On a word's card: what each place reads where the example differs. */
+.word-card .said {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-top: 0.4rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.95rem;
+}
+.word-card .said:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.word-card .said .variety {
+  cursor: default;
+}
