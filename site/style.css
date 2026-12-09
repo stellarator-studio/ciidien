@@ -3265,8 +3265,9 @@ button.tnote::after {
   color: var(--bg);
 }
 
-/* ▶ of a 客委會 recording (site/audio.ts), after a reading or an example: a small speaker, the
-   waves showing while it plays; a recording that did not load is struck out. */
+/* ▶ of a 客委會 recording (site/audio.ts), before a reading or an example: a chip (like the places
+   of .ex.rows .place) with a small speaker in the accent colour, the waves showing while it plays;
+   a recording that did not load is struck out. */
 button.play {
   display: inline-flex;
   align-items: center;
@@ -3278,7 +3279,7 @@ button.play {
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 50%;
-  background: var(--card);
+  background: none;
   color: var(--accent);
   cursor: pointer;
 }
@@ -3316,20 +3317,27 @@ button.play.failed {
 }
 
 /*
- * An example's ▶ before it (one per place where several read it); one read otherwise in some places
- * (四縣, 饒平) a line per place, what differs shaded. Two columns: the ▶ or place, the text.
+ * An example's ▶ (one per place where several read it, and a chip of the places none reads for);
+ * one read otherwise in some places (四縣, 饒平) a line per place, what differs shaded. Two columns,
+ * the ▶ before the text (it comes after it in the page, so `dense` puts it back on its row); on
+ * phones the ▶ floats at the right instead: on the text's last line where there is room, else under it.
  */
 .ex.rows {
   display: grid;
   grid-template-columns: max-content 1fr;
+  grid-auto-flow: row dense;
   column-gap: 0.4rem;
   align-items: baseline;
 }
 .ex.rows .pl {
   display: contents;
 }
+.ex.rows .t {
+  grid-column: 2;
+}
 /* The ▶ centred on the text's first line. */
 .ex.rows .who {
+  grid-column: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3342,10 +3350,33 @@ button.play.failed {
   justify-self: start;
   margin-left: 0;
 }
+@media (max-width: 40rem) {
+  .ex.rows {
+    display: block;
+  }
+  .ex.rows .pl {
+    display: flow-root;
+  }
+  .ex.rows .who {
+    float: right;
+    justify-content: flex-end;
+    margin-left: 0.5rem;
+  }
+}
+/* Places of a line no reading is for: a chip like a ▶ named by its place, without the ▶. */
 .ex.rows .place {
+  display: inline-flex;
+  align-items: center;
+  height: 1.6rem;
+  padding: 0 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
   font-size: 0.75rem;
   color: var(--muted);
-  line-height: 1.6rem;
+  white-space: nowrap;
+}
+.examples .ex.rows .place {
+  height: 1.4rem;
 }
 .ex.rows button.play {
   margin: 0;

@@ -100,6 +100,12 @@ export interface PlaceLine {
 /** The places of a dialect's examples, as exampleParts orders them (src/example-places.ts). */
 const PLACES: Partial<Record<DialectId, string[][]>> = { sixian: [["苗栗"], ["六堆", "美濃"]], raoping: [["新竹"], ["卓蘭"], ["平鎮"]] };
 
+/** The place of dialect `d` an example is read for first (四縣 苗栗, 饒平 新竹); "" for the others. */
+const baseOf = (d: DialectId) => PLACES[d]?.[0]?.[0] ?? "";
+
+/** Whether reader `who` (clipReaders: 苗栗, 六堆或美濃; 新竹, 卓蘭、平鎮 …) reads for `place`. */
+const readsFor = (who: string, place: string, base: string) => (who === base ? place === base : place !== base && who.includes(place));
+
 /**
  * Example `text` of dialect `d` as each place reads it (`splits`: exampleSplits), places reading it
  * alike on one line, each of its `readings` on the line of the place reading it. Undefined for one
@@ -128,11 +134,13 @@ function placeLines(text: string, d: DialectId, splits: number[] | undefined, re
       at += s.length;
     }
   }
-  // Each reading to the line of the place reading it (clipReaders: 四縣 苗栗, 六堆或美濃; 饒平 新竹, 卓蘭、平鎮 …).
-  const base = places[0]![0]!;
+  // Each reading to the line of the places it is read for (readsFor). A group of places the lines put
+  // apart is read as the one whose line is not the base's: 饒平「兜張矮凳仔（凳／凳仔）」, 新竹 and
+  // 平鎮 alike, 卓蘭 otherwise, is read by 新竹 and then by 卓蘭、平鎮 as 卓蘭 says it.
+  const base = baseOf(d);
   for (const r of readings) {
-    const who = r[0];
-    lines.find((l) => (who === base ? l.places.includes(base) : l.places.some((p) => p !== base && who.includes(p))))?.readings.push(r);
+    const theirs = r[0] ? lines.filter((l) => l.places.some((p) => readsFor(r[0], p, base))) : [];
+    (theirs.find((l) => !l.places.includes(base)) ?? theirs[0] ?? lines.find((l) => !l.readings.length) ?? lines.at(-1)!).readings.push(r);
   }
   return lines;
 }
@@ -141,19 +149,42 @@ function placeLines(text: string, d: DialectId, splits: number[] | undefined, re
 const readerName = (who: string, n: number) => who.replace(/[或、]/gu, "・") || `第 ${n + 1} 遍`;
 
 /**
- * The ▶ before a text read as `readings`: one, or where it is read more than once (by more than one
+ * The ▶ of a text read as `readings`: one, or where it is read more than once (by more than one
  * place), one per reading named by its place, so that none plays it twice. Of a line of places
- * (`places`), their names, the button if one reading.
+ * (`places`, `base` the dialect's baseOf), each named by the places of the line it is read for, and
+ * those of the line no reading is for named plainly (饒平 [▶ 新竹] 平鎮: 平鎮's not read).
  */
-function readingsHtml(readings: Reading[], places?: string[]): string {
-  const name = places?.join("・");
-  if (readings.length > 1) return readings.map(([who, clip], n) => playButton([clip], `播放例句（${readerName(who, n)}）`, "", readerName(who, n))).join("");
-  if (!readings.length) return name ? `<span class="place">${esc(name)}</span>` : "";
-  return name ? playButton([readings[0]![1]], `播放例句（${name}）`, "", name) : playButton([readings[0]![1]], "播放例句");
+function readingsHtml(readings: Reading[], places?: string[], base = ""): string {
+  if (!places) {
+    if (readings.length === 1) return playButton([readings[0]![1]], "播放例句");
+    return readings.map(([who, clip], n) => playButton([clip], `播放例句（${readerName(who, n)}）`, "", readerName(who, n))).join("");
+  }
+  const forWhom = (who: string) => (who ? places.filter((p) => readsFor(who, p, base)) : places);
+  const buttons = readings.map(([who, clip], n) => {
+    const ps = forWhom(who);
+    const name = ps.length ? ps.join("・") : readerName(who, n);
+    return playButton([clip], `播放例句（${name}）`, "", name);
+  });
+  const unread = places.filter((p) => !readings.some(([who]) => forWhom(who).includes(p)));
+  return buttons.join("") + (unread.length ? `<span class="place">${esc(unread.join("・"))}</span>` : "");
 }
 
 /**
- * An example's text with its ▶ before it (readingsHtml), `shown` as segmentedHtml; one read
+ * Of an example (as exampleBodyHtml takes it), the reading to play for `place` (a variety's list;
+ * none: the dialect's first place): one read for it on its line (where its line has none, one read
+ * for it elsewhere), else the first.
+ */
+export function placeReading(text: string, d: number, splits: number[] | undefined, readings: Reading[], place?: string): Reading | undefined {
+  if (!place) return readings[0];
+  const dd = dialectId(d) as DialectId;
+  const base = baseOf(dd);
+  const mine = (rs: Reading[]) => rs.find(([who]) => readsFor(who, place, base));
+  const line = placeLines(text, dd, splits, readings)?.find((l) => l.places.includes(place));
+  return (line && (mine(line.readings) ?? line.readings[0])) ?? mine(readings) ?? readings[0];
+}
+
+/**
+ * An example's text with its ▶ (readingsHtml; after it in the page: before it on wide screens, at its right on phones), `shown` as segmentedHtml; one read
  * otherwise in some places (`splits`) a line per place, what differs marked; or only the line of
  * `place` (a variety's list), what differs marked as well. [HTML, class of its paragraph].
  */
@@ -165,13 +196,14 @@ export function exampleBodyHtml(
   shown: (text: string, diffs?: Diff[]) => string,
   place?: string,
 ): [string, string] {
-  const lines = placeLines(text, dialectId(d) as DialectId, splits, readings);
+  const dd = dialectId(d) as DialectId;
+  const lines = placeLines(text, dd, splits, readings);
   const mine = place ? lines?.find((l) => l.places.includes(place)) : undefined;
   if (mine) return mine.readings.length ? [`${readingsHtml(mine.readings)}${shown(mine.text, mine.diffs)}`, ""] : [shown(mine.text, mine.diffs), ""];
   const rows = lines ?? [{ places: undefined, text, diffs: [], readings }];
-  const cells = rows.map((l) => readingsHtml(l.readings, l.places));
+  const cells = rows.map((l) => readingsHtml(l.readings, l.places, baseOf(dd)));
   if (!cells.some(Boolean)) return [shown(text), ""];
-  return [rows.map((l, k) => `<span class="pl"><span class="who">${cells[k]}</span><span class="t">${shown(l.text, l.diffs)}</span></span>`).join(""), "rows"];
+  return [rows.map((l, k) => `<span class="pl"><span class="t">${shown(l.text, l.diffs)}</span><span class="who">${cells[k]}</span></span>`).join(""), "rows"];
 }
 
 /** An example as listed: [text, translation, tag, each time it is read, its splits (SiteExampleRow)]. */
@@ -179,7 +211,7 @@ export type ExampleRow = [string, string, string, Reading[]?, number[]?];
 
 /**
  * Examples (ExampleRow) of dialect `d` in a list, split into words: the hanzi `hanzi`
- * (the word or headwords shown) marked, their words `self` not linked; their recordings before them
+ * (the word or headwords shown) marked, their words `self` not linked; their recordings beside them
  * (exampleBodyHtml); of `place`, only as read there. A translation the same as the text is left out.
  */
 export function examplesHtml(examples: ExampleRow[], d: number, hanzi: string[], self: number[], cls: string, attrs = "", place?: string): string {
