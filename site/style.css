@@ -694,6 +694,10 @@ button.share svg {
   display: block;
   color: var(--muted);
 }
+/* A variant writing (異寫) in use now: on a line of its own too, not muted. */
+.readings .wdcol .form.old.variant {
+  color: var(--fg);
+}
 .badge.old {
   margin-right: 0.25rem;
   padding: 0 0.3rem;
@@ -1331,6 +1335,10 @@ a.fh {
 .wordlist .hw.syn {
   font-size: 1rem;
   margin: 0 0.35rem 0 0;
+}
+/* A variant writing (否性地（歹性地）) has no reading after it. */
+.wordlist .hw.syn.variant {
+  margin-right: 0;
 }
 .wordlist .syns .fp {
   margin-right: 0;

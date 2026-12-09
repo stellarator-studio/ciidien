@@ -77,6 +77,10 @@ export const oldHanziItem = (hanzi: string, year: number, c: string, another = f
       : `<span class="badge old" title="以前的詞表寫法不同、讀音相同（更改用字）；不另立詞條">舊用字</span>`
   }<span class="old-hz">${esc(hanzi)}</span> <span class="old-note">${another ? `${year} 年度` : changedYear(year, c)}</span>`;
 
+/** A variant writing of a word (異寫), after its chip: 「[異寫] 歹性地」. */
+export const variantItem = (hanzi: string) =>
+  `<span class="badge old" title="詞表在（）裡並列的另一種寫法，讀音相同；不另立詞條">異寫</span><span class="old-hz">${esc(hanzi)}</span>`;
+
 /** Buttons or links of a dialect's places joined, the dialect's name under them. */
 export const chipGroup = (name: string, items: string[]) =>
   `<div class="chip-group" role="group" aria-label="${esc(name)}"><div class="cg-btns">${items.join("")}</div><span class="cg-name">${esc(name)}</span></div>`;

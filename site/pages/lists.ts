@@ -344,14 +344,19 @@ export async function renderList(year: number, level: number, d: number, v: numb
     if (!heads.length) return;
     const word = (h: string, id: number, cls = "hw") => {
       const now = wordsById.get(id);
-      const tip = now && now[1] !== h ? ` title="${idx.year} 年度寫作「${esc(now[1])}」"` : "";
+      // The latest list's 「否性地（歹性地）」: the variant writing (異寫) links to the word.
+      const tip = now && now[1] !== h ? ` title="${latest ? `「${esc(now[1])}」的異寫` : `${idx.year} 年度寫作「${esc(now[1])}」`}"` : "";
       return now ? wordLink(id, h, cls, tip) : wordLink(undefined, h, `${cls} gone`, ` title="${idx.year} 年度已不在詞表上"`);
     };
     // Wordings in （） beside the headword (屁（屁卵）) or the local variety's wordings (【跌撇（毋見撇）】),
     // as the list writes them.
     const syns = listSynonyms(p, ci, d, v);
+    // A variant writing (異寫) is the word of a headword beside it, read the same: no reading of its own, as the list has it.
+    const headIds = new Set(heads.map((r) => r[5]));
     const synHtml = syns.length
-      ? `<span class="syns">（${syns.map(([, , , h, pinyin, id]) => `${word(h, id, "hw syn")}${pinyinHtml(pinyin, d, local ? varietyName(d, v) : "")}`).join("、")}）</span>`
+      ? `<span class="syns">（${syns
+          .map(([, , , h, pinyin, id]) => (headIds.has(id) ? word(h, id, "hw syn variant") : `${word(h, id, "hw syn")}${pinyinHtml(pinyin, d, local ? varietyName(d, v) : "")}`))
+          .join("、")}）</span>`
       : "";
     const hw =
       heads

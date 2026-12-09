@@ -85,14 +85,17 @@ describe("parseForms — patterns found in the 115 data", () => {
     expect(parseForms("dabu", "照顧", "zheuˋguˋ")).toEqual({ forms: [{ hanzi: "照顧", pinyin: "zheuˋ guˋ" }], issues: [] });
   });
 
-  it("synonyms without a reading of their own are variant characters", () => {
+  it("synonyms without a reading of their own are variant writings of the head (異寫)", () => {
     expect(parseForms("sixian", "乳（奶）", "nen")).toEqual({
       forms: [
         { hanzi: "乳", pinyin: "nen" },
-        { hanzi: "奶", pinyin: "nen", synonym: true },
+        { hanzi: "奶", pinyin: "nen", synonym: true, variantOf: "乳" },
       ],
       issues: [],
     });
+    expect(parseForms("zhaoan", "否性地（歹性地）", "painn^ sin^ ti").forms[1]).toEqual({ hanzi: "歹性地", pinyin: "painn^ sin^ ti", synonym: true, variantOf: "否性地" });
+    // With a reading of its own, another wording.
+    expect(parseForms("sixian", "屁（屁卵）", "pi (pi lonˋ)").forms[1]).toEqual({ hanzi: "屁卵", pinyin: "pi lonˋ", synonym: true });
   });
 
   it("parentheses with no headword synonym are alternative readings", () => {

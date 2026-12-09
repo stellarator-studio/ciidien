@@ -80,12 +80,16 @@ export function stayed(from: ListPlace, to: ListPlace): boolean {
  * One written form of an entry.
  * - `variety` absent: the dialect's base variety (四縣 = 北四縣, 饒平 = 新竹).
  * - `synonym`: an alternative wording given in （）.
+ * - `variantOf`: a synonym that is the same word written otherwise (異寫): the source gives it no
+ *   reading of its own, so it reads as the form it is beside, whose hanzi this is (否性地（歹性地）
+ *   painn^ sin^ ti: 歹性地 is 否性地's). Not a word of its own.
  */
 export interface Form {
   hanzi: string;
   pinyin: string;
   variety?: string;
   synonym?: boolean;
+  variantOf?: string;
 }
 
 export interface Example {

@@ -29,7 +29,7 @@ export interface Hit {
   level: number;
   score: number;
   via: "headword" | "variant" | "old" | "pinyin" | "gloss";
-  /** for `old`: the earlier hanzi that matched */
+  /** for `old`: the earlier hanzi that matched; for `variant`: the other wording that did */
   old?: string;
   /** found by the query as written now (Searcher's `rewrite`): 鼻公 for 濞公 */
   rewritten?: string;
@@ -118,7 +118,7 @@ function searchAll(items: Indexed[], query: string, levels: Set<number>, dialect
       for (const [d, alt] of it.w[4]) {
         if (!okDialect(d)) continue;
         const s = alt === q ? 1 : alt.startsWith(q) ? 2.5 : alt.includes(q) ? 3.5 : Infinity;
-        if (s < score) [score, via] = [s, "variant"];
+        if (s < score) [score, via, oldHit] = [s, "variant", alt];
       }
       // Earlier hanzi of the headword (濞 for 鼻): just after its other wordings.
       for (const [d, old] of it.old) {
@@ -132,7 +132,7 @@ function searchAll(items: Indexed[], query: string, levels: Set<number>, dialect
       }
     }
     if (score < Infinity) {
-      hits.push({ word: it.w, level: it.level, score, via, ...(via === "old" ? { old: oldHit } : {}) });
+      hits.push({ word: it.w, level: it.level, score, via, ...(via === "old" || via === "variant" ? { old: oldHit } : {}) });
       matched.push(it);
     }
   }

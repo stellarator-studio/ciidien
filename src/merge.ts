@@ -4,7 +4,8 @@
  * - Concept: entries of one year with the same (level, code) — the same meaning in every dialect.
  * - Word: within a concept, one written form (hanzi) and every dialect that has it:
  *   as main headword, as another wording of the entry (（）synonym, 【】local wording),
- *   or named only in the gloss (亦可說「…」). Only main headwords are on the certified
+ *   or named only in the gloss (亦可說「…」). A variant writing in （） (異寫, Form.variantOf) is
+ *   no word of its own: it is the one it is beside. Only main headwords are on the certified
  *   word list; the other words carry no level or category of their own.
  *
  * Word IDs (data/ids.tsv) are keyed by `wordKey`.
@@ -80,7 +81,8 @@ export function groupConcepts(entries: Entry[]): Concept[] {
     for (const e of list) add(word(headHanzi(e)).dialects, e.dialect);
     for (const e of list) {
       const head = headHanzi(e);
-      for (const f of e.forms) if (f.hanzi !== head && hanziLength(f.hanzi) > 0) add(word(f.hanzi).alternates, e.dialect);
+      // A variant writing (異寫, Form.variantOf) is the word it is beside, not a word of its own.
+      for (const f of e.forms) if (f.hanzi !== head && !f.variantOf && hanziLength(f.hanzi) > 0) add(word(f.hanzi).alternates, e.dialect);
     }
     for (const e of list) {
       const known = new Set(e.forms.map((f) => f.hanzi));

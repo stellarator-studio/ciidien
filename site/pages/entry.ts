@@ -23,6 +23,7 @@ import {
   roleIn,
   synonymHeads,
   varietyHeads,
+  variantsOf,
   varietyName,
   wordsByConcept,
   wordsByHanzi,
@@ -35,7 +36,7 @@ import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
 import { hanziNote } from "../../src/hanzi-notes.ts";
 import { byMeaning, meaningAs, meaningKey, meaningOf, quotedExamples, wordingsOf, wordsDiffer } from "../meanings.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
-import { app, baseVariety, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, selectTab, SEP, shownTags, showStatus, varietyTag, wordLink } from "../ui.ts";
+import { app, baseVariety, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, selectTab, SEP, shownTags, showStatus, variantItem, varietyTag, wordLink } from "../ui.ts";
 import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { timelineHtml } from "../timeline.ts";
 import { showView } from "../views.ts";
@@ -89,7 +90,8 @@ function wordingGroups(cis: number[], d: number, forms: SiteForm[], wordHanzi: s
   const base = baseVariety(d, forms);
   const ws = new Map<string, { f: SiteForm; tags: Set<string>; plain: boolean }>();
   for (const f of forms) {
-    if (f[0] === wordHanzi || (!mains && !f[2] && !f[3])) continue;
+    // Variant writings (異寫) are with the word they are written for (variantWordingsHtml).
+    if (f[0] === wordHanzi || f[3] === 2 || (!mains && !f[2] && !f[3])) continue;
     const x = getOr(ws, f[0], () => ({ f, tags: new Set<string>(), plain: false }));
     // One only the gloss names (wordingsOf) is the dialect's, not its base variety's.
     const v = f[2] || (f[1] && base);
@@ -124,6 +126,12 @@ function wordingsHtml(groups: WordingGroup[]): string {
   const items = [...groups.filter((g) => !g.tagged), ...groups.filter((g) => g.tagged)].flatMap((g) => g.items);
   // The separator inside the wording before it, so a line never starts with it.
   return items.map((x, i) => `<span class="form">${x}${i < items.length - 1 ? SEP : ""}</span>`).join("");
+}
+
+/** The variant writings (異寫) of word `x` in dialect `d`'s lists, among its other wordings: 「[異寫] 歹性地」. */
+function variantWordingsHtml(x: IndexWord, d: number): string {
+  const hanzi = [...new Set((variantsOf.get(x[0]) ?? []).filter(([, vd]) => vd === d).map(([, , , h]) => h))];
+  return hanzi.map((h) => `<span class="form old variant">${variantItem(h)}</span>`).join("");
 }
 
 /**
@@ -182,7 +190,7 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
     `${wordingsHtml([
       ...wordingGroups(cis, d, forms, wordHanzi, false, recs),
       ...wordingGroups(cis, d, more.filter((f) => !forms.some((g) => g[0] === f[0])), wordHanzi),
-    ])}${oldWordingsHtml(x, d)}`,
+    ])}${variantWordingsHtml(x, d)}${oldWordingsHtml(x, d)}`,
   );
 }
 
@@ -195,7 +203,7 @@ function alternateRow(cis: number[], d: number, forms: SiteForm[], entryForms: S
   const base = baseVariety(d, entryForms);
   const tag = (v: string) => (v || base ? varietyTag(v || base) : "");
   const html = forms.map((f) => `<span class="form">${tag(f[2])}${readingHtml(f, d, recs)}</span>`).join(SEP);
-  return readingRow(d, [html], wordingsHtml(wordingGroups(cis, d, entryForms, x[1], true, recs)) + oldWordingsHtml(x, d));
+  return readingRow(d, [html], wordingsHtml(wordingGroups(cis, d, entryForms, x[1], true, recs)) + variantWordingsHtml(x, d) + oldWordingsHtml(x, d));
 }
 
 const mentionedRow = (ds: number[]) => `<li class="mentioned">${ds.map(dialectName).join("、")}的詞義說明提到這個說法，原資料沒有標音。</li>`;

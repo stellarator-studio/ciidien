@@ -18,6 +18,7 @@ import {
   SUPPLEMENT_NAME,
   UNLEVELED_NAME,
   UNLEVELED_TITLE,
+  variantsOf,
   wordsById,
 } from "../data.ts";
 import { dialectsOfBits, searchExamples, type ExampleHit } from "../example-search.ts";
@@ -217,6 +218,9 @@ function filterLabel(ds: Set<number>, lv: Set<number>, vm: Map<number, Set<numbe
   label($<HTMLButtonElement>('.pick[data-pick="lv"]'), levels, "全部級別", "級別");
 }
 
+/** Whether `hanzi` is a variant writing (異寫) of word `id`. */
+const isVariant = (id: number, hanzi: string | undefined) => (variantsOf.get(id) ?? []).some(([, , , h]) => h === hanzi);
+
 /** A result: the word, its levels and parts of speech or how it was found, its readings and gloss. */
 function resultHtml({ word: w, via, old, rewritten }: Hit, ds: Set<number>, vm: Map<number, Set<number>>): string {
   const levels = levelsIn(w, new Set());
@@ -225,7 +229,9 @@ function resultHtml({ word: w, via, old, rewritten }: Hit, ds: Set<number>, vm: 
     : via === "old"
       ? `<span class="via" title="${esc(`「${w[1]}」以前的寫法`)}">舊用字「${esc(old ?? "")}」</span>`
       : via === "variant"
-        ? `<span class="via">其他說法符合</span>`
+        ? isVariant(w[0], old)
+          ? `<span class="via" title="${esc(`「${w[1]}」的另一種寫法`)}">異寫「${esc(old ?? "")}」</span>`
+          : `<span class="via">其他說法符合</span>`
         : certified(w)
           ? ""
           : `<span class="via">${w[3].length ? "其他說法" : "見於詞義說明"}</span>`;

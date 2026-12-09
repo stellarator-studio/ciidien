@@ -68,6 +68,7 @@ import type {
   Snapshot,
   SplitInto,
   SynonymRow,
+  VariantRow,
   VarietyRow,
   YearChanges,
   YearLists,
@@ -175,6 +176,7 @@ const indexConcepts: IndexConcept[] = [];
 const words: IndexWord[] = [];
 const varietyRows: VarietyRow[] = [];
 const synonymRows: SynonymRow[] = [];
+const variantRows: VariantRow[] = [];
 const chunks: DetailChunk[] = [];
 const historyChunks: HistoryChunk[] = [];
 /** "concept|text|translation|tag" → the example, the dialects using it added up */
@@ -236,7 +238,7 @@ function varietyForms(e: Entry, v: Variety): Form[] {
 function baseSynonyms(e: Entry): Form[] {
   if (varietyOnly(e)) return [];
   const seen = new Set([headHanzi(e)]);
-  return e.forms.filter((f) => f.synonym && !f.variety && !seen.has(f.hanzi) && seen.add(f.hanzi));
+  return e.forms.filter((f) => f.synonym && !f.variantOf && !f.variety && !seen.has(f.hanzi) && seen.add(f.hanzi));
 }
 
 /**
@@ -248,7 +250,16 @@ function varietySynonyms(e: Entry, v: Variety): Form[] {
   const mine = e.forms.filter((f) => f.variety && v.forms.includes(f.variety));
   const seen = new Set(mine.filter((f) => !f.synonym).map((f) => f.hanzi));
   if (!seen.size) return [];
-  return mine.filter((f) => f.synonym && !seen.has(f.hanzi) && seen.add(f.hanzi));
+  return mine.filter((f) => f.synonym && !f.variantOf && !seen.has(f.hanzi) && seen.add(f.hanzi));
+}
+
+/**
+ * The variant writings in （） (異寫) beside the entry's wordings on list `v` (0 = the dialect's base
+ * list): those of its forms of no variety, or of the variety's.
+ */
+function variantsOf(e: Entry, v: number): Form[] {
+  const vs = VARIETIES[e.dialect] ?? [];
+  return e.forms.filter((f) => f.variantOf && (v ? !!f.variety && vs[v]!.forms.includes(f.variety) : !f.variety));
 }
 
 concepts.forEach((c, ci) => {
@@ -320,11 +331,23 @@ concepts.forEach((c, ci) => {
       if (vi) for (const f of varietySynonyms(e, v)) add(1 << vi, f);
     });
     synonymRows.push(...rows);
+    // Variant writings beside them (否性地（歹性地）): the word they are beside.
+    const variants: VariantRow[] = [];
+    (VARIETIES[e.dialect] ?? [undefined]).forEach((_, vi) => {
+      for (const f of variantsOf(e, vi)) {
+        const id = ids.get(wordKey(c.key, f.variantOf!));
+        if (id === undefined) throw new Error(`no ID for ${wordKey(c.key, f.variantOf!)}, which ${f.hanzi} is a variant writing of`);
+        const same = variants.find((r) => r[3] === id && r[4] === f.hanzi);
+        if (same) same[2] |= 1 << vi;
+        else variants.push([ci, di, 1 << vi, id, f.hanzi]);
+      }
+    });
+    variantRows.push(...variants);
   }
   const detail: DetailEntry[] = c.entries.map((e) => {
     const d: DetailEntry = [
       dIdx.get(e.dialect)!,
-      e.forms.map((f) => [f.hanzi, f.pinyin, f.variety ?? "", f.synonym ? 1 : 0]),
+      e.forms.map((f) => [f.hanzi, f.pinyin, f.variety ?? "", f.variantOf ? 2 : f.synonym ? 1 : 0]),
       e.gloss,
       siteExamples(e),
       e.pos,
@@ -399,6 +422,7 @@ for (const from of sameWord.keys()) {
 words.splice(0, words.length, ...words.filter((w) => !sameWord.has(w[0])));
 for (const r of varietyRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
 for (const r of synonymRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
+for (const r of variantRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
 for (const w of words) if (w[7]?.length === 0 && !w[8]) w.length = w[6]?.length ? 7 : 6;
 for (const list of errata.values()) for (const e of list) if (e[9]) e[9] = finalTarget(e[9]);
 
@@ -807,6 +831,7 @@ const index: SiteIndex = {
   ) as Record<number, Variety[]>,
   varietyRows,
   synonymRows,
+  variants: variantRows,
   extraWords,
   cuts,
   homographs,

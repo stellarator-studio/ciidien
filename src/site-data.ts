@@ -5,7 +5,10 @@
  */
 import type { DialectId, Variety } from "./model.ts";
 
-/** [hanzi, pinyin, variety ("" = base), synonym (1/0)] */
+/**
+ * [hanzi, pinyin, variety ("" = base), synonym: 0 = no, 1 = a wording in （）, 2 = a variant writing in （）
+ * of the form it is beside (異寫, model.ts Form.variantOf)]
+ */
 export type SiteForm = [string, string, string, number];
 
 /**
@@ -61,6 +64,14 @@ export type VarietyRow = [number, number, number, number, string, number];
  * headword, so a certified word of the dialect at the concept's level.
  */
 export type SynonymRow = [number, number, number, number, string];
+
+/**
+ * A variant writing in （） beside a wording on a list (詔安「否性地（歹性地）」: 歹性地), the same word
+ * written otherwise (model.ts Form.variantOf): [concept index, dialect index, lists (bits as in
+ * SynonymRow), word ID of the wording it is beside, hanzi]. No word of its own; found by search as
+ * the word's, shown beside it on the lists.
+ */
+export type VariantRow = [number, number, number, number, string];
 
 /**
  * A word added by this site, not on the word lists, for words the examples use (data/mapping/
@@ -140,6 +151,8 @@ export interface SiteIndex {
   varietyRows: VarietyRow[];
   /** wordings in （） beside the headwords of the dialects and local varieties, in concept order */
   synonymRows: SynonymRow[];
+  /** variant writings in （） beside the wordings of the lists (VariantRow), in concept order */
+  variants: VariantRow[];
   /** words added by this site (ExtraWord) */
   extraWords: ExtraWord[];
   /** phrases split in a set way, pieces divided by "|" (data/mapping/segmentation.tsv); without "|", a listed word every dialect's text may use */
