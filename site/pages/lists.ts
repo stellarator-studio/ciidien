@@ -1,6 +1,7 @@
 /** The 詞表 pages: the overview of a year's lists (/lists) and one list (/list/…). */
 import { getOr } from "../../src/collections.ts";
 import { categoryName } from "../../src/model.ts";
+import type { DetailEntry } from "../../src/site-data.ts";
 import {
   certified,
   changeYears,
@@ -32,8 +33,8 @@ import {
   type ListRow,
   type YearListsData,
 } from "../data.ts";
-import { entryPlay, playButton } from "../audio.ts";
-import { examplesHtml, type ExampleRow } from "../examples.ts";
+import { clipsOf, exampleReadings, playButton, recordingsOf, type Clip } from "../audio.ts";
+import { examplesHtml, placeReading, type ExampleRow } from "../examples.ts";
 import { BASE, esc, wordHref } from "../html.ts";
 import { quotedExamples } from "../meanings.ts";
 import { changesHref, errataHref, learnHref, listHref, listsHref } from "../route.ts";
@@ -488,6 +489,21 @@ function otherPlacesHtml(p: YearListsData, ci: number, d: number, v: number, sho
     .join("")}</span>`;
 }
 
+/**
+ * A list entry read through: the readings of its wordings on the list (`wordings` [hanzi, pinyin]),
+ * then each example as read for `place` (a local variety's name; none = the dialect's first place:
+ * 四縣 苗栗, 饒平 新竹; examples.ts placeReading). [clips, name of its ▶], undefined without clips.
+ */
+function entryPlay(ci: number, e: DetailEntry, wordings: [string, string][], place?: string): [Clip[], string] | undefined {
+  const recs = recordingsOf([[ci, e]]);
+  const words = [...new Set(wordings.flatMap(([h, p]) => clipsOf(recs, h, p)))];
+  const examples = e[3].flatMap(([text, , , splits], i) => placeReading(text, e[0], splits, exampleReadings(ci, e, i), place)?.[1] ?? []);
+  const clips = [...words, ...examples];
+  if (!clips.length) return undefined;
+  const what = words.length && examples.length ? "詞彙和例句" : words.length ? "詞彙" : "例句";
+  return [clips, `播放${what}${place ? `（${place}）` : ""}`];
+}
+
 /** The examples (with translations) of dialect d's entries in an unfolded category of a list, split into words. */
 async function fillExamples(root: HTMLElement, d: number) {
   const slots = [...root.querySelectorAll<HTMLElement>(".lex[data-ci]:not([data-done])")];
@@ -520,7 +536,7 @@ async function fillExamples(root: HTMLElement, d: number) {
       const play = entryPlay(ci, entry, reads, x.dataset.place);
       // On the 學習 page, how often it was listened to in it.
       const heard = Number(x.closest<HTMLElement>("li")?.dataset.heard ?? 0);
-      slot.innerHTML = play ? playButton(play.clips, play.label, "", heard ? String(heard) : "") : "";
+      slot.innerHTML = play ? playButton(...play, "", heard ? String(heard) : "") : "";
     }
   }
 }

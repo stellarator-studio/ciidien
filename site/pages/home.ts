@@ -19,16 +19,19 @@ const TRY: [string, string, boolean][] = [
 const TIPS = [
   "拼音不用打聲調，音節之間空一格：<code>fad seu</code>。",
   "例句的詞可以點：滑鼠停在詞上（手機點一下）浮出讀音和詞義，再點一次開詞條。",
-  "搜尋框旁的聲調按鈕切換調型符號或調值數字，也可標出連讀變調。",
+  "詞條頁的讀音、例句旁按 ▶ 聽客委會的錄音；四縣、饒平依地方各念一遍的例句，每個地方各有一個鈕。",
+  `<a href="${BASE}learn">「學習」頁</a>選一個腔調或地方，依級別一條條聽、打勾，記下學過的詞條。`,
+  `搜尋框旁的聲調按鈕切換調型符號或調值數字，也可標出連讀變調；<a href="${BASE}settings">「設定」頁</a>也能改。`,
   "腔調、級別篩選會記住，搜尋結果和今日詞彙都照它挑；四縣、饒平還可以選地方（六堆、卓蘭…）。",
   "例句搜尋可以找句型，「…」代表中間的 1 到 12 個字，例如「緊…緊」。",
   "手機瀏覽器「加到主畫面」可以當 App 用，有新版時開啟就會自動更新。",
-  `沒有網路也能查：先到<a href="${BASE}about">「關於」頁</a>下載全部資料。`,
+  `開過本站之後，沒有網路也能搜尋詞彙；要所有內容都能離線使用，先到<a href="${BASE}settings">「設定」頁</a>下載全部資料。`,
 ];
 
 /**
  * How right each part is, as far as it was checked: samples of December 2026 (115's data) read by an
- * AI against the 華語 translations, not by a speaker.
+ * AI against the 華語 translations, not by a speaker; the recordings' cuts against the 客委會's own
+ * per-word recordings, and by ear (.work/notes/audio.md).
  */
 const ACCURACY: [string, string, string][] = [
   ["詞目、拼音、詞義、例句", "未逐條核對", `由程式從客委會原始檔轉錄，發現的原檔錯誤更正後列在<a href="${BASE}errata">勘誤表</a>`],
@@ -36,6 +39,7 @@ const ACCURACY: [string, string, string][] = [
   ["例句的詞連到哪個詞條", "同形詞約 90%", "抽 200 個有同形詞的詞（「落」有落下、幢、疊…），約 18 個連錯；這種詞占例句用詞的 19%，其他的詞寫法只有一個詞條"],
   ["歷年詞條的承接、合併、分割", "約 99%", "編號或寫法變過的抽 160 筆，1 筆可疑（已修正）；編號和寫法都沒變的沒有抽查"],
   ["歷年用字", "約 99%", "約 900 筆全部和歷年讀音比對，拿掉 10 筆換了說法的；還有約 5 筆讀音前後不一，無法確定是不是改字"],
+  ["錄音切段", "約 99%", "原始音檔每檔依序念約十個詞，由程式依停頓切成每個讀音、每句例句；念兩個以上讀音的 9,038 個詞和客委會的逐詞錄音比對，99.7% 切對；例句只抽聽過"],
   ["跨腔合併、單字讀音分組、連讀變調、音韻", "未驗證", "由程式依規則推得；聲韻和變調規則依客委會詞彙書前的說明"],
 ];
 
@@ -104,14 +108,14 @@ export function renderHome(box: HTMLElement, ds: Set<number>, lv: Set<number>, s
   const counts = DAILY_COUNTS.map((c) => `<button type="button" data-n="${c}" aria-pressed="${c === n}">${c}</button>`).join("");
   box.innerHTML = `
     <section class="home-intro">
-      <p>整理客家委員會 ${esc(yearRange())} 年度客語能力認證基本詞彙：四縣、海陸、大埔、饒平、詔安五腔的讀音、詞義、例句對照，和歷年詞表的異動。</p>
+      <p>整理客家委員會 ${esc(yearRange())} 年度客語能力認證基本詞彙：四縣、海陸、大埔、饒平、詔安五腔的讀音、詞義、例句對照，客委會的錄音，和歷年詞表的異動。</p>
     </section>
     <aside class="callout" aria-label="使用前請注意">
       <p><b>請小心使用：</b>本站內容由程式整理，沒有經過客語專家驗證，可能有錯。準備考試、教學或引用前，請核對<a href="${DOWNLOAD_PAGE}">客委會原始檔案</a>。</p>
       <details>
         <summary>各項內容的準確度</summary>
         <dl>${ACCURACY.map(([what, rate, how]) => `<div><dt>${what}</dt><dd><b>${rate}</b>${how}</dd></div>`).join("")}</dl>
-        <p>比例是 2026 年 12 月由 AI 對照華語翻譯抽樣判讀的估計，樣本小，也沒有經過客語使用者確認，只供參考。</p>
+        <p>錄音以外的比例是 2026 年 12 月由 AI 對照華語翻譯抽樣判讀的估計，樣本小，也沒有經過客語使用者確認，只供參考。</p>
       </details>
     </aside>
     <section class="home-tips"><h2>小技巧</h2>
