@@ -723,7 +723,14 @@ button.share svg {
   padding: 0;
 }
 .char-changes > li {
-  padding: 0.3rem 0;
+  padding: 0.4rem 0;
+}
+.char-changes > li + li {
+  border-top: 1px solid var(--line);
+}
+/* A variant writing (異寫) after the word: 乳（奶）. */
+.charpage .vw {
+  font-weight: 400;
 }
 .char-changes .chp {
   margin: 0;
@@ -2505,6 +2512,19 @@ sup.sd.num {
   margin-left: 0.5rem;
   font-size: 0.9rem;
   color: var(--muted);
+}
+/* 異寫: the hanzi instead, after the word's, in （）, as the lists write them. */
+.variant-list .bc {
+  width: auto;
+  min-width: 2.2rem;
+  white-space: nowrap;
+}
+.variant-list .var-of {
+  font-size: 1.2rem;
+  color: var(--muted);
+}
+.variant-list .var-hz {
+  margin-right: 0.4rem;
 }
 .prov-list .prs {
   display: flex;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hanziGroups } from "../site/hanzi-years.ts";
+import { hanziGroups, variantHanzi } from "../site/hanzi-years.ts";
 import type { HanziYear } from "../src/site-data.ts";
 
 const row = (y: number, from: string, to: string, n: number): HanziYear => [y, from, to, Array.from({ length: n }, (_, i) => [i + 1, from, to, [0]])];
@@ -30,5 +30,14 @@ describe("hanziGroups", () => {
   it("only the group of a hanzi", () => {
     expect(names(hanziGroups(rows, "拷"))).toEqual([["拷→剾", "剮→剾"]]);
     expect(hanziGroups(rows, "水")).toEqual([]);
+  });
+});
+
+describe("variantHanzi", () => {
+  it("gives the hanzi a variant writing has instead, each once", () => {
+    expect(variantHanzi("否性地", "歹性地")).toEqual(["否", "歹"]);
+    expect(variantHanzi("燥燥", "焦焦")).toEqual(["燥", "焦"]);
+    expect(variantHanzi("阿腦", "安哢")).toEqual(["阿腦", "安哢"]);
+    expect(variantHanzi("長絡絡", "長軂軂")).toEqual(["絡", "軂"]);
   });
 });
