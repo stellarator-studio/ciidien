@@ -40,6 +40,7 @@ import { app, baseVariety, levelBadge, levelChip, loadForPage, oldHanziItem, pin
 import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { timelineHtml } from "../timeline.ts";
 import { showView } from "../views.ts";
+import { hanziLength, pinyinAlternatives } from "../../src/notation.ts";
 import { clipsOf, exampleReadings, playButton, recordingsOf, type Recordings } from "../audio.ts";
 import { drawInBatches, exampleHitHtml } from "./search.ts";
 import { charLinks } from "./sounds.ts";
@@ -149,9 +150,25 @@ function oldWordingsHtml(x: IndexWord, d: number): string {
     .join("");
 }
 
-/** A form's reading, after a ▶ playing it from the 客委會 recordings `recs` when they have it. */
+/** Most readings a form's 「/」 is split into (pienˋ/penˋ ngiˋ: two); more stay as written. */
+const MAX_SPLIT = 4;
+
+/**
+ * A form's reading, after a ▶ playing it from the 客委會 recordings `recs` when they have it. One
+ * with alternatives (便宜大碗 詔安 pienˋ/penˋ ngiˋ tai bban^) is each of them, the syllables of the
+ * later ones the first has as well greyed (penˋ ngiˋ tai bban^).
+ */
 function readingHtml(f: SiteForm, d: number, recs?: Recordings, variety = f[2]): string {
-  return `${playButton(clipsOf(recs, f[0], f[1]), `播放「${f[0]}」${f[1]}`, "before")}${pinyinHtml(f[1], d, variety)}`;
+  const one = (p: string, dim: number[] = []) => `${playButton(clipsOf(recs, f[0], p), `播放「${f[0]}」${p}`, "before")}${pinyinHtml(p, d, variety, dim)}`;
+  const alts = f[1].includes("/") ? pinyinAlternatives(f[1], hanziLength(f[0])) : [];
+  if (alts.length < 2 || alts.length > MAX_SPLIT) return one(f[1]);
+  const first = alts[0]!.split(" ");
+  return alts
+    .map((p, k) => {
+      const ss = p.split(" ");
+      return `<span class="rd-alt">${one(p, k && ss.length === first.length ? ss.flatMap((x, i) => (x === first[i] ? [i] : [])) : [])}</span>`;
+    })
+    .join(SEP);
 }
 
 /** One row of 各腔對照: the dialect, the word's readings (發音), the other wordings (其他說法). */
@@ -351,7 +368,7 @@ function sameFormHtml(w: IndexWord): string {
 
 /** A link looking the word up in 哈客網路學院's 客語辭典. */
 const dictionaryLink = (hz: string) =>
-  `<p class="ext-links"><a href="https://elearning.hakka.gov.tw/hakka/dictionary?keyword=${encodeURIComponent(hz)}" target="_blank" rel="noopener">在哈客網辭典查「${esc(hz)}」↗</a></p>`;
+  `<p class="ext-links"><a href="https://elearning.hakka.gov.tw/hakka/dictionary?keyword=${encodeURIComponent(hz)}" target="_blank" rel="noopener" title="${esc(`在哈客網路學院的客語辭典查「${hz}」`)}">哈客網辭典 ↗</a></p>`;
 
 /** Level, local list, category and part of speech of a certified word; whose other wording it is otherwise. */
 function metaHtml(w: IndexWord, cis: number[]): string {

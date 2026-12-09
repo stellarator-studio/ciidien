@@ -3296,6 +3296,13 @@ button.play.before {
   background: var(--accent-soft);
   border-radius: 2px;
 }
+/* A reading split at its 「/」 (pienˋ/penˋ ngiˋ): each whole, the syllables a later one repeats greyed. */
+.rd-alt {
+  white-space: nowrap;
+}
+.fp .rep {
+  color: var(--muted);
+}
 /* On a word's card: what each place reads where the example differs. */
 .word-card .said {
   display: flex;

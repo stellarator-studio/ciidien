@@ -50,50 +50,59 @@ function placeTag(dialect: DialectId, names: string[]): string {
 }
 
 /**
- * A reading's HTML (no wrapper) in dialect `dialect`, variety `variety` ("" = the base). Of several
- * places (「卓蘭、平鎮」) whose 連讀變調 differs, the reading of each after its tag (`split`): the tag
- * of them all before the reading is then hidden (style.css).
+ * A reading's HTML (no wrapper) in dialect `dialect`, variety `variety` ("" = the base), its
+ * syllables `dim` (by number) greyed. Of several places (「卓蘭、平鎮」) whose 連讀變調 differs, the
+ * reading of each after its tag (`split`): the tag of them all before the reading is then hidden
+ * (style.css).
  */
-function pinyinInner(p: string, dialect: DialectId, variety: string): { html: string; split: boolean } {
+function pinyinInner(p: string, dialect: DialectId, variety: string, dim: number[] = []): { html: string; split: boolean } {
   const whole = (html: string) => ({ html, split: false });
-  if (!display.values && !display.sandhi) return whole(esc(p));
+  if (!display.values && !display.sandhi && !dim.length) return whole(esc(p));
   const ps = pieces(p);
   const places = display.sandhi ? sandhiPlaces(dialect, variety) : [];
-  if (places.length < 2) return whole(readingIn(ps, dialect, places[0] ?? variety));
+  if (places.length < 2) return whole(readingIn(ps, dialect, places[0] ?? variety, dim));
   const said = new Map<string, string[]>();
-  for (const v of places) pushTo(said, readingIn(ps, dialect, v), v);
+  for (const v of places) pushTo(said, readingIn(ps, dialect, v, dim), v);
   if (said.size === 1) return whole([...said.keys()][0]!);
   return { html: [...said].map(([html, vs]) => `<span class="pl">${placeTag(dialect, vs)}${html}</span>`).join(" "), split: true };
 }
 
-/** A reading's pieces as one place reads them. */
-function readingIn(ps: Piece[], dialect: DialectId, variety: string): string {
+/** A reading's pieces as one place reads them, its syllables `dim` (by number) greyed. */
+function readingIn(ps: Piece[], dialect: DialectId, variety: string, dim: number[] = []): string {
   const sys = toneSystem(dialect, variety);
   const changed = display.sandhi ? sandhiOfPieces(dialect, variety, ps) : [];
+  let n = -1;
   return ps
     .map(({ text, syllable: s }, i) => {
+      if (s) n++;
       const tone = s && toneOf(sys, s);
-      if (!s || !tone) return esc(text);
-      const short = (v: string) => toneValueHtml(sys, v, s.checked);
-      const to = changed[i];
-      if (display.values) return `${esc(s.letters)}<sup class="tv">${short(tone.value)}${to ? `<span class="sd">→${short(to)}</span>` : ""}</sup>`;
-      if (!to) return esc(text);
-      const m = markOf(sys, to, s.checked) || to;
-      return `${esc(text)}<sup class="sd${/\d/.test(m) ? " num" : ""}">→${esc(m)}</sup>`;
+      const html = (() => {
+        if (!s || !tone || !(display.values || display.sandhi)) return esc(text);
+        const short = (v: string) => toneValueHtml(sys, v, s.checked);
+        const to = changed[i];
+        if (display.values) return `${esc(s.letters)}<sup class="tv">${short(tone.value)}${to ? `<span class="sd">→${short(to)}</span>` : ""}</sup>`;
+        if (!to) return esc(text);
+        const m = markOf(sys, to, s.checked) || to;
+        return `${esc(text)}<sup class="sd${/\d/.test(m) ? " num" : ""}">→${esc(m)}</sup>`;
+      })();
+      return s && dim.includes(n) ? `<span class="rep">${html}</span>` : html;
     })
     .join("");
 }
 
-/** A reading in a `.fp` span that follows the display choice. */
-export function pinyinSpan(p: string, dialect: DialectId, variety = "", cls = "fp"): string {
-  const { html, split } = pinyinInner(p, dialect, variety);
-  return `<span class="${cls}${split ? " split" : ""}" data-p="${esc(p)}" data-dl="${dialect}"${variety ? ` data-v="${esc(variety)}"` : ""}>${html}</span>`;
+/** A reading in a `.fp` span that follows the display choice, its syllables `dim` (by number) greyed. */
+export function pinyinSpan(p: string, dialect: DialectId, variety = "", cls = "fp", dim: number[] = []): string {
+  const { html, split } = pinyinInner(p, dialect, variety, dim);
+  return `<span class="${cls}${split ? " split" : ""}" data-p="${esc(p)}" data-dl="${dialect}"${variety ? ` data-v="${esc(variety)}"` : ""}${
+    dim.length ? ` data-dim="${dim.join(",")}"` : ""
+  }>${html}</span>`;
 }
 
 /** Redraw every reading (after a new choice). */
 function refreshPinyin() {
   document.querySelectorAll<HTMLElement>("[data-p][data-dl]").forEach((x) => {
-    const { html, split } = pinyinInner(x.dataset.p!, x.dataset.dl as DialectId, x.dataset.v ?? "");
+    const dim = x.dataset.dim ? x.dataset.dim.split(",").map(Number) : [];
+    const { html, split } = pinyinInner(x.dataset.p!, x.dataset.dl as DialectId, x.dataset.v ?? "", dim);
     x.innerHTML = html;
     x.classList.toggle("split", split);
   });

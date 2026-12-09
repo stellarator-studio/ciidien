@@ -162,7 +162,8 @@ export function baseVariety(d: number, forms: SiteForm[]): string {
 }
 
 /** A reading of dialect `d` (variety as Form.variety, "" = the base); a wording may have none in the source. */
-export const pinyinHtml = (p: string, d: number, variety = "") => (p ? pinyinSpan(p, dialectId(d), variety) : `<span class="fp none">原資料未標音</span>`);
+export const pinyinHtml = (p: string, d: number, variety = "", dim: number[] = []) =>
+  p ? pinyinSpan(p, dialectId(d), variety, "fp", dim) : `<span class="fp none">原資料未標音</span>`;
 
 /**
  * The main readings of a word in the dialects `ds` (empty = all), each after the dialect's name,
