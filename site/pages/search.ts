@@ -29,10 +29,10 @@ import { clipReaders } from "../../src/audio.ts";
 import type { DialectId } from "../../src/model.ts";
 import { BASE, dialectChip, esc, exampleItem, ROUTE_CHANGE } from "../html.ts";
 import { rewriteQuery } from "../old-hanzi.ts";
-import { chosenPlaces, dialectScope, saveDialects, saveVarieties, selectedDialects, selectedVarieties } from "../prefs.ts";
+import { chosenPlaces, dialectScope, placePressed, selectedDialects, selectedVarieties, togglePlace } from "../prefs.ts";
 import { here, navigate, parseRoute, render, searchHref, type Route } from "../route.ts";
 import { indexBatches, Searcher, SUPPLEMENT, UNLEVELED, type Hit, type Indexed } from "../search.ts";
-import { $, app, chip, levelBadge, levelChip, loadFailed, placeGroups, posBadge, readingsHtml, wordLink } from "../ui.ts";
+import { $, app, chip, levelBadge, levelChip, loadFailed, placeButtons, placeOfButton, posBadge, readingsHtml, wordLink } from "../ui.ts";
 import { comingBack, savedShown, saveView, showView, viewShown } from "../views.ts";
 import { renderHome } from "./home.ts";
 import { showCharCard } from "./sounds.ts";
@@ -134,37 +134,14 @@ export function setupFilters() {
   const box = $("#filters");
   const form = $<HTMLFormElement>("form.searchbar");
   const toggles = [...form.querySelectorAll<HTMLButtonElement>("[data-pick]")];
-  const places = placeGroups("dialects", "腔調篩選", (d, v) => {
-    const name = idx.dialects[d]!.name;
-    return v === undefined
-      ? `<button type="button" data-d="${d}">${esc(name)}</button>`
-      : `<button type="button" data-d="${d}" data-v="${v}" title="${esc(`${name}・${idx.varieties[d]![v]!.name}`)}">${esc(idx.varieties[d]![v]!.name)}</button>`;
-  });
+  const places = placeButtons("腔調篩選");
   box.innerHTML = `<div class="f-sec" data-sec="d"><p class="filter-label">腔調（不選＝各腔）</p>${places}</div>
     <div class="f-sec" data-sec="lv"><p class="filter-label">級別（不選＝全部）</p><nav class="levels" aria-label="級別篩選">${idx.levels
       .map((name, i) => `<button type="button" data-lv="${i}" title="${esc(name)}">${LEVEL_SHORT[i]}</button>`)
       .join("")}<button type="button" data-lv="${UNLEVELED}" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</button></nav></div>`;
   box.querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) =>
     b.addEventListener("click", () => {
-      const s = selectedDialects();
-      const vm = selectedVarieties(s);
-      const d = Number(b.dataset.d);
-      if (b.dataset.v === undefined) s.has(d) ? s.delete(d) : s.add(d);
-      else {
-        // A variety button: the dialect stays selected while one of its varieties is.
-        const v = Number(b.dataset.v);
-        const vs = s.has(d) ? vm.get(d)! : new Set<number>();
-        vs.has(v) ? vs.delete(v) : vs.add(v);
-        if (vs.size) {
-          s.add(d);
-          vm.set(d, vs);
-        } else {
-          s.delete(d);
-          vm.delete(d);
-        }
-      }
-      saveDialects(s);
-      saveVarieties(vm);
+      togglePlace(...placeOfButton(b));
       void render();
     }),
   );
@@ -200,6 +177,9 @@ export function setupFilters() {
   window.addEventListener(ROUTE_CHANGE, () => setOpen(undefined));
 }
 
+/** 篩選 as a funnel, where the search box is narrow (style.css); filled when a filter is in force. */
+const FUNNEL = `<svg class="fi" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>`;
+
 /**
  * The dropdown buttons' labels: the filters in force; 篩選 (wide screens) both, 腔調 and 級別
  * (phones) each its own, or 「各腔」「全部級別」 when none.
@@ -211,13 +191,13 @@ function filterLabel(ds: Set<number>, lv: Set<number>, vm: Map<number, Set<numbe
     .flatMap((d) => chosenPlaces(d, vm) ?? [dialectName(d)])
     .join("、");
   const levels = [...lv].sort((a, b) => a - b).map(levelShort).join("、");
-  const label = (b: HTMLButtonElement, text: string, none: string, title: string) => {
-    b.innerHTML = `<span class="fl">${esc(text || none)}</span>`;
+  const label = (b: HTMLButtonElement, text: string, none: string, title: string, icon = "") => {
+    b.innerHTML = `${icon}<span class="fl">${esc(text || none)}</span>`;
     b.title = text ? `${title}：${text}` : `依${title}篩選`;
     b.classList.toggle("active", text !== "");
   };
   const all = [places, levels].filter(Boolean).join("・");
-  label($<HTMLButtonElement>(".filter-toggle"), all, "篩選", "腔調、級別");
+  label($<HTMLButtonElement>(".filter-toggle"), all, "篩選", "腔調、級別", FUNNEL);
   label($<HTMLButtonElement>('.pick[data-pick="d"]'), places, "各腔", "腔調");
   label($<HTMLButtonElement>('.pick[data-pick="lv"]'), levels, "全部級別", "級別");
 }
@@ -309,8 +289,7 @@ export function renderSearch(typed: string, lv: Set<number>, examples: boolean) 
   const vm = selectedVarieties(ds);
   const box = $("#filters");
   box.querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) => {
-    const d = Number(b.dataset.d);
-    b.setAttribute("aria-pressed", String(ds.has(d) && (b.dataset.v === undefined || vm.get(d)!.has(Number(b.dataset.v)))));
+    b.setAttribute("aria-pressed", String(placePressed(...placeOfButton(b), ds, vm)));
   });
   box.querySelectorAll<HTMLButtonElement>(".levels button").forEach((b) => b.setAttribute("aria-pressed", String(lv.has(Number(b.dataset.lv)))));
   filterLabel(ds, lv, vm);

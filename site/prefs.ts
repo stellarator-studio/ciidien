@@ -1,4 +1,4 @@
-/** The reader's choices kept in the browser: the dialect filter and the local varieties chosen. */
+/** The reader's choices kept in the browser: the dialect filter and local varieties, the words of the day, the words seen lately. */
 import { dialectName, idx, varietyName } from "./data.ts";
 
 const DIALECT_STORE = "ciidien.dialects";
@@ -14,16 +14,8 @@ export function selectedDialects(): Set<number> {
   }
 }
 
-export function saveDialects(s: Set<number>) {
+function saveDialects(s: Set<number>) {
   localStorage.setItem(DIALECT_STORE, JSON.stringify([...s].sort()));
-}
-
-/** Dialect `d` added to the selected ones, or taken out when it is in. */
-export function toggleDialect(d: number) {
-  const s = selectedDialects();
-  if (s.has(d)) s.delete(d);
-  else s.add(d);
-  saveDialects(s);
 }
 
 /**
@@ -48,8 +40,36 @@ export function selectedVarieties(ds = selectedDialects()): Map<number, Set<numb
   return out;
 }
 
-export function saveVarieties(m: Map<number, Set<number>>) {
+function saveVarieties(m: Map<number, Set<number>>) {
   localStorage.setItem(VARIETY_STORE, JSON.stringify(Object.fromEntries([...m].map(([d, vs]) => [d, [...vs].sort()]))));
+}
+
+/**
+ * A dialect's button (v undefined) or one of its varieties' pressed, on the search page's filter, the
+ * 設定 page or the 分析 page: in or out of the filter. A dialect stays selected while one of its varieties is.
+ */
+export function togglePlace(d: number, v?: number) {
+  const s = selectedDialects();
+  const vm = selectedVarieties(s);
+  if (v === undefined) s.has(d) ? s.delete(d) : s.add(d);
+  else {
+    const vs = s.has(d) ? vm.get(d)! : new Set<number>();
+    vs.has(v) ? vs.delete(v) : vs.add(v);
+    if (vs.size) {
+      s.add(d);
+      vm.set(d, vs);
+    } else {
+      s.delete(d);
+      vm.delete(d);
+    }
+  }
+  saveDialects(s);
+  saveVarieties(vm);
+}
+
+/** Whether the filter's button of dialect `d` (v undefined) or its variety `v` shows pressed. */
+export function placePressed(d: number, v: number | undefined, ds = selectedDialects(), vm = selectedVarieties(ds)): boolean {
+  return ds.has(d) && (v === undefined || vm.get(d)!.has(v));
 }
 
 /** Names of a selected dialect's chosen varieties (六堆、美濃), undefined when all of them are chosen. */

@@ -7,7 +7,7 @@ import { BASE, ROUTE_CHANGE } from "./html.ts";
 import { UNLEVELED } from "./search.ts";
 
 export interface Route {
-  page: "search" | "entry" | "about" | "lists" | "list" | "analyze" | "errata" | "changes" | "hanzi" | "phonology" | "char" | "learn";
+  page: "search" | "entry" | "about" | "lists" | "list" | "analyze" | "errata" | "changes" | "hanzi" | "phonology" | "char" | "learn" | "settings";
   id?: number;
   /** char page: the hanzi; hanzi page: the hanzi whose changes it lists (undefined = all); phonology page: its part (initials, finals, tones) */
   key?: string;
@@ -68,6 +68,7 @@ function parseAddress(): Route {
     return { page: "entry", id: Number(path.slice(3)), dialect: d !== null && /^\d$/.test(d) ? Number(d) : undefined };
   }
   if (path === "/about") return { page: "about" };
+  if (path === "/settings") return { page: "settings" };
   const phonology = path.match(/^\/phonology(?:\/(\w*))?$/);
   if (phonology) return { page: "phonology", key: phonology[1] || undefined };
   if (path.startsWith("/c/")) {

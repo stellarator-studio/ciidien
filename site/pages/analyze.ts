@@ -6,7 +6,7 @@ import { analyze, tokenAt, type Token } from "../analyze.ts";
 import { charFixes, glossOf, hanziChanges, idx, levelName, levelShort, levelsIn, lexiconFor, SUPPLEMENT_NAME, SUPPLEMENT_TITLE, UNLEVELED_TITLE, wordsById } from "../data.ts";
 import { BASE, esc } from "../html.ts";
 import { oldWritings, presentWritings, rewritten, type OldWriting } from "../modernize.ts";
-import { selectedDialects, toggleDialect } from "../prefs.ts";
+import { selectedDialects, togglePlace } from "../prefs.ts";
 import { searchHref } from "../route.ts";
 import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { charHref } from "../sounds.ts";
@@ -261,7 +261,7 @@ export function renderAnalyze() {
   );
   app().querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) =>
     b.addEventListener("click", () => {
-      toggleDialect(Number(b.dataset.d));
+      togglePlace(Number(b.dataset.d));
       pressDialects();
       update();
     }),

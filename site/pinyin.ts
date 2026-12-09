@@ -114,14 +114,18 @@ function refreshPinyin() {
   });
 }
 
-/** The 聲調 menu: 調型｜調值, 本調｜變調, and a link to 音韻. */
-const PANEL = `<p class="filter-label">標示</p>
+/** The choices of the 聲調 menu, 調型｜調值 and 本調｜變調; on the 設定 page too. */
+export const TONE_CHOICES = `<p class="filter-label">標示</p>
   <nav class="levels" aria-label="聲調標示"><button type="button" data-tone="marks" title="以調型符號標示（ˊ ˇ ˋ ^ +），同原資料">調型 ˊ</button><button type="button" data-tone="values" title="以調值數字標示，寫在音節右上">調值 ²⁴</button></nav>
   <p class="filter-label">連讀變調</p>
-  <nav class="levels" aria-label="連讀變調"><button type="button" data-tone="plain" title="只標本調">本調</button><button type="button" data-tone="sandhi" title="依客語變調規則標出前字變調">變調 →</button></nav>
+  <nav class="levels" aria-label="連讀變調"><button type="button" data-tone="plain" title="只標本調">本調</button><button type="button" data-tone="sandhi" title="依客語變調規則標出前字變調">變調 →</button></nav>`;
+
+/** The 聲調 menu: its choices, and a link to 音韻. */
+const PANEL = `${TONE_CHOICES}
   <p class="tone-more"><a href="${BASE}phonology/tones">各腔聲調與變調規則</a></p>`;
 
-function syncControls() {
+/** The buttons of the choices (the menus', the 設定 page's) and the menus' labels, as chosen. */
+export function syncControls() {
   const pressed: Record<string, boolean> = { marks: !display.values, values: display.values, plain: !display.sandhi, sandhi: display.sandhi };
   document.querySelectorAll<HTMLButtonElement>("[data-tone]").forEach((b) => b.setAttribute("aria-pressed", String(pressed[b.dataset.tone!])));
   // Where room is short (phones) only a glyph of the choice shows: ˊ or ²⁴, → for 變調.
@@ -138,11 +142,25 @@ function syncControls() {
 /**
  * The 聲調 menus: beside the search box, and in the header for the pages without one (style.css
  * shows one or the other). Each opens from its button, closes on Escape, a click elsewhere or
- * another page; a choice redraws every reading.
+ * another page; a choice, there or on the 設定 page, redraws every reading.
  */
 export function setupToneControls() {
   document.querySelectorAll<HTMLElement>(".tonebox").forEach(setupBox);
   syncControls();
+  // A choice, in a menu or on the 設定 page.
+  document.addEventListener("click", (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("[data-tone]");
+    if (!b) return;
+    const k = b.dataset.tone;
+    display = k === "marks" || k === "values" ? { ...display, values: k === "values" } : { ...display, sandhi: k === "sandhi" };
+    try {
+      localStorage.setItem(STORE, JSON.stringify(display));
+    } catch {
+      // private mode: the choice lasts for the page
+    }
+    syncControls();
+    refreshPinyin();
+  });
 }
 
 function setupBox(box: HTMLElement) {
@@ -164,17 +182,4 @@ function setupBox(box: HTMLElement) {
     }
   });
   window.addEventListener(ROUTE_CHANGE, () => setOpen(false));
-  panel.addEventListener("click", (ev) => {
-    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("[data-tone]");
-    if (!b) return;
-    const k = b.dataset.tone;
-    display = k === "marks" || k === "values" ? { ...display, values: k === "values" } : { ...display, sandhi: k === "sandhi" };
-    try {
-      localStorage.setItem(STORE, JSON.stringify(display));
-    } catch {
-      // private mode: the choice lasts for the page
-    }
-    syncControls();
-    refreshPinyin();
-  });
 }

@@ -114,12 +114,76 @@ header.site {
 .links {
   flex: none;
   display: flex;
+  align-items: center;
   gap: 1rem;
 }
 
 @media (max-width: 40rem) {
   .ver {
     font-size: 0.65rem;
+  }
+}
+
+/* The pages after 學習 and 分析 (site/menu.ts): in the row on wide screens, in the ☰ menu where
+   the header is narrower. */
+.more,
+.more-links {
+  display: contents;
+}
+.menu-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0.25rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+.menu-toggle:hover,
+.menu-toggle[aria-expanded="true"] {
+  border-color: var(--line);
+  background: var(--card);
+}
+/* The page shown: its link, or ☰ when its link is in the menu. */
+.links a.nav[aria-current="page"] {
+  font-weight: 700;
+}
+.menu-toggle.here {
+  background: var(--accent-soft);
+}
+@media (max-width: 64rem) {
+  .more {
+    position: relative;
+    display: flex;
+  }
+  .menu-toggle {
+    display: inline-flex;
+  }
+  .more-links {
+    display: none;
+  }
+  .more[data-open] .more-links {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    min-width: 8rem;
+    padding: 0.35rem 0;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+  }
+  .more-links .nav {
+    padding: 0.5rem 1rem;
+    font-size: 1rem;
+  }
+  .more-links .nav:hover {
+    background: var(--bg);
   }
 }
 
@@ -177,24 +241,24 @@ header.site .searchbar input {
   padding: 0.45rem 1.1rem;
 }
 /*
- * No search box on the 分析, 詞表 (勘誤表 and 異動紀錄 included) and 關於 pages. Wide screens keep
+ * No search box on the 詞表 (勘誤表 and 異動紀錄 included), 用字, 設定 and 關於 pages. Wide screens keep
  * its room in the header, so the header is as tall as on the other pages.
  */
 @media (min-width: 40.01rem) {
-  body:is([data-page="analyze"], [data-page="lists"], [data-page="list"], [data-page="errata"], [data-page="changes"], [data-page="hanzi"], [data-page="about"]) header.site .searchbar {
+  body:is([data-page="lists"], [data-page="list"], [data-page="errata"], [data-page="changes"], [data-page="hanzi"], [data-page="about"], [data-page="settings"]) header.site .searchbar {
     visibility: hidden;
   }
 }
 @media (max-width: 40rem) {
-  body:is([data-page="analyze"], [data-page="lists"], [data-page="list"], [data-page="errata"], [data-page="changes"], [data-page="hanzi"], [data-page="about"]) header.site .searchbar {
+  body:is([data-page="lists"], [data-page="list"], [data-page="errata"], [data-page="changes"], [data-page="hanzi"], [data-page="about"], [data-page="settings"]) header.site .searchbar {
     display: none;
   }
-  /* 詞表 and 分析 have readings: the bottom bar stays for the 聲調 button, at its right as on the
+  /* A 詞表 has readings: the bottom bar stays for the 聲調 button, at its right as on the
      other pages, without the box. */
-  body:is([data-page="list"], [data-page="analyze"]) header.site .searchbar {
+  body[data-page="list"] header.site .searchbar {
     display: grid;
   }
-  body:is([data-page="list"], [data-page="analyze"]) header.site .searchbar input {
+  body[data-page="list"] header.site .searchbar input {
     visibility: hidden;
   }
 }
@@ -273,6 +337,26 @@ body[data-page="search"] .searchbar[data-open] .filters,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.filter-toggle .fi {
+  display: none;
+  flex: none;
+  fill: none;
+}
+.filter-toggle.active .fi {
+  fill: currentColor;
+}
+@container searchbar (max-width: 32rem) {
+  .filter-toggle {
+    padding-inline: 0.65rem;
+  }
+  .filter-toggle .fi {
+    display: block;
+  }
+  .filter-toggle .fl,
+  .filter-toggle::after {
+    display: none;
+  }
+}
 :is(.filter-toggle, .pick, .tone-toggle).active {
   border-color: var(--accent);
   color: var(--accent);
@@ -297,6 +381,11 @@ body[data-page="search"] .searchbar[data-open] .filters,
     display: inline-flex;
     flex: 0 1 auto;
     max-width: 12rem;
+  }
+  /* A search box a little narrow: 篩選 as a funnel only, filled when a filter is in force; its
+     title names them. */
+  header.site .searchbar {
+    container: searchbar / inline-size;
   }
   body[data-page="search"] .searchbar[data-open] .filters {
     width: max-content;
@@ -2179,13 +2268,13 @@ sup.sd.num {
   margin: 0;
   font-size: 0.8rem;
 }
-/* The header's copy: for wide screens on 詞表 and 分析, which have readings but no search box,
+/* The header's copy: for wide screens on a 詞表, which has readings but no search box,
    at the right after the links. */
 .tonebox-head {
   display: none;
 }
 @media (min-width: 40.01rem) {
-  body:is([data-page="list"], [data-page="analyze"]) .tonebox-head {
+  body[data-page="list"] .tonebox-head {
     display: block;
     margin-left: -0.25rem;
   }
@@ -2207,24 +2296,6 @@ sup.sd.num {
   }
   .links {
     gap: 0.7rem;
-  }
-  /* The narrowest phones: five links beside the name, without the logo below 340px. */
-  @media (max-width: 24rem) {
-    header.site {
-      gap: 0.4rem;
-      padding-inline: 0.7rem;
-    }
-    .links {
-      gap: 0.5rem;
-    }
-  }
-  @media (max-width: 21.25rem) {
-    .logo-link {
-      display: none;
-    }
-    .brand-wrap {
-      grid-template-columns: auto;
-    }
   }
   /* Beside the box, as tall as it; its dropdown opens over the bar, at the right. */
   .searchbar .tonebox {
@@ -3505,7 +3576,9 @@ button.check.cool {
 .heat-legend span:last-child {
   margin-right: 0.25rem;
 }
-.learn .clear-log {
+/* Buttons forgetting what is kept (學習紀錄, 最近看過): red pills. */
+.learn .clear-log,
+.settings :is(.clear-recent, .clear-place) {
   font: inherit;
   font-size: 0.85rem;
   padding: 0.3rem 0.9rem;
@@ -3517,4 +3590,57 @@ button.check.cool {
 }
 .learn .wordlist li.learned > .code button {
   font-weight: 400;
+}
+
+/* ---------------------------------------------------------------- 設定 (site/pages/settings.ts) */
+
+.settings section + section {
+  margin-top: 1.6rem;
+}
+.settings .note {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.settings .levels {
+  margin-top: 0.3rem;
+  flex-wrap: wrap;
+}
+.settings .levels button {
+  flex: 0 0 auto;
+  font-size: 0.9rem;
+  padding: 0.3rem 0.8rem;
+}
+.set-tones .filter-label {
+  margin: 0.8rem 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.settings .dialects.places {
+  flex-wrap: wrap;
+}
+.settings .dialects.places > button {
+  flex: 0 0 auto;
+}
+.settings .dialects.places > .chip-group {
+  flex: 0 0 auto;
+}
+.settings .clear-recent {
+  margin-left: 0.5rem;
+}
+.set-log {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+.set-log li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.set-log .n {
+  flex: 1;
+  color: var(--muted);
+  font-size: 0.9rem;
 }

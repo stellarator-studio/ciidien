@@ -13,6 +13,7 @@ import { renderErrata } from "./pages/errata.ts";
 import { renderHanzi, renderProvisional, renderUnicode, renderVariants } from "./pages/hanzi.ts";
 import { renderLearn, setupLearn } from "./pages/learn.ts";
 import { renderList, renderLists } from "./pages/lists.ts";
+import { renderSettings } from "./pages/settings.ts";
 import { buildIndexWhenIdle, renderSearch, setupFilters, setupSearchBox, syncSearchBox } from "./pages/search.ts";
 import { renderChar, renderPhonology } from "./pages/sounds.ts";
 import { setupToneControls } from "./pinyin.ts";
@@ -23,6 +24,7 @@ import { $, loadFailed, showStatus } from "./ui.ts";
 import { setupWordTips } from "./wordtip.ts";
 import { setupViews } from "./views.ts";
 import { setupAudio } from "./audio.ts";
+import { setupMenu } from "./menu.ts";
 
 async function renderPage() {
   const r = parseRoute();
@@ -30,6 +32,7 @@ async function renderPage() {
   syncSearchBox(r);
   if (r.page === "entry") return renderEntry(r.id!, r.dialect);
   if (r.page === "about") return renderAbout();
+  if (r.page === "settings") return renderSettings();
   if (r.page === "lists") return renderLists(r.year ?? idx.year);
   if (r.page === "list") return renderList(r.year ?? idx.year, r.level!, r.dialect!, r.variety ?? 0);
   if (r.page === "learn") return renderLearn(r.dialect, r.variety ?? 0, r.level ?? 0, r.tab === "progress");
@@ -126,6 +129,7 @@ async function boot() {
   buildIndexWhenIdle();
   renderVersion();
   setupViews();
+  setupMenu();
   setupSearchBox();
   setupFilters();
   setupToneControls();
