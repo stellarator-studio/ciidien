@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { audioUrl, exampleSuffix, spokenReadings, splitRecording } from "../src/audio.ts";
+import { audioUrl, clipReaders, clipUrl, exampleSuffix, spokenReadings, splitRecording } from "../src/audio.ts";
 import { parseForms } from "../src/notation.ts";
 
 const B = "https://elearning.hakka.gov.tw/hakka/files/cert/vocabulary/115";
@@ -13,6 +13,26 @@ describe("audioUrl", () => {
   });
   it("none for an unusual code", () => {
     expect(audioUrl(115, "hailu", 3, "1-2a")).toBeUndefined();
+  });
+});
+
+describe("clipUrl", () => {
+  it("the dialect's audio site, year, level, code and clip", () => {
+    expect(clipUrl(115, "raoping", 0, "1-4", "e0-1")).toBe("https://stellarator-studio.github.io/ciidien-audio-raoping/115/0/1-4-e0-1.mp3");
+    expect(clipUrl(115, "sixian", 4, "18-130", "w2")).toBe("https://stellarator-studio.github.io/ciidien-audio-sixian/115/4/18-130-w2.mp3");
+  });
+});
+
+describe("clipReaders — who reads an example each time", () => {
+  it("四縣: 苗栗, then 六堆或美濃", () => {
+    expect(clipReaders("sixian", [])).toEqual(["苗栗", "六堆或美濃"]);
+  });
+  it("饒平: 新竹, then the places its forms list apart", () => {
+    expect(clipReaders("raoping", [{ hanzi: "藥仔", pinyin: "rhiog erˋ" }, { hanzi: "藥", pinyin: "rhiog", variety: "卓蘭" }, { hanzi: "藥仔", pinyin: "iog e^", variety: "平鎮" }])).toEqual(["新竹", "卓蘭", "平鎮"]);
+    expect(clipReaders("raoping", [{ hanzi: "a", pinyin: "a" }, { hanzi: "b", pinyin: "b", variety: "卓蘭、平鎮" }])).toEqual(["新竹", "卓蘭、平鎮"]);
+  });
+  it("none for the other dialects", () => {
+    expect(clipReaders("hailu", [])).toEqual([]);
   });
 });
 

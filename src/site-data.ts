@@ -193,12 +193,12 @@ export type SiteExample = [number, number, string, string, string?];
 
 /**
  * [dialect index, forms, gloss, examples [text, translation, tag], pos, note, raw [headword, pinyin], recording?]
- * - recording: the 客委會 headword recording (src/audio.ts) of an entry reading more than one way
- *   (spokenReadings): where each reading is, [start, end, start, end …] in seconds in spokenReadings'
- *   order; 1 when it is not split (played whole); 0 when there is none online. Left out for an entry
- *   with one reading (the recording is that reading).
+ * - recording: its clips on the audio sites (src/audio.ts clipUrl), [readings, examples]: bit i of
+ *   readings for reading i (spokenReadings' order); for each example, bit n for the n-th time it is
+ *   read (0 = the first; 四縣 and 饒平 read some again for other places, clipReaders). Trailing
+ *   examples without any are left out; the whole is left out when the entry has none.
  */
-export type DetailEntry = [number, SiteForm[], string, [string, string, string][], string[], string, [string, string], (number[] | 0 | 1)?];
+export type DetailEntry = [number, SiteForm[], string, [string, string, string][], string[], string, [string, string], [number, number[]]?];
 
 /** One chunk file: the entries of each concept in the chunk, in concept order. */
 export type DetailChunk = DetailEntry[][];

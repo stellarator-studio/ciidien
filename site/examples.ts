@@ -9,7 +9,7 @@ import { extraWords, homographRules, inConcept, lexiconFor, wordsById } from "./
 import { dialectsOfBits, matchRanges, type ExampleHit } from "./example-search.ts";
 import type { SiteExample } from "../src/site-data.ts";
 import { esc, exampleItem, wordHref } from "./html.ts";
-import { playButton, type Clip } from "./audio.ts";
+import { playButton, type Play } from "./audio.ts";
 
 /** `text[start, end)` escaped, the parts inside `marks` (sorted ranges) in <mark>. */
 function marked(text: string, start: number, end: number, marks: [number, number][]): string {
@@ -73,8 +73,8 @@ export function segmentedHtml(text: string, ds: Set<number>, { marks = [], self 
     .join("");
 }
 
-/** An example as listed: [text, translation, tag, its 客委會 recording]. */
-export type ExampleRow = [string, string, string, Clip?];
+/** An example as listed: [text, translation, tag, its 客委會 recordings]. */
+export type ExampleRow = [string, string, string, Play?];
 
 /**
  * Examples (ExampleRow) of dialect `d` in a list, split into words: the hanzi `hanzi`
@@ -83,9 +83,9 @@ export type ExampleRow = [string, string, string, Clip?];
  */
 export function examplesHtml(examples: ExampleRow[], d: number, hanzi: string[], self: number[], cls: string, attrs = ""): string {
   const ds = new Set([d]);
-  const items = examples.map(([t, tr, tag, clip]) => {
+  const items = examples.map(([t, tr, tag, rec]) => {
     const marks = hanzi.flatMap((h) => matchRanges(t, h)).sort((a, b) => a[0] - b[0]);
-    const play = clip ? playButton([clip], "播放例句") : "";
+    const play = rec ? playButton(rec.clips, rec.label) : "";
     return exampleItem(segmentedHtml(t, ds, { marks, self, translation: tr }) + play, tag, tr && tr !== t ? esc(tr) : "");
   });
   return `<ul class="${cls}"${attrs}>${items.join("")}</ul>`;

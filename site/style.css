@@ -3175,7 +3175,3 @@ button.play.failed {
   width: 1.4rem;
   height: 1.4rem;
 }
-.whole-note {
-  color: var(--muted);
-  font-size: 0.8rem;
-}

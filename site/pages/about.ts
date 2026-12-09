@@ -5,7 +5,6 @@ import { renderOffline } from "../offline.ts";
 import { RAOPING_SANDHI_SOURCE } from "../sounds.ts";
 import { app } from "../ui.ts";
 import { showView } from "../views.ts";
-import { RECORDINGS_SHOWN } from "../audio.ts";
 
 /** 「v0.1.2（abc1234）」 */
 export const versionText = () => `v${__APP_VERSION__}${__APP_COMMIT__ ? `（${__APP_COMMIT__}）` : ""}`;
@@ -37,7 +36,7 @@ export function renderAbout() {
       此開放資料依政府資料開放授權條款（Open Government Data License）進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。<br>
       政府資料開放授權條款：<a href="https://data.gov.tw/license">https://data.gov.tw/license</a></p>
       <p>資料集：<a href="https://data.gov.tw/dataset/176002">客家委員會各年度認證教材詞彙及音檔</a>；原始檔案下載：<a href="${DOWNLOAD_PAGE}">哈客網路學院</a>。哈客網路學院已經沒有的檔案（107、108 年度，和 109 年度的中級、中高級）取自 <a href="https://web.archive.org/">Wayback Machine</a> 保存的舊檔；107 年度詔安腔初級的檔案沒有找到。</p>
-${RECORDINGS_SHOWN ? `      <p>詞條頁的錄音是客家委員會的音檔，直接從<a href="https://elearning.hakka.gov.tw/hakka/cert/vocabulary">哈客網路學院</a>播放，本站不收錄。錄音依序念出詞條的所有讀音，每個讀音的播放鈕只播本站找出的那一段，可能切得不準。</p>` : ""}
+      <p>詞條頁的錄音取自上述資料集（${idx.year} 年度）。原始音檔每個檔依序念約十個詞，本站依停頓與詞表自動切成每個讀音、每個例句各一段，少數可能切錯。四縣腔、饒平腔的例句有時依地方各念一遍，播放鈕會依序播出。切好的音檔放在 <a href="https://github.com/stellarator-studio?q=ciidien-audio">ciidien-audio</a> 各腔的儲存庫。</p>
       <p>音韻頁的聲母、韻母、聲調和變調規則，依客家委員會《115年基礎級暨初級詞彙》書前的說明；饒平腔卓蘭、平鎮的變調規則書中沒有，依<a href="${esc(RAOPING_SANDHI_SOURCE.url)}">${esc(RAOPING_SANDHI_SOURCE.text)}</a>。</p>
       <p>本站資料經程式整理（拆分欄位、解析標示符號、配對例句與翻譯、跨腔合併），內容可能與原始檔案有出入，亦不代表客家委員會立場。請以原始檔案為準。${
         idx.errataYears.length ? `本站對原始檔所做的更正列在<a href="${BASE}errata">勘誤表</a>。` : ""

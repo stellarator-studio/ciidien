@@ -1,7 +1,14 @@
 /**
- * The 客委會 recordings of the word lists, on 哈客網路學院 (elearning.hakka.gov.tw, the 認證詞彙 pages):
- * one file per entry reading the headword, one reading all its examples, and one per example when
- * there are several. Only the current year's are online. The site links to them; it keeps none.
+ * The 客委會 recordings of the word lists.
+ *
+ * The site plays its own copies (clipUrl): the recordings of the download page's zips, about ten
+ * entries each, cut into one file per reading and per example (data/audio/<year>-clips.tsv,
+ * scripts/audio-cut.py) on the audio sites, one per dialect. 哈客網路學院 sends its own with
+ * Cross-Origin-Resource-Policy: same-site, so browsers do not play those on other sites.
+ *
+ * 哈客網路學院 (elearning.hakka.gov.tw, the 認證詞彙 pages) has one file per entry reading the
+ * headword, one reading all its examples, and one per example when there are several, the current
+ * year's only (audioUrl). They were used to check the cuts.
  *
  *   <base>/<year>/<level dir>/<dialect>/<prefix><dialect>-<category 2 digits>-<number 3 digits><suffix>.mp3
  *
@@ -20,6 +27,26 @@ import type { DialectId, Form } from "./model.ts";
 import { hanziLength, pinyinAlternatives, syllableCount } from "./notation.ts";
 
 const AUDIO_BASE = "https://elearning.hakka.gov.tw/hakka/files/cert/vocabulary";
+/** The audio sites (GitHub Pages of stellarator-studio/ciidien-audio-<dialect>). */
+const CLIP_BASE = "https://stellarator-studio.github.io/ciidien-audio-";
+
+/**
+ * A clip of the audio sites: `name` is「w<i>」for reading i (spokenReadings' order),「e<i>」for example
+ * i, 「e<i>-<n>」for example i read again for another place (n = 1, 2: clipReaders).
+ */
+export const clipUrl = (year: number, dialect: DialectId, level: number, code: string, name: string): string =>
+  `${CLIP_BASE}${dialect}/${year}/${level}/${code}-${name}.mp3`;
+
+/**
+ * Who reads an example each time, where it is read more than once: 四縣 苗栗, then 六堆或美濃; 饒平
+ * 新竹, then each group of places its forms list apart (卓蘭、平鎮 together, or 卓蘭 then 平鎮).
+ * Empty for the other dialects.
+ */
+export function clipReaders(dialect: DialectId, forms: readonly Form[]): string[] {
+  if (dialect === "sixian") return ["苗栗", "六堆或美濃"];
+  if (dialect !== "raoping") return [];
+  return ["新竹", ...new Set(forms.flatMap((f) => (f.variety ? [f.variety] : [])))];
+}
 
 const DIALECT_CODES: Record<DialectId, string> = { sixian: "si", hailu: "ha", dabu: "da", raoping: "rh", zhaoan: "zh" };
 const LEVEL_DIRS = ["5", "1", "2", "3", "4"];

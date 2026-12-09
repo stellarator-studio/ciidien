@@ -129,26 +129,31 @@ const sameWord = new Map(readTsv("data/mapping/same-word.tsv").map((r) => [Numbe
 
 const dIdx = new Map(DIALECTS.map((d, i) => [d.id, i]));
 
-// Where each reading is in the headword recordings (data/audio/<year>.tsv, npm run audio-segments).
-// A row whose readings no longer match the entry's (the data changed since) is played whole.
-const AUDIO = join(ROOT, "data/audio", `${year}.tsv`);
-const audioRows = new Map(
-  existsSync(AUDIO) ? parseTsv<"dialect" | "level" | "code" | "bytes" | "segments">(readFileSync(AUDIO, "utf8")).map((r) => [`${r.dialect}|${r.level}|${r.code}`, r.segments]) : [],
-);
-const audioStale: string[] = [];
-function recordingOf(e: Entry): number[] | 0 | 1 | undefined {
-  const readings = spokenReadings(e.forms);
-  if (readings.length < 2) return undefined;
+// The clips on the audio sites (data/audio/<year>-clips.tsv, scripts/audio-cut.py): per entry, the
+// readings (bit i: w<i>) and for each example the times it is read (bit n: e<i>, e<i>-<n>).
+const CLIPS = join(ROOT, "data/audio", `${year}-clips.tsv`);
+const clipsOf = new Map<string, { w: number; e: number[] }>();
+if (existsSync(CLIPS))
+  for (const r of parseTsv<"dialect" | "level" | "recording" | "clips">(readFileSync(CLIPS, "utf8")))
+    for (const c of r.clips ? r.clips.split(";") : []) {
+      const m = /^(\d+-\d+)-(w|e)(\d+)(?:-(\d+))? /.exec(c);
+      if (!m) throw new Error(`${CLIPS}: clip ${c}`);
+      const x = getOr(clipsOf, `${r.dialect}|${r.level}|${m[1]}`, () => ({ w: 0, e: [] }));
+      const i = Number(m[3]);
+      if (m[2] === "w") x.w |= 1 << i;
+      else x.e[i] = (x.e[i] ?? 0) | (1 << Number(m[4] ?? 0));
+    }
+/** clips of readings or examples the entry no longer has (the data changed since the cut) */
+const clipsStale: string[] = [];
+function recordingOf(e: Entry): [number, number[]] | undefined {
   const key = `${e.dialect}|${e.level}|${e.code}`;
-  const segs = audioRows.get(key);
-  if (segs === "missing") return 0;
-  if (!segs) return 1;
-  const parts = segs.split(";").map((x) => /^([\d.]+)-([\d.]+) (.+)$/.exec(x));
-  if (parts.length !== readings.length || parts.some((m, i) => m?.[3] !== readings[i])) {
-    audioStale.push(key);
-    return 1;
-  }
-  return parts.flatMap((m) => [Number(m![1]), Number(m![2])]);
+  const c = clipsOf.get(key);
+  if (!c) return undefined;
+  const w = c.w & ((1 << spokenReadings(e.forms).length) - 1);
+  const ex = Array.from({ length: e.examples.length }, (_, i) => c.e[i] ?? 0);
+  if (w !== c.w || c.e.length > e.examples.length) clipsStale.push(key);
+  while (ex.length && !ex.at(-1)) ex.pop();
+  return w || ex.length ? [w, ex] : undefined;
 }
 /** the concepts of each edition; the latest is one year */
 const conceptsIn = new Map([...editionEntries].map(([y, es]) => [y, groupConcepts(es)]));
@@ -838,9 +843,9 @@ for (const [y, list] of errata) writeFileSync(join(OUT, "errata", `${y}.json`), 
 chunks.forEach((chunk, n) => writeFileSync(join(OUT, "concepts", `${n}.json`), JSON.stringify(chunk)));
 historyChunks.forEach((chunk, n) => writeFileSync(join(OUT, "history", `${n}.json`), JSON.stringify(chunk)));
 for (const yl of yearLists) writeFileSync(join(OUT, "years", `${yl.year}.json`), JSON.stringify(yl));
-if (audioStale.length) {
+if (clipsStale.length) {
   rmSync(STAMP, { force: true }); // so that every run warns
-  console.warn(`data/audio/${year}.tsv: readings differ from the entry's, played whole (npm run audio-segments): ${audioStale.join(", ")}`);
+  console.warn(`data/audio/${year}-clips.tsv: clips of readings or examples the entry no longer has, left out (cut again: scripts/audio-cut.py): ${clipsStale.join(", ")}`);
 } else {
   mkdirSync(dirname(STAMP), { recursive: true });
   writeFileSync(STAMP, stamp());

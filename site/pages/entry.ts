@@ -39,7 +39,7 @@ import { app, baseVariety, levelBadge, levelChip, loadForPage, oldHanziItem, pin
 import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { timelineHtml } from "../timeline.ts";
 import { showView } from "../views.ts";
-import { clipsOf, exampleClip, playButton, RECORDINGS_SHOWN, recordingsOf, type Recordings } from "../audio.ts";
+import { clipsOf, examplePlay, playButton, recordingsOf, type Recordings } from "../audio.ts";
 import { drawInBatches, exampleHitHtml } from "./search.ts";
 import { charLinks } from "./sounds.ts";
 import { here, navigate } from "../route.ts";
@@ -146,10 +146,6 @@ function readingHtml(f: SiteForm, d: number, recs?: Recordings, variety = f[2]):
   return `${pinyinHtml(f[1], d, variety)}${playButton(clipsOf(recs, f[0], f[1]), `播放「${f[0]}」${f[1]}`)}`;
 }
 
-/** A line under the readings playing recordings that read several readings at once, not split. */
-const wholeLine = (recs?: Recordings) =>
-  RECORDINGS_SHOWN && recs?.whole.length ? `${playButton(recs.whole, "播放錄音（依序念全部讀音）", "whole")}<span class="whole-note">錄音依序念全部讀音</span>` : "";
-
 /** One row of 各腔對照: the dialect, the word's readings (發音), the other wordings (其他說法). */
 const readingRow = (d: number, lines: string[], wordings: string) =>
   `<li data-d="${d}"><span class="dn">${esc(dialectName(d))}</span><div class="rdcol">${lines
@@ -180,10 +176,9 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
     if (same) same.tags.push(v);
     else lines.push({ tags: [v], html });
   }
-  const whole = wholeLine(recs);
   return readingRow(
     d,
-    [...lines.map((l) => `${shownTags(d, l.tags).map(varietyTag).join("")}${l.html}`), ...(whole ? [whole] : [])],
+    lines.map((l) => `${shownTags(d, l.tags).map(varietyTag).join("")}${l.html}`),
     `${wordingsHtml([
       ...wordingGroups(cis, d, forms, wordHanzi, false, recs),
       ...wordingGroups(cis, d, more.filter((f) => !forms.some((g) => g[0] === f[0])), wordHanzi),
@@ -391,7 +386,7 @@ function entryExamplesHtml(w: IndexWord, cis: number[], details: DetailEntry[][]
     for (const e of detail) {
       const list = getOr(examples, e[0], () => []);
       e[3].forEach((x, i) => {
-        if (usesWording(x[0], w[1], e[1]) && !list.some((y) => y[0] === x[0])) list.push([...x, exampleClip(cis[k]!, e[0], e[3].length, i)]);
+        if (usesWording(x[0], w[1], e[1]) && !list.some((y) => y[0] === x[0])) list.push([...x, examplePlay(cis[k]!, e, i)]);
       });
       for (const x of quotedExamples(e)) {
         const mine = usesWording(x[0], w[1], e[1]) || !e[1].some((f) => matchRanges(x[0], f[0]).length);
