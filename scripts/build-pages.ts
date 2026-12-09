@@ -14,6 +14,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { LEVEL_SHORT } from "../src/model.ts";
 import { unpackIndex, type PackedIndex } from "../src/pack-index.ts";
 import type { ExtraWord, IndexWord } from "../src/site-data.ts";
 import { esc, linesHtml } from "../site/html.ts";
@@ -80,7 +81,6 @@ const write = (file: string, html: string) => {
 // ------------------------------------------------------------ words
 
 const dialectName = (d: number) => idx.dialects[d]?.name ?? "?";
-const LEVEL_SHORT = ["基礎", "初級", "中級", "中高", "高級"];
 
 /** First reading of each dialect, in dialect order (the main one for headword dialects). */
 function readings(w: IndexWord): [number, string][] {

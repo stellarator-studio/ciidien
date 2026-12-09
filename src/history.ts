@@ -321,7 +321,7 @@ export function splitsOf(links: Link[]): Map<Entry, Entry[]> {
 }
 
 /** The steps back from the later entry of each link (their parent -1), its main line first. */
-export function stepsBack(
+function stepsBack(
   links: Link[],
   sound?: SameSound,
   unpublished?: Unpublished,

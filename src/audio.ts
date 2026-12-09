@@ -51,7 +51,6 @@ export function clipReaders(dialect: DialectId, forms: readonly Form[]): string[
 const DIALECT_CODES: Record<DialectId, string> = { sixian: "si", hailu: "ha", dabu: "da", raoping: "rh", zhaoan: "zh" };
 const LEVEL_DIRS = ["5", "1", "2", "3", "4"];
 const LEVEL_PREFIXES = ["", "", "1", "2", "3"];
-const ADVANCED = 4;
 
 /** The recording of an entry (`suffix` "" = the headword), or undefined for a code not like 「1-23」. */
 export function audioUrl(year: number, dialect: DialectId, level: number, code: string, suffix = ""): string | undefined {
@@ -61,10 +60,6 @@ export function audioUrl(year: number, dialect: DialectId, level: number, code: 
   const file = `${LEVEL_PREFIXES[level]}${d}-${m[1]!.padStart(2, "0")}-${m[2]!.padStart(3, "0")}${suffix}`;
   return `${AUDIO_BASE}/${year}/${LEVEL_DIRS[level]}/${d}/${file}.mp3`;
 }
-
-/** Suffix of the recording of example `i` of `count`, or undefined where there is none (高級). */
-export const exampleSuffix = (level: number, count: number, i: number): string | undefined =>
-  level === ADVANCED || count < 1 || i >= count ? undefined : count === 1 ? "s" : `s${i + 1}`;
 
 /**
  * The readings a headword recording reads, in order: each form's readings (「/」 alternatives one

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { audioUrl, clipReaders, clipUrl, exampleSuffix, spokenReadings, splitRecording } from "../src/audio.ts";
+import { audioUrl, clipReaders, clipUrl, spokenReadings, splitRecording } from "../src/audio.ts";
 import { parseForms } from "../src/notation.ts";
 
 const B = "https://elearning.hakka.gov.tw/hakka/files/cert/vocabulary/115";
@@ -36,14 +36,6 @@ describe("clipReaders — who reads an example each time", () => {
   });
 });
 
-describe("exampleSuffix", () => {
-  it("s for one example, s1… for several, none for 高級", () => {
-    expect(exampleSuffix(0, 1, 0)).toBe("s");
-    expect(exampleSuffix(2, 3, 1)).toBe("s2");
-    expect(exampleSuffix(4, 1, 0)).toBeUndefined();
-    expect(exampleSuffix(1, 2, 2)).toBeUndefined();
-  });
-});
 
 describe("spokenReadings — as the recordings read them", () => {
   const spoken = (d: Parameters<typeof parseForms>[0], h: string, p: string) => spokenReadings(parseForms(d, h, p).forms);

@@ -37,6 +37,8 @@ export const VARIETIES: Partial<Record<DialectId, Variety[]>> = {
 
 /** Index = the level digit used in 客委會 codes (編碼「級別-流水碼」). */
 export const LEVELS = ["基礎級", "初級", "中級", "中高級", "高級"] as const;
+/** The levels in two characters, for badges and buttons. */
+export const LEVEL_SHORT = ["基礎", "初級", "中級", "中高", "高級"];
 export type Level = 0 | 1 | 2 | 3 | 4;
 
 /**

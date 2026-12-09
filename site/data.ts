@@ -13,7 +13,8 @@ import { BASE } from "./html.ts";
 import { oldHanziTable, type OldHanziTable } from "./old-hanzi.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
 
-export const LEVEL_SHORT = ["基礎", "初級", "中級", "中高", "高級"];
+import { LEVEL_SHORT } from "../src/model.ts";
+export { LEVEL_SHORT };
 export const UNLEVELED_NAME = "未分級";
 export const UNLEVELED_TITLE = "不在認證詞彙表上的其他說法：地方說法【】裡的同義說法、詞義說明提到的說法";
 export const SUPPLEMENT_NAME = "本站補充";

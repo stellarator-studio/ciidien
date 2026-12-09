@@ -503,7 +503,10 @@ button[aria-selected="true"],
 .per-dialect,
 .glosses,
 .wordlist,
-.cgroups {
+.cgroups,
+.char-changes,
+.hanzi-words ul,
+.set-log {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -806,11 +809,6 @@ button.share svg {
   white-space: nowrap;
 }
 /* 單字: the words whose hanzi changed, under 濞 → 鼻. */
-.char-changes {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
 .char-changes > li {
   padding: 0.4rem 0;
 }
@@ -2222,11 +2220,9 @@ sup.sd {
 .sd {
   color: var(--accent);
 }
-sup.sd {
+/* The arrow's tone a little larger, unless a 調值. */
+sup.sd:not(.num) {
   font-size: 0.8em;
-}
-sup.sd.num {
-  font-size: 0.68em;
 }
 
 /* Places reading alike but for the 連讀變調: each reading after the place's tag, and not the tag of
@@ -2715,11 +2711,6 @@ sup.sd.num {
   margin: 0 0 0.3rem;
   font-size: 0.85rem;
   color: var(--muted);
-}
-.hanzi-words ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 .hanzi-words li {
   padding: 0.15rem 0;
@@ -3628,9 +3619,7 @@ button.check.cool {
   margin-left: 0.5rem;
 }
 .set-log {
-  list-style: none;
-  padding: 0;
-  margin: 0.5rem 0 0;
+  margin-top: 0.5rem;
 }
 .set-log li {
   display: flex;

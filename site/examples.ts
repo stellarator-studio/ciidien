@@ -46,7 +46,7 @@ export const markedText = (text: string, marks: [number, number][]) => marked(te
  * The word a token of an example links to (its ID), read in dialect `d`: of homographs the one of the
  * example's concept `ci` first, then by what is around it and the translation (pickHomograph).
  */
-export function linkedWord(t: WordToken, d: number | undefined, ci: number | undefined, text: string, translation = ""): number | undefined {
+function linkedWord(t: WordToken, d: number | undefined, ci: number | undefined, text: string, translation = ""): number | undefined {
   const words = t.words.filter((w) => wordsById.has(w.id) || extraWords.has(w.id));
   if (words.length < 2) return words[0]?.id;
   const own = (id: number) => ci !== undefined && wordsById.has(id) && inConcept(wordsById.get(id)!, ci);
@@ -105,7 +105,7 @@ const PLACES: Partial<Record<DialectId, string[][]>> = { sixian: [["苗栗"], ["
  * alike on one line, each of its `readings` on the line of the place reading it. Undefined for one
  * read alike everywhere.
  */
-export function placeLines(text: string, d: DialectId, splits: number[] | undefined, readings: Reading[] = []): PlaceLine[] | undefined {
+function placeLines(text: string, d: DialectId, splits: number[] | undefined, readings: Reading[] = []): PlaceLine[] | undefined {
   const places = PLACES[d];
   if (!splits?.length || !places) return undefined;
   const parts = exampleParts(text, d, splits);

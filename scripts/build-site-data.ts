@@ -738,7 +738,7 @@ const latestConcept = (e: Entry) => {
 /** the entries of every year by place (conceptKey), in list order */
 const listedAt = new Map<string, Entry[]>();
 for (const es of snapshots.values()) for (const e of es) pushTo(listedAt, conceptKey(e), e);
-const yearChanges: YearChanges[] = [...linked].map(([y, links]) => {
+const yearChanges: YearChanges[] = [...linked].map(([y]) => {
   const steps = stepsIn.get(y)!;
   // New: the dialect's list of that level was published before (a list some year left out is not new).
   const coveredBefore = (e: Entry) => [...publishedLists].some(([z, ls]) => z < y && ls.has(`${e.level}|${e.dialect}`));

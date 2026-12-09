@@ -145,7 +145,7 @@ export function dialectLexicon(entries: Entry[], fixed: string[] = []): Lexicon 
 const MIN_SWAPS = 3;
 
 /** How many places a dialect's examples give: 四縣 苗栗, 六堆・美濃; 饒平 新竹, 卓蘭, 平鎮; others one. */
-export const examplePlaces = (d: DialectId): number => (d === "sixian" ? 2 : d === "raoping" ? 3 : 1);
+const examplePlaces = (d: DialectId): number => (d === "sixian" ? 2 : d === "raoping" ? 3 : 1);
 
 /**
  * How many characters each （） of an example replaces (replacedLength), in order; 0 for one that is
