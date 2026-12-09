@@ -39,9 +39,15 @@ export const markOf = (sys: ToneSystem, value: string, checked: boolean): string
 /** v, or vd for a checked syllable (入聲), as the book writes the tones. */
 export const rhyme = (checked: boolean) => (checked ? "vd" : "v");
 
-/** A tone as the book writes it, mark (after v or vd) and 調值, 「vˊ 24」: how 音韻 names the tones, the 調類 grey beside it. */
+/** A tone of the system, not a 調值 only 連讀變調 gives (饒平 33). */
+export const isTone = (sys: ToneSystem, value: string, checked: boolean) => sys.tones.some((x) => x.value === value && x.checked === checked);
+
+/**
+ * A tone as the book writes it, mark (after v or vd) and 調值, 「vˊ 24」: how 音韻 names the tones, the
+ * 調類 grey beside it. A 調值 no tone of the system has, the number alone (饒平 33).
+ */
 export const toneHtml = (sys: ToneSystem, value: string, checked: boolean) =>
-  `<span class="tone">${rhyme(checked)}${esc(markOf(sys, value, checked))} ${toneValueHtml(sys, value, checked)}</span>`;
+  `<span class="tone">${isTone(sys, value, checked) ? `${rhyme(checked)}${esc(markOf(sys, value, checked))} ` : ""}${toneValueHtml(sys, value, checked)}</span>`;
 
 /** The tag of places (卓蘭・平鎮) reading alike, with where they are. */
 function placeTag(dialect: DialectId, names: string[]): string {

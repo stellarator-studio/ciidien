@@ -8,7 +8,7 @@
 import type { DialectId } from "../src/model.ts";
 import { toneChanges, toneSystem, type ToneChange, type ToneSystem } from "../src/phonology.ts";
 import { esc } from "./html.ts";
-import { markOf, rhyme } from "./pinyin.ts";
+import { isTone, markOf, rhyme } from "./pinyin.ts";
 
 /** 調值 that a change gives and no tone of the place has, by their shape. */
 const SHAPES: Record<string, string> = { "33": "中平調", "55": "高平調", "5": "高促調", "3": "中促調" };
@@ -75,9 +75,9 @@ const ROW = 120;
 const LINE = 12;
 const SIDE = 6;
 
-/** 「vˊ 24」 in the diagram, the 調值 underlined where the book does (toneValueHtml). */
+/** 「vˊ 24」 in the diagram, the 調值 underlined where the book does (toneValueHtml); one no tone of the system has, the number alone. */
 const toneSvg = (sys: ToneSystem, { value, checked }: { value: string; checked: boolean }) =>
-  `${rhyme(checked)}${esc(markOf(sys, value, checked))}<tspan dx="1.5"${sys.underline && checked ? ` text-decoration="underline"` : ""}>${value}</tspan>`;
+  `${isTone(sys, value, checked) ? `${rhyme(checked)}${esc(markOf(sys, value, checked))}` : ""}<tspan dx="${isTone(sys, value, checked) ? 1.5 : 0}"${sys.underline && checked ? ` text-decoration="underline"` : ""}>${value}</tspan>`;
 
 /** The lines of an arrow's label: the tones after, 「任何」, or the one tone it is not (「vˇ 11」「以外」). */
 function labelLines(sys: ToneSystem, { before, except }: ToneChange): string[] {
