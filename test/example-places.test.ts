@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exampleParts, exampleSplits, placeText, replacedLength, type Lexicon } from "../src/example-places.ts";
+import { exampleParts, exampleSplits, placeText, refinePieces, replacedLength, type Lexicon } from "../src/example-places.ts";
 
 const split = (text: string, d: "sixian" | "raoping", lex: Lexicon = {}) => {
   const parts = exampleParts(text, d, exampleSplits(text, d, lex));
@@ -55,6 +55,16 @@ describe("exampleSplits and exampleParts", () => {
     expect(exampleSplits("這無麼个啦！（謙虛）", "sixian")).toEqual([]);
     expect(exampleSplits("發病仔（發病）。（笑）", "sixian")).toEqual([3, 0]);
     expect(exampleParts("發病仔（發病）。（笑）", "sixian", [3, 0])).toEqual([["發病仔", "發病"], "。（笑）"]);
+  });
+  it("splits what a （） replaces into the words that differ", () => {
+    const words = new Set(["透日仔", "屋仔", "裡背", "囥"]);
+    const lex = { isWord: (h: string) => words.has(h), isPair: (a: string, b: string) => a === "囥" && b === "庰" };
+    const text = "透日仔在屋肚囥等（透日在屋仔裡背庰等）。";
+    const splits = exampleSplits(text, "sixian", lex);
+    expect(splits).toEqual([[[3, 2], [1], [2, 4], [1, 1], [1]]]);
+    expect(exampleParts(text, "sixian", splits)).toEqual([["透日仔", "透日"], "在", ["屋肚", "屋仔裡背"], ["囥", "庰"], "等。"]);
+    // What only one has goes with the piece beside it, never alone.
+    expect(refinePieces("拚兜仔", ["過拚啊"], { isWord: () => false })).toEqual([[1, 2], [2, 1]]);
   });
   it("only 四縣 and 饒平", () => {
     expect(exampleSplits("發病仔（發病）。", "hailu")).toEqual([]);
