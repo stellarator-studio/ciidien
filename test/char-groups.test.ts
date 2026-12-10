@@ -26,6 +26,32 @@ describe("groupReadings", () => {
     expect(groupReadings(rows).map((g) => g.readings.map((r) => r[2]))).toEqual([["cog", "chogˋ"], ["dauˇ"]]);
   });
 
+  it("lets a reading that reads more of a group's words take another's seat there", () => {
+    // Best pair first, dialect 1's a (one word) joins a0 before b, which reads most of the words.
+    const rows: CharReading[] = [
+      [0, 0, "a0", [3, 4]],
+      [1, 0, "a1", [4]],
+      [1, 0, "b1", [2, 3, 4, 5]],
+      [2, 0, "a2", [1, 2, 3, 5]],
+    ];
+    const alike = (x: CharReading, y: CharReading) => (x[2][0] === y[2][0] ? 1 : 0.3);
+    expect(groupReadings(rows, alike).map((g) => g.readings.map((r) => r[2]))).toEqual([["a0", "b1", "a2"], ["a1"]]);
+  });
+
+  it("lets a reading whose seat was taken join the group it shares most with", () => {
+    // As above; a1 then goes with c2, c3, whose word 6 it reads.
+    const rows: CharReading[] = [
+      [0, 0, "a0", [3, 4]],
+      [1, 0, "a1", [4, 6]],
+      [1, 0, "b1", [2, 3, 4, 5]],
+      [2, 0, "a2", [1, 2, 3, 5]],
+      [2, 0, "c2", [6, 7]],
+      [3, 0, "c3", [6, 7]],
+    ];
+    const alike = (x: CharReading, y: CharReading) => (x[2][0] === y[2][0] ? 1 : 0.3);
+    expect(groupReadings(rows, alike).map((g) => g.readings.map((r) => r[2]))).toEqual([["a0", "b1", "a2"], ["a1", "c2", "c3"]]);
+  });
+
   it("joins a place reading as its base first, keeps one reading otherwise apart", () => {
     // 行: 六堆 hangˇ (as 四縣) and iangˇ, whose one word 四縣 reads hangˇ.
     const rows: CharReading[] = [
