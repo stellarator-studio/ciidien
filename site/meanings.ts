@@ -9,8 +9,11 @@ import type { DetailEntry, SiteForm } from "../src/site-data.ts";
 
 const glossParts = (e: DetailEntry): GlossParts => splitGloss(e[2], e[1].map((f) => f[0]));
 
-/** An entry's gloss without the examples and other wordings quoted in it. */
+/** An entry's gloss without the examples, other wordings and notes on other wordings in it. */
 export const meaningOf = (e: DetailEntry) => glossParts(e).meaning;
+
+/** What an entry's gloss says besides of other wordings (「赴毋著」即為來不及…), a sentence each. */
+export const notesOf = (e: DetailEntry) => glossParts(e).notes;
 
 /** An entry's gloss as that of `hanzi`, another wording its gloss names: what is said of it, if anything, else the meaning. */
 export const meaningAs = (e: DetailEntry, hanzi: string) =>

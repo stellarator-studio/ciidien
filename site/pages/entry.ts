@@ -34,7 +34,7 @@ import { examplesHtml, examplesUsing, type ExampleRow, type ExampleUse } from ".
 import { expandSteps, historyHtml, versionOf, versionsHtml, type HistoryInput } from "../history.ts";
 import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
 import { hanziNote } from "../../src/hanzi-notes.ts";
-import { byMeaning, meaningAs, meaningKey, meaningOf, quotedExamples, wordingsOf, wordsDiffer } from "../meanings.ts";
+import { byMeaning, meaningAs, meaningKey, meaningOf, notesOf, quotedExamples, wordingsOf, wordsDiffer } from "../meanings.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
 import { app, baseVariety, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, selectTab, SEP, shownTags, showStatus, variantItem, varietyTag, wordLink } from "../ui.ts";
 import { SUPPLEMENT, UNLEVELED } from "../search.ts";
@@ -288,8 +288,9 @@ const mentionedIn = (detail: DetailEntry[], hanzi: string) =>
   detail.filter((e) => !e[1].some((f) => f[0] === hanzi) && e[2].includes(`「${hanzi}`)).map((e) => e[0]);
 
 /**
- * Gloss of the word's concepts, without the examples and other wordings quoted in it (they are among the examples and 其他說法);
- * glosses that differ in punctuation only are one. The glosses of the dialects listing the word come first (in （）
+ * Gloss of the word's concepts, without the examples and other wordings quoted in it (they are among the examples and 其他說法)
+ * and with its notes on other wordings under it (notesOf), so dialects quoting their own wordings there share the meaning;
+ * glosses (and notes) that differ in punctuation only are one. The glosses of the dialects listing the word come first (in （）
  * beside the headword too), with a chip for each of those dialects when not all the word's dialects
  * share it (a dialect listing it only in a local variety's 【】 named with the variety). The glosses
  * only other words have (the dialect's headword is another word: 詔安「快活」 for 鬆爽) follow, marked as
@@ -305,28 +306,28 @@ function glossHtml(w: IndexWord, cis: number[], details: DetailEntry[][], also: 
     const hs = (wordsByConcept.get(ci) ?? []).filter((x) => x !== w && roleIn(x, ci).heads.includes(e[0]));
     return hs.length ? hs.map(quotedLink).join("") : `「${esc(e[1][0]?.[0] ?? e[6][0])}」`;
   };
-  const own: { g: string; d: number; labels: string[] }[] = [];
-  const borrowed: { g: string; d: number; heads: string; alt: boolean }[] = [];
+  const own: { g: string; d: number; labels: string[]; notes: string[] }[] = [];
+  const borrowed: { g: string; d: number; heads: string; alt: boolean; notes: string[] }[] = [];
   cis.forEach((ci, k) => {
     const r = roleIn(w, ci);
     for (const e of details[k]!) {
       const d = e[0];
-      if (r.heads.includes(d)) own.push({ g: meaningOf(e), d, labels: [dialectName(d)] });
-      else if (r.varieties.includes(d)) own.push({ g: meaningOf(e), d, labels: varietyLabels(ci, d) });
-      else if (r.synonyms.includes(d)) own.push({ g: meaningOf(e), d, labels: [dialectName(d)] });
+      if (r.heads.includes(d)) own.push({ g: meaningOf(e), d, labels: [dialectName(d)], notes: notesOf(e) });
+      else if (r.varieties.includes(d)) own.push({ g: meaningOf(e), d, labels: varietyLabels(ci, d), notes: notesOf(e) });
+      else if (r.synonyms.includes(d)) own.push({ g: meaningOf(e), d, labels: [dialectName(d)], notes: notesOf(e) });
       else {
         const alt = r.mentioned.includes(d) || e[1].some((f) => f[0] === w[1]);
         if (alt && !certified(w)) {
-          own.push({ g: meaningAs(e, w[1]), d, labels: [dialectName(d)] });
+          own.push({ g: meaningAs(e, w[1]), d, labels: [dialectName(d)], notes: [] });
           continue;
         }
-        borrowed.push({ g: meaningOf(e), d, heads: headsIn(ci, e), alt });
+        borrowed.push({ g: meaningOf(e), d, heads: headsIn(ci, e), alt, notes: notesOf(e) });
       }
     }
   });
   also.forEach((ci, i) => {
     for (const e of alsoDetails[i]!)
-      if (e[1].some((f) => f[0] === w[1]) || mentionedIn([e], w[1]).length) borrowed.push({ g: meaningAs(e, w[1]), d: e[0], heads: headsIn(ci, e), alt: true });
+      if (e[1].some((f) => f[0] === w[1]) || mentionedIn([e], w[1]).length) borrowed.push({ g: meaningAs(e, w[1]), d: e[0], heads: headsIn(ci, e), alt: true, notes: [] });
   });
   const eachOnce = (gs: string[]) => gs.filter((g, i) => gs.findIndex((x) => meaningKey(x) === meaningKey(g)) === i);
   const ownGlosses = eachOnce(own.map((x) => x.g));
@@ -352,8 +353,19 @@ function glossHtml(w: IndexWord, cis: number[], details: DetailEntry[][], also: 
     const title = [...parts].map(([key, ds]) => `${key}${chips(ds)}`).join("　");
     return `<li class="borrowed"><p class="also-title">${title}</p><p class="also-gloss">${linesHtml(g)}</p></li>`;
   };
-  if (ownGlosses.length === 1 && !otherGlosses.length) return `<p class="gloss">${ownText(ownGlosses[0]!)}</p>`;
-  return `<ul class="glosses">${[...ownGlosses.map(ownItem), ...otherGlosses.map(otherItem)].join("")}</ul>`;
+  // The notes on other wordings (「赴毋著」即為來不及…) under the meanings, the other words' too, each once, with the dialects
+  // saying it where not all do.
+  const notes = [...own, ...borrowed.map((x) => ({ ...x, labels: [dialectName(x.d)] }))].flatMap((x) => x.notes.map((n) => ({ n, d: x.d, labels: x.labels })));
+  const glossDialects = new Set([...own, ...borrowed].map((x) => x.d));
+  const noteTexts = eachOnce(notes.map((x) => x.n));
+  const noteItem = (n: string) => {
+    const mine = notes.filter((x) => meaningKey(x.n) === meaningKey(n));
+    const all = [...glossDialects].every((d) => mine.some((x) => x.d === d));
+    return `<li>${linesHtml(n)}${all ? "" : chips(mine)}</li>`;
+  };
+  const notesHtml = noteTexts.length ? `<ul class="gloss-notes">${noteTexts.map(noteItem).join("")}</ul>` : "";
+  if (ownGlosses.length === 1 && !otherGlosses.length) return `<p class="gloss">${ownText(ownGlosses[0]!)}</p>${notesHtml}`;
+  return `<ul class="glosses">${[...ownGlosses.map(ownItem), ...otherGlosses.map(otherItem)].join("")}</ul>${notesHtml}`;
 }
 
 /** 同形詞: the other words written the same, each with its level and meaning (鼻 鼻子, 聞、嗅, 鼻涕). */

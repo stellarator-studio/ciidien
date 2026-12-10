@@ -10,6 +10,8 @@ export interface GlossParts {
   meaning: string;
   /** [text, what the gloss says it means ("" = nothing)] */
   examples: [string, string][];
+  /** what the gloss says besides of other wordings, a sentence each: 「赴毋著」即為來不及、趕不上之意。 */
+  notes: string[];
 }
 
 /** Right after a stop, not 「又如」「另例如」「同義詞如」「猶如」: those name other words. */
@@ -140,13 +142,84 @@ export function mentionGloss(gloss: string, head: string, hanzi: string): string
   return said && `來自「${head}」詞條，${said}。`;
 }
 
-/** The gloss of an entry with the wordings `wordings` (hanzi), its examples and other wordings apart. */
+/** The gloss of an entry with the wordings `wordings` (hanzi), its examples, other wordings and notes apart. */
 export function splitGloss(gloss: string, wordings: string[]): GlossParts {
   const { meaning, examples } = splitExamples(gloss, wordings);
-  return { meaning: withoutMentions(meaning, wordings[0]), examples };
+  return { ...splitNotes(withoutMentions(meaning, wordings[0]), wordings), examples };
 }
 
-function splitExamples(gloss: string, wordings: string[]): GlossParts {
+/** A clause that starts a note: it opens with a quote or a word that brings in another wording (反義詞, 源自, 相近者 …). */
+const NOTE_OPENS =
+  /^(?:「|(?:另言|另有|另例如|另外，?|另|又如|又)\s*「|(?:而|另外|另言|另有|另|又|因而|故)?\s*(?:相反詞|反義詞|反義|相反|反之|相近者|相近的|相關句[式型]|相同說法|此句式|源自|俗語說|俗諺|客家諺語|比「))/;
+/** …or names another wording for something: 祖母與孫子兩人則為「兩子阿婆」, 指女性則用「癲嫲」, 牧童即稱「掌牛哥仔」. */
+const NOTE_NAMES = /(?:則|即|可|皆)[^「」，]{0,4}?(?:為|是|用|稱為?|稱之|謂|說|表示?|代表|叫做?)\s*「|謂「|稱之「/;
+
+/** The sentences of `s` (each with its 。；！？) and their clauses (each with its ，), not split within 「」 or （）. */
+function sentencesOf(s: string): string[][] {
+  const out: string[][] = [[]];
+  let clause = "";
+  let depth = 0;
+  for (const c of s) {
+    clause += c;
+    if (c === "「" || c === "（") depth++;
+    else if ((c === "」" || c === "）") && depth) depth--;
+    else if (!depth && /[，。；！？]/.test(c)) {
+      out.at(-1)!.push(clause);
+      clause = "";
+      if (c !== "，") out.push([]);
+    }
+  }
+  if (clause) out.at(-1)!.push(clause);
+  return out.filter((x) => x.length);
+}
+
+/**
+ * The meaning apart from notes on other wordings, the dialect's own: 「趕上，「赴毋著」即為來不及、趕不上之意」 → 趕上 and
+ * 「赴毋著」即為來不及、趕不上之意。 (詔安 writes 「無赴著」 there), so the dialects' meanings are one. In a sentence, a note
+ * runs from a clause that brings in another wording (NOTE_OPENS, NOTE_NAMES; with a bare 反之， before it) to the sentence's
+ * end; a sentence after the first that quotes one is a note as a whole unless such a clause comes later in it (能；可以，「做毋得」…
+ * keeps 可以). Not a quote of the entry's own wordings (another sense of it: 也稱「硬頸」) nor of 華語 (猶如華語中的「好幾…」), and
+ * nothing of a gloss that opens with a quote: it is one about its quotes (「空」指洞穴，「壢」指溝壑; 材「coi」…「caiˇ」…).
+ */
+function splitNotes(meaning: string, wordings: string[]): { meaning: string; notes: string[] } {
+  const none = { meaning, notes: [] };
+  if (meaning.trim().startsWith("「")) return none;
+  const others = (text: string) =>
+    !/華語/.test(text) && [...text.matchAll(/「([^「」]+)」/g)].some(([, q]) => !wordings.includes(q!.replace(/（[^（）]*）/g, "")));
+  let kept = "";
+  const notes: string[] = [];
+  sentencesOf(meaning).forEach((clauses, i) => {
+    const sentence = clauses.join("");
+    let at = clauses.findIndex((c, k) => k > 0 && others(c) && (NOTE_OPENS.test(c.trim()) || NOTE_NAMES.test(c)));
+    if (at < 0) {
+      if (i > 0 && others(sentence)) notes.push(sentence);
+      else kept += sentence;
+      return;
+    }
+    // After the first sentence, only a clause opening with the quote leaves the clauses before it (能；可以，「做毋得」…).
+    if (i > 0 && (others(clauses[0]!) || !clauses[at]!.trim().startsWith("「"))) return notes.push(sentence);
+    // 反之，「…」: the bare word before goes with the note.
+    if (/^\s*(?:反之|反言之|相反|相對而言|另|另外|而|又)，$/.test(clauses[at - 1]!)) at--;
+    if (at === 0) {
+      if (i > 0) notes.push(sentence);
+      else kept += sentence;
+      return;
+    }
+    const stop = /[。；！？]$/.test(sentence) ? sentence.at(-1)! : "";
+    kept += clauses.slice(0, at).join("").replace(/，$/, stop);
+    notes.push(clauses.slice(at).join(""));
+  });
+  if (!notes.length) return none;
+  // The meaning ends as the gloss did (with 。 or nothing), the notes each with a full stop.
+  const end = /[。！？]$/.test(meaning.trim()) ? "。" : "";
+  const rest = kept.replace(/[，；、\s]+$/, "");
+  return {
+    meaning: /[。！？]$/.test(rest) ? rest : rest + end,
+    notes: notes.map((n) => n.trim().replace(/^(?:而|另外，?)\s*/, "").replace(/[，；、\s]+$/, "").replace(/(?<![。！？])$/, "。")),
+  };
+}
+
+function splitExamples(gloss: string, wordings: string[]): Omit<GlossParts, "notes"> {
   const examples: [string, string][] = [];
   if (!/[如例]/.test(gloss) || NEEDS_QUOTES.test(gloss)) return { meaning: gloss, examples };
   let meaning = "";

@@ -1200,7 +1200,19 @@ a.fh {
   text-decoration: none;
 }
 
+/* Notes on other wordings under the meaning (「赴毋著」即為來不及…), smaller and grey. */
+.gloss-notes {
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.gloss-notes li + li {
+  margin-top: 0.15rem;
+}
+
 .also-title .badge.dc,
+.gloss-notes .badge.dc,
 .glosses .gloss .badge.dc {
   margin: 0 0 0 0.3rem;
   font-size: 0.7rem;

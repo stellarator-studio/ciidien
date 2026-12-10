@@ -3,8 +3,8 @@ import { glossMentions, mentionGloss, newExamples, splitGloss } from "../src/glo
 
 describe("splitGloss", () => {
   const split = (gloss: string, ...wordings: string[]) => {
-    const { meaning, examples } = splitGloss(gloss, wordings);
-    return [meaning, ...examples.map(([t, says]) => (says ? `${t}=${says}` : t))];
+    const { meaning, examples, notes } = splitGloss(gloss, wordings);
+    return [meaning, ...examples.map(([t, says]) => (says ? `${t}=${says}` : t)), ...notes.map((n) => `※${n}`)];
   };
 
   it("takes the examples quoted at the end off, whatever stop is before them", () => {
@@ -29,12 +29,12 @@ describe("splitGloss", () => {
     expect(split("形容食物的味道極苦。亦可說「苦丟丟仔」。")).toEqual(["形容食物的味道極苦。"]);
     expect(split("和諧，另言「和和挼挼」，意思相同。")).toEqual(["和諧。"]);
     expect(split("表事態嚴重，糟糕了！又作「壞哩（吔）」。")).toEqual(["表事態嚴重，糟糕了！"]);
-    expect(split("指房子之縱深度很深，亦可說「深落落」，反義詞為「淺間」。")).toEqual(["指房子之縱深度很深，反義詞為「淺間」。"]);
-    expect(split("喻事情很容易，亦可說「軟籽」；反義詞「硬斗」則表困難。")).toEqual(["喻事情很容易；反義詞「硬斗」則表困難。"]);
+    expect(split("指房子之縱深度很深，亦可說「深落落」，反義詞為「淺間」。")).toEqual(["指房子之縱深度很深。", "※反義詞為「淺間」。"]);
+    expect(split("喻事情很容易，亦可說「軟籽」；反義詞「硬斗」則表困難。")).toEqual(["喻事情很容易。", "※反義詞「硬斗」則表困難。"]);
     expect(split("跳腳，氣急敗壞的樣子；同義詞有「蹦飆」、「蹦蹦跳」。")).toEqual(["跳腳，氣急敗壞的樣子。"]);
     expect(split("跳腳，氣急敗壞的樣子；近義詞有「蹦飆」。")).toEqual(["跳腳，氣急敗壞的樣子。"]);
     expect(split("形容很生氣的樣子。另「火屎𤊶天」亦同義。")).toEqual(["形容很生氣的樣子。"]);
-    expect(split("沾水使溼；另言「搵溼」即沾溼。")).toEqual(["沾水使溼；另言「搵溼」即沾溼。"]);
+    expect(split("沾水使溼；另言「搵溼」即沾溼。")).toEqual(["沾水使溼。", "※另言「搵溼」即沾溼。"]);
   });
 
   it("keeps another sense of the headword", () => {
@@ -55,12 +55,49 @@ describe("splitGloss", () => {
 
   it("finds a word said apart, not other words or a pattern", () => {
     expect(split("摻入水、稀釋，例如「滾水忒燒，敨兜冷水」。", "敨水")).toEqual(["摻入水、稀釋。", "滾水忒燒，敨兜冷水"]);
+    expect(split("裝死；又如「詐睡」為裝睡、「詐毋知」為假裝不知情。", "詐死")).toEqual(["裝死。", "※又如「詐睡」為裝睡、「詐毋知」為假裝不知情。"]);
+    expect(split("沒得吃。此句式亦可插入名詞，如「無飯好食」。", "無好食")).toEqual(["沒得吃。", "※此句式亦可插入名詞，如「無飯好食」。"]);
     for (const [gloss, ...wordings] of [
-      ["裝死；又如「詐睡」為裝睡、「詐毋知」為假裝不知情。", "詐死"],
       ["常用於比喻見風轉舵的人，如「牆頭草」。", "南風草", "牆頭草"],
-      ["沒得吃。此句式亦可插入名詞，如「無飯好食」。", "無好食"],
       ["為限定性字目，例如「兩槓𣛮」。", "槓"],
       ["乾燥物變濕，如糖鹽之類吸收空氣中之水分而變濕。", "轉潤"],
+    ] as [string, ...string[]][])
+      expect(split(gloss, ...wordings)).toEqual([gloss]);
+  });
+});
+
+describe("splitGloss notes", () => {
+  const split = (gloss: string, ...wordings: string[]) => {
+    const { meaning, notes } = splitGloss(gloss, wordings);
+    return [meaning, ...notes];
+  };
+
+  it("takes what is said of other wordings off, so dialects quoting their own have one meaning", () => {
+    expect(split("趕上，「赴毋著」即為來不及、趕不上之意", "赴著")).toEqual(["趕上", "「赴毋著」即為來不及、趕不上之意。"]);
+    expect(split("趕上，「無赴著」即為來不及、趕不上之意", "赴著")).toEqual(["趕上", "「無赴著」即為來不及、趕不上之意。"]);
+    expect(split("愛管閒事的男子；愛管閒事的女子則稱為「插事嫲（葉煠嫲）」。", "插事牯")).toEqual(["愛管閒事的男子。", "愛管閒事的女子則稱為「插事嫲（葉煠嫲）」。"]);
+    expect(split("頭上頭髮形成的漩渦，雙髮旋。傳說雙旋者，個性很兇，因而有「雙旋牯，惡過老虎」之說。", "雙旋")).toEqual([
+      "頭上頭髮形成的漩渦，雙髮旋。",
+      "傳說雙旋者，個性很兇，因而有「雙旋牯，惡過老虎」之說。",
+    ]);
+  });
+
+  it("keeps the senses before a note, and takes a bare 反之 with it", () => {
+    expect(split("能；可以，「做毋得」即為不可以之意", "做得")).toEqual(["能；可以", "「做毋得」即為不可以之意。"]);
+    expect(split("生日在十一至十二月的人；反之，生日在一至二月的人稱之「年頭人」。", "年尾人")).toEqual(["生日在十一至十二月的人。", "反之，生日在一至二月的人稱之「年頭人」。"]);
+    expect(split("超過一些，指非接近但超過底線，反之，非常接近但不超過底線則為「…邊仔」；亦指收成的作物中，不合格的部分。", "…外仔")).toEqual([
+      "超過一些，指非接近但超過底線；亦指收成的作物中，不合格的部分。",
+      "反之，非常接近但不超過底線則為「…邊仔」。",
+    ]);
+  });
+
+  it("leaves the headword's own quotes, 華語 and glosses about their quotes", () => {
+    for (const [gloss, ...wordings] of [
+      ["形容人的個性強硬頑固；現在針對堅持己見，不畏強勢的人也稱「硬頸」。", "硬頸"],
+      ["為「幾下」一詞合音而產生，猶如華語中的「好幾…」", "幾"],
+      ["非常疲累，引申為「嚴重」的用法。", "悿"],
+      ["「空」指洞穴，「壢」指溝壑，「一空一壢」是指包括洞、溝的所有地區。", "一空一壢"],
+      ["「coi」為一截。「caiˇ」指的是一尺見方，1立方英呎俗稱「1材」。", "材"],
     ] as [string, ...string[]][])
       expect(split(gloss, ...wordings)).toEqual([gloss]);
   });
