@@ -31,7 +31,8 @@ import { BASE, dialectChip, esc, exampleItem, ROUTE_CHANGE } from "../html.ts";
 import { rewriteQuery } from "../old-hanzi.ts";
 import { chosenPlaces, dialectScope, placePressed, selectedDialects, selectedVarieties, togglePlace } from "../prefs.ts";
 import { here, navigate, parseRoute, render, searchHref, type Route } from "../route.ts";
-import { indexBatches, Searcher, SUPPLEMENT, UNLEVELED, type Hit, type Indexed } from "../search.ts";
+import { SUPPLEMENT, UNLEVELED, type Hit } from "../search.ts";
+import { searchWords } from "../search-client.ts";
 import { $, app, chip, levelBadge, levelChip, loadFailed, placeButtons, placeOfButton, posBadge, readingsHtml, wordLink } from "../ui.ts";
 import { comingBack, savedShown, saveView, showView, viewShown } from "../views.ts";
 import { renderHome } from "./home.ts";
@@ -41,42 +42,6 @@ import { showCharCard } from "./sounds.ts";
 const RESULT_BATCH = 50;
 /** Most results listed for one query. */
 const RESULT_LIMIT = 200;
-
-/**
- * The search index is built in small batches while the browser is idle after start-up (all at once
- * it takes about half a second on a phone); a search before it is done builds the rest at once.
- */
-let searcher: Searcher | undefined;
-let indexing: { batches: Generator<Indexed[]>; items: Indexed[] } | undefined;
-function getSearcher(): Searcher {
-  if (!searcher) {
-    indexing ??= { batches: indexBatches(idx), items: [] };
-    for (const batch of indexing.batches) indexing.items.push(...batch);
-    searcher = new Searcher(indexing.items, (q) => rewriteQuery(hanziChanges(), q));
-  }
-  return searcher;
-}
-
-export function buildIndexWhenIdle() {
-  indexing = { batches: indexBatches(idx), items: [] };
-  const step = (deadline?: IdleDeadline) => {
-    if (searcher || !indexing) return;
-    const until = performance.now() + 8;
-    do {
-      const r = indexing.batches.next();
-      if (r.done) return void getSearcher();
-      indexing.items.push(...r.value);
-    } while ((deadline ? deadline.timeRemaining() > 1 : false) || performance.now() < until);
-    later(step);
-  };
-  later(step);
-}
-
-/** requestIdleCallback, or a short timeout where there is none (Safari). */
-function later(f: (deadline?: IdleDeadline) => void) {
-  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(f);
-  else setTimeout(f, 50);
-}
 
 let searchTimer: number | undefined;
 
@@ -318,24 +283,26 @@ export function renderSearch(typed: string, lv: Set<number>, examples: boolean) 
     return void renderExampleResults(q, lv, ds, scope, asFixed, arriving, shown);
   }
   const card = showCharCard(q.trim(), ds);
-  const { hits: all, total: found } = getSearcher().search(q, lv, ds);
-  const hits = all.slice(0, RESULT_LIMIT);
-  // The site's own words: the one typed in full before the list's words, others after them.
-  const extras = extraHits(q.trim(), lv, ds);
-  const exact = extras.filter((x) => x[1] === q.trim());
-  const rest = extras.filter((x) => x[1] !== q.trim());
-  const total = found + extras.length;
-  const shownCount = hits.length + extras.length;
-  status.textContent = `${total ? `${total} 筆（${scope}）${total > shownCount ? `，顯示前 ${shownCount} 筆` : ""}` : `查無結果（${scope}）`}${asFixed}`;
-  drawInBatches(
-    list,
-    [...exact.map((x) => () => extraHtml(x)), ...hits.map((h) => () => resultHtml(h, ds, vm)), ...rest.map((x) => () => extraHtml(x))],
-    arriving,
-  );
-  // Coming back, the 字卡 above the results first, so the scroll lands right.
-  if (!arriving || !comingBack()) return shown();
   const addr = here();
-  void card.then(() => here() === addr && shown());
+  void searchWords(q, lv, ds, RESULT_LIMIT).then(({ hits, total: found }) => {
+    // Typed on, or filtered, meanwhile: that search draws the results.
+    if (here() !== addr) return;
+    // The site's own words: the one typed in full before the list's words, others after them.
+    const extras = extraHits(q.trim(), lv, ds);
+    const exact = extras.filter((x) => x[1] === q.trim());
+    const rest = extras.filter((x) => x[1] !== q.trim());
+    const total = found + extras.length;
+    const shownCount = hits.length + extras.length;
+    status.textContent = `${total ? `${total} 筆（${scope}）${total > shownCount ? `，顯示前 ${shownCount} 筆` : ""}` : `查無結果（${scope}）`}${asFixed}`;
+    drawInBatches(
+      list,
+      [...exact.map((x) => () => extraHtml(x)), ...hits.map((h) => () => resultHtml(h, ds, vm)), ...rest.map((x) => () => extraHtml(x))],
+      arriving,
+    );
+    // Coming back, the 字卡 above the results first, so the scroll lands right.
+    if (!arriving || !comingBack()) return shown();
+    void card.then(() => here() === addr && shown());
+  });
 }
 
 /** The example sentences having the query (site/example-search.ts), examples.json loaded first. */
