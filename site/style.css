@@ -2340,14 +2340,48 @@ a.fh {
   color: var(--accent);
   border-bottom-color: var(--accent);
 }
-/* The card over an example's word (site/wordtip.ts): the 分析 page's word card, floating. */
+/* The card over an example's word (site/wordtip.ts): the 分析 page's word card, floating; by the
+   word, clear of the header. Under the header (z-index 10), and so under the phones' floating search
+   box in it, which stay on top. */
 .wordtip {
   position: fixed;
-  z-index: 30;
+  z-index: 9;
   min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   max-width: min(24rem, calc(100vw - 12px));
   box-shadow: 0 4px 16px color-mix(in srgb, var(--fg) 14%, transparent);
   pointer-events: none;
+}
+/* Phones: a sheet up from the bottom of the screen, the floating search box over it (z-index above);
+   its content clear of the box while the box is there. */
+@media (max-width: 40rem) {
+  .wordtip {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-width: none;
+    max-height: calc(100dvh - var(--header-h, 0px) - 1rem);
+    padding: 1rem 1.1rem calc(var(--bottom-bar, 0px) + 1.5rem + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 1rem 1rem 0 0;
+    box-shadow: 0 -6px 24px rgb(0 0 0 / 0.16);
+    pointer-events: auto;
+    animation: sheet-up 0.22s ease-out;
+  }
+  body.bar-away .wordtip {
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+  @keyframes sheet-up {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wordtip {
+      animation: none;
+    }
+  }
 }
 .wordtip .hw {
   font-size: 1.15rem;

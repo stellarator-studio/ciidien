@@ -7,7 +7,8 @@
  * otherwise (`.pd[data-said]`), the card says what each reads there, also for text no word covers.
  * A word with a recording has a ▶ before each reading on its card (filled in once the word's entries
  * are loaded); with a mouse the card stays while the pointer moves onto it, to press it. A note's button (`button[data-note]`, the ⓘ of the tone table) shows its note on the same card; a
- * second tap closes it.
+ * second tap closes it. On phones the card is a sheet up from the bottom of the screen, under the
+ * floating search box.
  */
 import { playButton, wordClips } from "./audio.ts";
 import { dialectName, extraWords, glossOf, levelsIn, SUPPLEMENT_TITLE, wordsById } from "./data.ts";
@@ -68,6 +69,15 @@ function saidHtml(el: HTMLElement): string {
 /** The card's content for a note's button. */
 const noteHtml = (b: HTMLElement) => `<div class="cand"><span class="nt">${esc(b.dataset.title ?? "")}</span><p>${esc(b.dataset.note!)}</p></div>`;
 
+/** Phones: the card is a sheet up from the bottom of the screen (style.css). */
+const PHONE = matchMedia("(max-width: 40rem)");
+
+/** Where in the window the card can be (px from its top, the gaps left): under the page header. */
+function room(): { top: number; bottom: number } {
+  const top = Math.max(0, document.querySelector("header.site")?.getBoundingClientRect().bottom ?? 0);
+  return { top: top + GAP, bottom: window.innerHeight - GAP };
+}
+
 export function setupWordTips() {
   const tip = Object.assign(document.createElement("div"), { id: "wordtip", className: "word-card wordtip", hidden: true });
   tip.setAttribute("role", "tooltip");
@@ -94,20 +104,29 @@ export function setupWordTips() {
     if (!tip.innerHTML) return;
     tip.classList.toggle("touch", touch);
     tip.hidden = false;
-    // Under the word, or over it when there is no room below; within the window.
-    const r = a.getBoundingClientRect();
-    const { width, height } = tip.getBoundingClientRect();
-    const below = r.bottom + GAP + height <= window.innerHeight - GAP || r.top - GAP - height < GAP;
-    tip.style.top = `${below ? r.bottom + GAP : r.top - GAP - height}px`;
-    tip.style.left = `${Math.max(GAP, Math.min(r.left, window.innerWidth - width - GAP))}px`;
     a.setAttribute("aria-describedby", tip.id);
     at = a;
-    // Each reading's ▶ before it, once the word's entries are loaded.
-    if (a.dataset.w)
-      void playButtons(Number(a.dataset.w), ds).then((buttons) => {
-        if (at !== a) return;
-        for (const [d, html] of buttons) tip.querySelector(`.rd[data-d="${d}"]`)?.insertAdjacentHTML("afterbegin", html);
-      });
+    if (a.dataset.w) void addPlayButtons(a, ds);
+    // Phones: a sheet up from the bottom of the screen (style.css), not by the word.
+    tip.removeAttribute("style");
+    if (PHONE.matches) return;
+    // Under the word, or over it when there is room only there; between the header and the search
+    // box. Room on neither side: the side with more, the card scrolling.
+    const { top: lo, bottom: hi } = room();
+    const r = a.getBoundingClientRect();
+    const { width, height } = tip.getBoundingClientRect();
+    const roomBelow = Math.max(0, hi - r.bottom - GAP);
+    const roomAbove = Math.max(0, r.top - GAP - lo);
+    const below = height <= roomBelow || (height > roomAbove && roomBelow >= roomAbove);
+    tip.style.maxHeight = `${below ? roomBelow : roomAbove}px`;
+    tip.style.top = `${below ? r.bottom + GAP : r.top - GAP - Math.min(height, roomAbove)}px`;
+    tip.style.left = `${Math.max(GAP, Math.min(r.left, window.innerWidth - width - GAP))}px`;
+  };
+  // Each reading's ▶ before it, once the word's entries are loaded.
+  const addPlayButtons = async (a: HTMLElement, ds: Set<number>) => {
+    const buttons = await playButtons(Number(a.dataset.w), ds);
+    if (at !== a) return;
+    for (const [d, html] of buttons) tip.querySelector(`.rd[data-d="${d}"]`)?.insertAdjacentHTML("afterbegin", html);
   };
   const hideSoon = () => {
     clearTimeout(hideTimer);
@@ -172,6 +191,7 @@ export function setupWordTips() {
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") hide();
   });
-  window.addEventListener("scroll", hide, { passive: true, capture: true });
+  // The page scrolling, not the card's own content.
+  window.addEventListener("scroll", (ev) => ev.target !== tip && hide(), { passive: true, capture: true });
   window.addEventListener(ROUTE_CHANGE, hide);
 }
