@@ -65,13 +65,15 @@ export function* indexBatches(index: SiteIndex, size = 500): Generator<Indexed[]
   for (const [id, hanzi, ds] of index.oldHanzi) for (const d of ds) pushTo(old, id, [d, hanzi]);
   const notesOf = new Map<number, string>();
   for (const [ci, , text] of index.conceptNotes ?? []) notesOf.set(ci, notesOf.has(ci) ? `${notesOf.get(ci)}\n${text}` : text);
+  // The site's homographs (槓 of 「兩槓𣛮」) have a gloss of their own.
+  const ownGloss = new Map(index.mentionGlosses);
   const partsOf = new Map<string, string[]>();
   const parts = (gloss: string) => getOr(partsOf, gloss, () => gloss.split(/[，、；;。．\s（）()「」]+/).filter(Boolean));
   const item = (w: IndexWord): Indexed => {
     const certified = w[5].length > 0 || varietyHeads.has(w[0]) || synonymConcepts.has(w[0]);
     const concepts = [...new Set([w[2], ...(w[8] ?? []).map(([c]) => c), ...(synonymConcepts.get(w[0]) ?? [])])].map((c) => index.concepts[c]!);
     const levels = certified ? [...new Set(concepts.map(([l]) => l))] : [];
-    const gloss = [...new Set(concepts.map(([, , , g]) => g))].join("\n");
+    const gloss = ownGloss.get(w[0]) ?? [...new Set(concepts.map(([, , , g]) => g))].join("\n");
     const length = hanziLength(w[1]);
     const pinyin: [number, string][] = [];
     for (const [d, p] of w[3]) for (const r of readings(p, length)) pinyin.push([d, r]);

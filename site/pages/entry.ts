@@ -33,6 +33,7 @@ import {
   wordsByConcept,
   wordsByHanzi,
   wordsById,
+  entriesFor,
 } from "../data.ts";
 import { matchRanges } from "../example-search.ts";
 import { examplesHtml, examplesUsing, type ExampleRow, type ExampleUse } from "../examples.ts";
@@ -705,7 +706,10 @@ export async function renderEntry(id: number, at?: number) {
     return { details, alsoDetails, histories };
   });
   if (!loaded) return;
-  const { details, alsoDetails, histories } = loaded;
+  const { alsoDetails, histories } = loaded;
+  // As the word has them (a homograph of the site's: its own, entriesFor); 資料來源 the source's.
+  const sourceDetails = loaded.details;
+  const details = sourceDetails.map((d, k) => entriesFor(w, cis[k]!, d));
 
   // Where the word is also another wording of other concepts, the readings there join its rows.
   const own = new Map<number, SiteForm[]>();
@@ -754,7 +758,7 @@ export async function renderEntry(id: number, at?: number) {
   const hctx = historyContext();
   const forms = [w[1], ...(oldHanzi.get(id) ?? []).map((r) => r[1])];
   const past = historyHtml(
-    cis.map((ci, k) => historyInput(ci, histories[k]!, details[k]!, { forms, idOf: (h) => conceptWord([ci], h)?.[0] })),
+    cis.map((ci, k) => historyInput(ci, histories[k]!, sourceDetails[k]!, { forms, idOf: (h) => conceptWord([ci], h)?.[0] })),
     hctx,
   );
   const sourceItem = (ci: number, detail: DetailEntry[], note: string, withRecord: boolean) => {
@@ -766,7 +770,7 @@ export async function renderEntry(id: number, at?: number) {
     [
       ...cis.map((ci, k) => {
         const [level, code] = idx.concepts[ci]!;
-        return { key: past.keyAt(k, { year: idx.year, level, code }), html: sourceItem(ci, details[k]!, "", true) };
+        return { key: past.keyAt(k, { year: idx.year, level, code }), html: sourceItem(ci, sourceDetails[k]!, "", true) };
       }),
       ...past.sources,
       ...also.map((ci, i) => ({ html: sourceItem(ci, alsoDetails[i]!, "（其他說法）", false) })),

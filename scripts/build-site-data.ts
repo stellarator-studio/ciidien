@@ -72,6 +72,8 @@ import type {
   ExtraWord,
   RelatedRow,
   RelatedWord,
+  SourceAsIs,
+  SiteHomograph,
   HomographRow,
   SiteIndex,
   Snapshot,
@@ -199,8 +201,22 @@ const placedExamples = (e: Entry): SiteExampleRow[] =>
     return splits.length ? [x.text, x.translation, x.tag ?? "", splits] : [x.text, x.translation, x.tag ?? ""];
   });
 
+// The latest year's entries whose gloss the site says otherwise (data/mapping/gloss-overrides.tsv: 槓, 材, whose
+// readings the source tells apart in the gloss): the glosses, a row each, and the reading kept where given. Rows
+// with an ID are a homograph of the site's (同形詞: the same code and parts of speech, another meaning and reading).
+const glossOverrides = readTsv("data/mapping/gloss-overrides.tsv");
+/** An entry's rows of the list's word (not a homograph's). */
+const overridesOf = (e: Entry) =>
+  e.year === Number(year)
+    ? glossOverrides.filter((r) => !r.id && Number(r.level) === e.level && r.code === e.code && r.dialect === e.dialect && e.forms.some((f) => f.hanzi === r.hanzi))
+    : [];
+/** An entry's gloss, as the site has it (gloss-overrides.tsv). */
+const glossOfEntry = (e: Entry) => overridesOf(e)[0]?.gloss || e.gloss;
+/** A form's reading, as the site has it (gloss-overrides.tsv: the reading of the glosses kept). */
+const pinyinOfForm = (e: Entry, f: Form) => overridesOf(e).find((r) => r.pinyin && r.hanzi === f.hanzi)?.pinyin || f.pinyin;
+
 /** An entry's gloss apart from the examples quoted in it. */
-const glossParts = (e: Entry) => splitGloss(e.gloss, e.forms.map((f) => f.hanzi));
+const glossParts = (e: Entry) => splitGloss(glossOfEntry(e), e.forms.map((f) => f.hanzi));
 
 /** The categories of some entries, each once, by number (「1人體與醫療」). */
 const categoriesOf = (es: Entry[]) => [...new Set(es.map((e) => e.category).filter(Boolean))].sort((a, b) => parseInt(a) - parseInt(b) || a.localeCompare(b));
@@ -320,7 +336,8 @@ concepts.forEach((c, ci) => {
       if (!head && !w.alternates.includes(e.dialect)) continue;
       for (const f of e.forms) {
         if (!head && f.hanzi !== w.hanzi) continue;
-        if (f.pinyin && !readings.some(([d, p]) => d === di && p === f.pinyin)) readings.push([di, f.pinyin]);
+        const pinyin = pinyinOfForm(e, f);
+        if (pinyin && !readings.some(([d, p]) => d === di && p === pinyin)) readings.push([di, pinyin]);
         if (head && f.hanzi !== w.hanzi && !alt.some(([d, h]) => d === di && h === f.hanzi)) alt.push([di, f.hanzi]);
       }
     }
@@ -384,8 +401,8 @@ concepts.forEach((c, ci) => {
   const detail: DetailEntry[] = c.entries.map((e) => {
     const d: DetailEntry = [
       dIdx.get(e.dialect)!,
-      e.forms.map((f) => [f.hanzi, f.pinyin, f.variety ?? "", f.variantOf ? 2 : f.synonym ? 1 : 0]),
-      e.gloss,
+      e.forms.map((f) => [f.hanzi, pinyinOfForm(e, f), f.variety ?? "", f.variantOf ? 2 : f.synonym ? 1 : 0]),
+      glossOfEntry(e),
       placedExamples(e),
       e.pos,
       e.note,
@@ -393,6 +410,8 @@ concepts.forEach((c, ci) => {
     ];
     const rec = recordingOf(e);
     if (rec !== undefined) d.push(rec);
+    // The source's gloss beside the site's (gloss-overrides.tsv), for 資料來源.
+    if (glossOfEntry(e) !== e.gloss) d.push(...(rec === undefined ? [null] : []), e.gloss);
     return d;
   });
   for (const e of c.entries) {
@@ -490,6 +509,26 @@ for (const [e, steps] of history) {
 }
 for (const [x, e] of offshootOf) if (!latestOf.has(x)) latestOf.set(x, e);
 const conceptOfEntry = new Map(concepts.flatMap((c, ci) => c.entries.map((e) => [e, { c, ci }] as const)));
+// The site's homographs (gloss-overrides.tsv rows with an ID): words of the concept, after the list's word
+// written the same, which keeps the dialects it has rows for or none at all (槓 of 詔安 is 「兩槓𣛮」's only).
+const siteHomographs: SiteHomograph[] = [];
+for (const hid of [...new Set(glossOverrides.map((r) => r.id).filter(Boolean))].map(Number)) {
+  const rows = glossOverrides.filter((r) => Number(r.id) === hid);
+  const r0 = rows[0]!;
+  const ci = concepts.findIndex((c) => c.level === Number(r0.level) && c.code === r0.code);
+  const main = words.find((w) => w[2] === ci && w[1] === r0.hanzi && w[5].length);
+  if (!main) throw new Error(`gloss-overrides.tsv: no word ${r0.hanzi} in ${r0.level}:${r0.code}`);
+  if ([...ids.values()].includes(hid) || words.some((w) => w[0] === hid)) throw new Error(`gloss-overrides.tsv: id ${hid} is not free`);
+  const dOf = (r: Record<string, string>) => dIdx.get(r.dialect as DialectId)!;
+  const ds = rows.map(dOf).sort((a, b) => a - b);
+  // The dialects whose rows say the list's word too.
+  const mainDs = new Set(glossOverrides.filter((r) => !r.id && Number(r.level) === Number(r0.level) && r.code === r0.code && r.hanzi === r0.hanzi).map(dOf));
+  const keep = (d: number) => mainDs.has(d) || !ds.includes(d);
+  main[3] = main[3].filter(([d]) => keep(d));
+  main[5] = main[5].filter(keep);
+  words.push([hid, r0.hanzi!, ci, rows.map((r): [number, string] => [dOf(r), r.pinyin!]).sort((a, b) => a[0] - b[0]), [], ds]);
+  siteHomographs.push([hid, rows.map((r): [number, string, string] => [dOf(r), r.pinyin!, r.gloss!])]);
+}
 const wordById = new Map(words.map((w) => [w[0], w]));
 const wordIds = new Set(wordById.keys());
 const latestWord = (e: Entry, hanzi: string): number => {
@@ -573,6 +612,9 @@ const exampleHanzi = [...new Set(oldHanzi.flatMap((r) => [...r[1]]))].filter((c)
 
 // Words only a gloss names, with more said of them there: that is their gloss (甘甘: 來自「甘」詞條，強調甘的滋味。).
 const mentionGlosses = words.flatMap((w): [number, string][] => {
+  // The site's homographs (槓 of 「兩槓𣛮」): theirs.
+  const homograph = siteHomographs.find(([id]) => id === w[0]);
+  if (homograph) return [[w[0], splitGloss(homograph[1][0]![2], [w[1]]).meaning]];
   if (w[3].length || !w[6]?.length) return [];
   const text = concepts[w[2]]!.entries.map((e) => mentionGloss(e.gloss, headHanzi(e), w[1])).find(Boolean);
   return text ? [[w[0], text]] : [];
@@ -715,7 +757,8 @@ const yearLists: YearLists[] = [...yearsOf].slice(0, -1).map(([y, ys]) => {
     }
     const later = c.entries.map((e) => latestOf.get(e)).find(Boolean);
     const lci = later ? conceptOfEntry.get(later)!.ci : -1;
-    const gloss = glossParts(c.entries[0]!).meaning;
+    // As the source has it: the lists are the source's (not gloss-overrides.tsv's).
+    const gloss = splitGloss(c.entries[0]!.gloss, c.entries[0]!.forms.map((f) => f.hanzi)).meaning;
     return [c.level, c.code, cats.indexOf(c.entries[0]!.category), lci >= 0 && indexConcepts[lci]![3] === gloss ? null : gloss, lci, rows];
   });
   return {
@@ -863,13 +906,24 @@ concepts.forEach((c, ci) => {
 });
 const relatedUsed = new Set(related.map(([, , id]) => id));
 
-// The notes under the concepts' meanings, each dialect's: for the lists and search.
+// The notes under the concepts' meanings, each dialect's, as the source has them (not gloss-overrides.tsv's): for the lists and search.
 const conceptNotes: [number, number, string][] = concepts.flatMap((c, ci) =>
   c.entries.flatMap((e): [number, number, string][] => {
-    const texts = glossParts(e).notes.map((n) => n.text);
+    const texts = splitGloss(e.gloss, e.forms.map((f) => f.hanzi)).notes.map((n) => n.text);
     return texts.length ? [[ci, dIdx.get(e.dialect)!, texts.join("\n")]] : [];
   }),
 );
+
+// The concepts whose gloss or readings the site says otherwise (glossOverrides), as the source has them: for the lists.
+const sourceAsIs: SourceAsIs[] = concepts.flatMap((c, ci): SourceAsIs[] => {
+  const es = c.entries.filter((e) => overridesOf(e).length);
+  if (!es.length) return [];
+  const first = c.entries[0]!;
+  return [[ci, splitGloss(first.gloss, first.forms.map((f) => f.hanzi)).meaning, es.flatMap((e) => e.forms.filter((f) => pinyinOfForm(e, f) !== f.pinyin).map((f): [number, string, string] => [dIdx.get(e.dialect)!, f.hanzi, f.pinyin]))]];
+});
+for (const r of glossOverrides)
+  if (!concepts.some((c) => c.level === Number(r.level) && c.code === r.code && c.entries.some((e) => e.dialect === r.dialect && e.forms.some((f) => f.hanzi === r.hanzi))))
+    throw new Error(`gloss-overrides.tsv: no ${r.hanzi} in ${r.dialect} ${r.level}:${r.code}`);
 const relatedWords: RelatedWord[] = [...relatedIds].filter(([, id]) => relatedUsed.has(id)).map(([h, id]) => [id, h]);
 
 // How to split phrases the fewest words get wrong (data/mapping/segmentation.tsv).
@@ -917,6 +971,8 @@ const index: SiteIndex = {
   related,
   relatedWords,
   conceptNotes,
+  sourceAsIs,
+  siteHomographs,
   cuts,
   homographs,
   errataYears,

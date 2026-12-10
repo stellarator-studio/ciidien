@@ -144,10 +144,16 @@ export function mentionGloss(gloss: string, head: string, hanzi: string): string
 
 /** The gloss of an entry with the wordings `wordings` (hanzi), its examples, other wordings and notes apart. */
 export function splitGloss(gloss: string, wordings: string[]): GlossParts {
-  const { meaning, examples } = splitExamples(gloss, wordings);
+  // 「兩槓屋」之讀音 (gloss-overrides.tsv) says which reading this is, and 「1材」 is the word with a number (俗稱「1材」):
+  // part of the meaning, no note.
+  const kept = gloss.replace(/「([^「」]+)」(?=之讀音)|「(\d+)([^「」]+)」/g, (all, reading?: string, n?: string, w?: string) =>
+    reading !== undefined ? `\uE000${reading}\uE001` : wordings.includes(w!) ? `\uE000${n}${w}\uE001` : all,
+  );
+  const back = (s: string) => s.replace(/\uE000/g, "「").replace(/\uE001/g, "」");
+  const { meaning, examples } = splitExamples(kept, wordings);
   const tagged = splitTags(meaning);
   const parts = splitNotes(withoutMentions(tagged.meaning, wordings[0]), wordings);
-  return { ...parts, notes: [...tagged.notes, ...parts.notes], examples };
+  return { meaning: back(parts.meaning), notes: [...tagged.notes, ...parts.notes].map((n) => ({ ...n, text: back(n.text) })), examples };
 }
 
 /** Labels in （） of what kind a wording is, and what they are said as: （歇） is 歇後語, （諺） 諺語. */

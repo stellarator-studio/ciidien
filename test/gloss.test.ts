@@ -174,4 +174,10 @@ describe("splitGloss labels", () => {
   it("takes along what a label ending a sentence has after it", () => {
     expect(split("假有心（歇）。比喻一個人虛情假意。冬天出產的芥菜，外表豐碩。", "六月大菜")).toEqual(["假有心。", ["歇後語", "比喻一個人虛情假意。冬天出產的芥菜，外表豐碩。"]]);
   });
+  it("keeps which reading it is in the meaning", () => {
+    expect(split("面、排（房子），「兩槓屋」之讀音。", "槓")).toEqual(["面、排（房子），「兩槓屋」之讀音。", []]);
+  });
+  it("keeps the word with a number in the meaning", () => {
+    expect(split("專有名詞，1立方英呎俗稱「1材」。", "材")).toEqual(["專有名詞，1立方英呎俗稱「1材」。", []]);
+  });
 });

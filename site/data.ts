@@ -36,6 +36,8 @@ export const relatedByConcept = new Map<number, [number, number][]>();
 export const relatedOf = new Map<number, [number, number][]>();
 /** "concept index|dialect index" → the notes under the meaning (SiteIndex.conceptNotes) */
 export const conceptNotes = new Map<string, string[]>();
+/** the site's homographs (SiteIndex.siteHomographs): word ID → [dialect index, pinyin, gloss][] */
+export const siteHomographs = new Map<number, [number, string, string][]>();
 /** The hanzi of a word of any kind (the lists', the site's, a related one). */
 export const hanziOfId = (id: number) => wordsById.get(id)?.[1] ?? extraWords.get(id)?.[1] ?? relatedWords.get(id);
 /** "concept index|hanzi" → certified word of another concept that an other wording was folded into */
@@ -103,6 +105,30 @@ export function cachedOnce<V>(load: () => Promise<V>): () => Promise<V> {
   return () => get(0);
 }
 
+/**
+ * A concept's entries as word `w`'s page has them: of a homograph of the site's (槓 of 「兩槓𣛮」), its dialects with its
+ * reading and gloss (the source's gloss kept for 資料來源, DetailEntry); of another word, without the dialects whose
+ * headword there is another word written the same (槓 of 詔安).
+ */
+export function entriesFor(w: IndexWord, ci: number, detail: DetailEntry[]): DetailEntry[] {
+  const rows = siteHomographs.get(w[0]);
+  if (!rows)
+    return detail.filter((e) => {
+      const head = headwordOf(ci, e[0]);
+      return !head || head === w || head[1] !== w[1];
+    });
+  return detail.flatMap((e): DetailEntry[] => {
+    const r = rows.find(([d]) => d === e[0]);
+    if (!r) return [];
+    const x = [...e] as DetailEntry;
+    x[1] = e[1].map((f) => (f[0] === w[1] ? [f[0], r[1], f[2], f[3]] : f));
+    x[2] = r[2];
+    x[7] = e[7] ?? null;
+    x[8] = e[8] ?? e[2];
+    return [x];
+  });
+}
+
 /** Loads index.json and builds the lookups on it. */
 export async function loadIndex(): Promise<void> {
   useIndex(unpackIndex(await fetchData<PackedIndex>("index.json")));
@@ -121,6 +147,7 @@ export function useIndex(index: SiteIndex) {
   for (const r of idx.hanziNotes) pushTo(hanziNotes, r[0], r);
   for (const x of idx.extraWords ?? []) extraWords.set(x[0], x);
   for (const [id, hanzi] of idx.relatedWords ?? []) relatedWords.set(id, hanzi);
+  for (const [id, rows] of idx.siteHomographs ?? []) siteHomographs.set(id, rows);
   for (const [ci, d, text] of idx.conceptNotes ?? []) conceptNotes.set(`${ci}|${d}`, text.split("\n"));
   for (const [ci, d, id] of idx.related ?? []) {
     pushTo(relatedByConcept, ci, [d, id]);
@@ -488,6 +515,12 @@ export function latestLists(): YearListsData {
     if (w) addListRow(byEntry, [ci, d, bits | SYNONYM_BIT, hanzi, mainReadingIn(w, ci, d), id]);
   }
   const concepts = idx.concepts.map(([l, code, cat, gloss]): [number, string, number, string] => [l, code, cat, gloss]);
+  // Glosses the site says otherwise (槓, 材): the lists as the source has them, the concept's meaning and the readings.
+  for (const [ci, meaning, readings] of idx.sourceAsIs ?? []) {
+    concepts[ci]![3] = meaning;
+    for (const [d, hanzi, pinyin] of readings)
+      for (const row of byEntry.get(`${ci}|${d}`) ?? []) if (row[3] === hanzi && !(row[2] & SYNONYM_BIT)) row[4] = pinyin;
+  }
   latestListsData = { year: idx.year, sources: idx.sources, categories: idx.categories, concepts, byEntry };
   return latestListsData;
 }
