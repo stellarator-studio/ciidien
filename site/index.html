@@ -22,17 +22,20 @@
         <input id="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
           placeholder="漢字、拼音（免聲調）或華語" aria-label="搜尋" />
         <!-- Dialect and level filters, on the search page only; filled by main.ts. Wide screens open
-             them together from 篩選; phones from a 腔調 and a 級別 button above the box. -->
+             them from 篩選 beside the box. -->
         <button type="button" class="filter-toggle" data-pick="all" aria-expanded="false" aria-controls="filters"></button>
-        <div class="pickers">
-          <button type="button" class="pick" data-pick="d" aria-expanded="false" aria-controls="filters"></button>
-          <button type="button" class="pick" data-pick="lv" aria-expanded="false" aria-controls="filters"></button>
-        </div>
-        <div id="filters" class="filters"></div>
-        <!-- How readings show on every page (site/pinyin.ts): 調型 or 調值, 連讀變調 or not. -->
-        <div class="tonebox">
-          <button type="button" class="tone-toggle" aria-label="聲調標示" aria-expanded="false" aria-controls="tonepanel"></button>
-          <div id="tonepanel" class="tonepanel" hidden></div>
+        <!-- Phones: every option (filters, 聲調) in one sheet, opened from the round button at the
+             box's right. Wide screens lay its parts out as before (display: contents). -->
+        <button type="button" class="opts-toggle" data-pick="opts" aria-expanded="false" aria-controls="optsheet" aria-label="選項" title="選項">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none" /><circle cx="15" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" /><circle cx="9" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" /></svg>
+        </button>
+        <div id="optsheet" class="optsheet">
+          <div id="filters" class="filters"></div>
+          <!-- How readings show on every page (site/pinyin.ts): 調型 or 調值, 連讀變調 or not. -->
+          <div class="tonebox">
+            <button type="button" class="tone-toggle" aria-label="聲調標示" aria-expanded="false" aria-controls="tonepanel"></button>
+            <div id="tonepanel" class="tonepanel" hidden></div>
+          </div>
         </div>
       </form>
       <!-- 學習 and 分析 always; the other pages in a row after them on wide screens, in a ☰ menu where

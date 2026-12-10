@@ -219,7 +219,8 @@ main {
 .offline-act,
 .chips a,
 .filter-toggle,
-.pick,
+.opts-toggle,
+.order-toggle,
 .tone-toggle {
   font: inherit;
   border: 1px solid var(--line);
@@ -266,7 +267,7 @@ header.site .searchbar input {
 /* Filters of the search page ride with the search box, so they never scroll away. */
 .filters,
 .filter-toggle,
-.pickers {
+.opts-toggle {
   display: none;
 }
 .filters .dialects,
@@ -308,13 +309,9 @@ body[data-page="search"] .searchbar[data-open] .filters,
   border-radius: var(--radius);
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
 }
-.searchbar[data-open="d"] .f-sec[data-sec="lv"],
-.searchbar[data-open="lv"] .f-sec[data-sec="d"] {
-  display: none;
-}
-/* The buttons opening a dropdown (篩選, 腔調, 級別, 聲調): pills naming what is in force. */
+/* The buttons opening a dropdown (篩選, 聲調, 學習's 排列): pills naming what is in force. */
 .filter-toggle,
-.pick,
+.order-toggle,
 .tone-toggle {
   align-items: center;
   justify-content: center;
@@ -325,14 +322,14 @@ body[data-page="search"] .searchbar[data-open] .filters,
   white-space: nowrap;
 }
 .filter-toggle::after,
-.pick::after,
+.order-toggle::after,
 .tone-toggle::after {
   content: "▾";
   color: var(--muted);
 }
 /* What is in force, cut short (…) when it does not fit. */
 .filter-toggle .fl,
-.pick .fl {
+.order-toggle .fl {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -357,7 +354,7 @@ body[data-page="search"] .searchbar[data-open] .filters,
     display: none;
   }
 }
-:is(.filter-toggle, .pick, .tone-toggle).active {
+:is(.filter-toggle, .order-toggle, .tone-toggle).active {
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -396,50 +393,134 @@ body[data-page="search"] .searchbar[data-open] .filters,
   .filters .dialects.places {
     flex-wrap: nowrap;
   }
+  /* The phones' sheet: its parts are the form's own here. */
+  .optsheet {
+    display: contents;
+  }
 }
 
-/* Phones: a bar fixed at the bottom of the screen, within thumb reach, on every page: the box
-   with 聲調 at its right, and on the search page 腔調 and 級別 above it; their dropdowns open
-   over the bar. */
+/* Phones: floating at the bottom of the screen, within thumb reach, on every page: the box, and
+   the round button at its right opening a sheet over them with every option (the search page's
+   filters, 聲調). Scrolling down moves them away, scrolling up brings them back (main.ts). */
 @media (max-width: 40rem) {
   header.site .searchbar {
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    z-index: 30;
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom));
     max-width: none;
     display: grid;
     grid-template-columns: 1fr auto;
+    align-items: center;
     gap: 0.5rem;
-    padding: 0.5rem 0.75rem;
-    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
-    background: var(--bg);
-    border-top: 1px solid var(--line);
-    box-shadow: 0 -2px 8px rgb(0 0 0 / 0.06);
+    /* Only the box and the buttons take taps: the page shows, and is tapped, between them. */
+    pointer-events: none;
+    transition: transform 0.25s ease;
+  }
+  header.site .searchbar > * {
+    pointer-events: auto;
+  }
+  body.bar-away header.site .searchbar {
+    transform: translateY(calc(100% + 1rem + env(safe-area-inset-bottom)));
   }
   header.site .searchbar input {
     font-size: 1.05rem; /* ≥ 16px: iOS does not zoom in on focus */
-    padding: 0.55rem 1.2rem;
+    padding: 0.6rem 1.2rem;
+    border-width: 1px;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.16);
   }
-  body[data-page="search"] .pickers {
-    display: flex;
-    order: -1;
-    grid-column: 1 / -1;
-    gap: 0.5rem;
+  header.site .searchbar input:focus {
+    border-width: 1px;
+    box-shadow: 0 0 0 1px var(--accent), 0 4px 16px rgb(0 0 0 / 0.16);
   }
-  .pick {
+  .opts-toggle {
+    position: relative;
     display: inline-flex;
-    flex: 1 1 0;
-    padding: 0.35rem 0.8rem;
+    align-items: center;
+    justify-content: center;
+    width: 2.9rem;
+    height: 2.9rem;
+    padding: 0;
+    color: var(--accent);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.16);
   }
-  body[data-page="search"] .searchbar[data-open] .filters {
-    left: 0.5rem;
-    right: 0.5rem;
-    bottom: calc(100% + 0.4rem);
+  .opts-toggle[aria-expanded="true"] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+  }
+  /* A filter in force on the search page: a dot on the button. */
+  body[data-page="search"] .opts-toggle.active:not([aria-expanded="true"])::after {
+    content: "";
+    position: absolute;
+    top: 0.1rem;
+    right: 0.1rem;
+    width: 0.6rem;
+    height: 0.6rem;
+    border: 2px solid var(--card);
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  /* The sheet: a card over the box, the filters (search page) then 聲調. */
+  .optsheet {
+    display: none;
+  }
+  .searchbar[data-open="opts"] .optsheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 0.5rem);
+    display: block;
+    max-height: calc(100dvh - 8rem);
+    overflow-y: auto;
+    padding: 0.8rem 0.9rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+  }
+  body[data-page="search"] .searchbar[data-open="opts"] .filters {
+    display: block;
+    position: static;
+    padding: 0 0 0.8rem;
+    margin-bottom: 0.8rem;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+  }
+  .optsheet .tone-toggle {
+    display: none;
+  }
+  .optsheet .tonepanel,
+  .optsheet .tonepanel[hidden] {
+    display: block;
+    position: static;
+    width: auto;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: none;
+  }
+  .optsheet .tonepanel::before {
+    content: "讀音";
+    display: block;
+    margin-bottom: 0.4rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  body[data-page="search"] .optsheet .filters::before {
+    content: "篩選";
+    display: block;
+    margin-bottom: 0.4rem;
+    font-size: 0.85rem;
+    font-weight: 600;
   }
   main {
     /* --bottom-bar: the bar's height, kept up to date by main.ts */
-    padding-bottom: calc(var(--bottom-bar, 4.5rem) + 1.5rem);
+    padding-bottom: calc(var(--bottom-bar, 4.5rem) + 2.25rem);
   }
 }
 
@@ -1225,10 +1306,22 @@ a.fh {
   padding: 0.2rem 0.5rem;
 }
 
-/* Every year in sight: a second row rather than scrolling. */
+/* 年度: one group of joined buttons (lists.ts yearChips) across the row, as tall as the 級別 ones. */
 .chips.years {
-  flex-wrap: wrap;
   overflow: visible;
+}
+.chips.years > .year-group {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.year-group .cg-btns > a {
+  display: inline-flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  height: 2rem;
+  padding: 0 0.75rem;
+  font-size: 0.88rem;
 }
 
 /* 詞表: dialects and local varieties in one row; 四縣 and 饒平 a group of joined buttons, named under it. */
@@ -1266,15 +1359,18 @@ a.fh {
 .chip-group .cg-btns > :is([aria-current="page"], [aria-pressed="true"], [aria-selected="true"]) {
   position: relative;
 }
-/* 級別: 基礎 to 高級 one group of joined buttons of one width (ui.ts levelGroup); 未分級 and
-   全部級別 apart, beside it; all of one height, as the tools at the row's right (.bar-tools). */
+/* 級別: 基礎 to 高級 one group of joined buttons of one width (ui.ts levelGroup), stretched over
+   the room the row leaves; 未分級 and 全部級別 apart, beside it; all of one height, as the tools at
+   the row's right (.bar-tools). */
 .lv-row {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
   overflow: visible;
 }
-.lv-row > .lv-group,
+.lv-row > .lv-group {
+  flex: 1 1 auto;
+}
 .lv-row > :is(a, button) {
   flex: 0 0 auto;
 }
@@ -1288,7 +1384,7 @@ a.fh {
   font-size: 0.88rem;
 }
 .lv-group .cg-btns > :is(a, button) {
-  flex: 1 0 auto;
+  flex: 1 1 0;
   min-width: 3.6rem;
   padding-inline: 0.5rem;
 }
@@ -1351,13 +1447,18 @@ a.fh {
     font-size: 0.8rem;
     padding-inline: 0.35rem;
   }
-  .chips.years a {
-    font-size: 0.8rem;
+  .year-group .cg-btns > a {
+    min-width: 0;
     padding-inline: 0.3rem;
+    font-size: 0.8rem;
   }
-  /* Alone on a second row: not as wide as the row. */
-  .chips.years a:last-child {
-    flex-grow: 0;
+}
+/* The narrowest phones (320px): seven years still in one row. */
+@media (max-width: 22rem) {
+  .year-group .cg-btns > a {
+    padding-inline: 0.15rem;
+    font-size: 0.74rem;
+    letter-spacing: -0.02em;
   }
 }
 
@@ -1542,6 +1643,7 @@ a.fh {
   margin-top: 0.6rem;
 }
 .lv-bar .lv-row {
+  flex: 1 1 auto;
   margin: 0;
 }
 .bar-tools {
@@ -2422,20 +2524,6 @@ sup.sd:not(.num) {
   }
   .links {
     gap: 0.7rem;
-  }
-  /* Beside the box, as tall as it; its dropdown opens over the bar, at the right. */
-  .searchbar .tonebox {
-    position: static;
-    display: flex;
-  }
-  .searchbar .tone-toggle {
-    padding: 0 0.8rem;
-    font-size: 0.95rem;
-  }
-  .searchbar .tonepanel {
-    top: auto;
-    bottom: calc(100% + 0.4rem);
-    right: 0.5rem;
   }
 }
 
@@ -3880,6 +3968,25 @@ button.check.cool {
 .print-list.busy {
   opacity: 0.5;
   cursor: progress;
+}
+/* Not on phones: their browsers print a page poorly, if at all (user's decision). */
+@media (max-width: 40rem) {
+  .print-list {
+    display: none;
+  }
+}
+/* Tablets, after a long load: the examples are in, a tap prints (setupPrint). */
+.print-list.ready {
+  width: auto;
+  gap: 0.3rem;
+  padding: 0 0.75rem;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.85rem;
+}
+.print-list.ready::after {
+  content: "點此列印";
 }
 
 .print-note {

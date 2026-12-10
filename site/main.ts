@@ -3,7 +3,7 @@
  * site/data.ts, the addresses in site/route.ts, coming back to a page as it was left in site/views.ts.
  */
 import "./style.css";
-import { BASE } from "./html.ts";
+import { BASE, ROUTE_CHANGE } from "./html.ts";
 import { idx, loadIndex } from "./data.ts";
 import { renderAbout, versionText } from "./pages/about.ts";
 import { renderAnalyze } from "./pages/analyze.ts";
@@ -69,6 +69,32 @@ function trackSearchBarHeight() {
   new ResizeObserver(set).observe(form);
   window.addEventListener("resize", set);
   set();
+}
+
+/**
+ * Phones: the floating search box moves away while the page scrolls down and comes back when it
+ * scrolls up, reaches its end or goes to another page; it stays while being typed in or while
+ * its options are open.
+ */
+function hideSearchBarOnScroll() {
+  const form = $<HTMLFormElement>("form.searchbar");
+  let lastY = window.scrollY;
+  const show = () => document.body.classList.remove("bar-away");
+  window.addEventListener(
+    "scroll",
+    () => {
+      const y = window.scrollY;
+      const dy = y - lastY;
+      if (Math.abs(dy) < 8) return;
+      lastY = y;
+      const atEnd = window.innerHeight + y >= document.documentElement.scrollHeight - 4;
+      const busy = form.dataset.open !== undefined || form.contains(document.activeElement);
+      document.body.classList.toggle("bar-away", dy > 0 && y > 80 && !atEnd && !busy);
+    },
+    { passive: true },
+  );
+  window.addEventListener(ROUTE_CHANGE, show);
+  form.addEventListener("focusin", show);
 }
 
 // ------------------------------------------------------------ updates
@@ -141,6 +167,7 @@ async function boot() {
   setupPrint();
   setupShare();
   trackSearchBarHeight();
+  hideSearchBarOnScroll();
   onRender(renderPage);
   setupNavigation();
   await render();

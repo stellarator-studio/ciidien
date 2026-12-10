@@ -130,7 +130,7 @@ function orderPicker(orders: [string, string, string, boolean][]): string {
   const [, name] = orders.find((o) => o[3]) ?? orders[0]!;
   const byDefault = orders[0]![3];
   return `<div class="learn-order">
-      <button type="button" class="pick order-toggle${byDefault ? "" : " active"}" aria-haspopup="true" aria-expanded="false" title="排列：${esc(name)}"><span class="fl">${esc(name)}</span></button>
+      <button type="button" class="order-toggle${byDefault ? "" : " active"}" aria-haspopup="true" aria-expanded="false" title="排列：${esc(name)}"><span class="fl">${esc(name)}</span></button>
       <div class="order-menu" hidden>
         <p class="filter-label">排列</p>
         ${orders
