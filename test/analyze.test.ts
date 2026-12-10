@@ -55,6 +55,19 @@ describe("analyze", () => {
     expect(show("越越")).toBe("?越 ?越");
   });
 
+  it("finds a pattern's parts across a comma, not across a sentence or, one character each, a comma", () => {
+    const pat = makeLexicon([w("限勢…還", 1), w("越…越…", 3), w("食", 0), w("肥", 0)]);
+    const parts = (text: string) => analyze(text, pat).flatMap((t) => (t.kind === "word" && t.part !== undefined ? [`${t.text}${t.part}`] : []));
+    expect(parts("限勢食，還食")).toEqual(["限勢0", "還1"]);
+    expect(parts("限勢食。還食")).toEqual([]);
+    expect(parts("越食，越肥")).toEqual([]);
+  });
+
+  it("reads a pattern's first part of two or more characters alone as the pattern's word", () => {
+    const pat = makeLexicon([w("限勢…還", 1), w("食", 0)]);
+    expect(analyze("限勢食。", pat).map((t) => (t.kind === "word" ? `${t.text}:${t.words[0]!.hanzi}` : t.text))).toEqual(["限勢:限勢…還", "食:食", "。"]);
+  });
+
   it("finds the token at a caret", () => {
     const ts = analyze("𠊎食飯。", lex);
     expect(tokenAt(ts, 0)?.text).toBe("𠊎");
