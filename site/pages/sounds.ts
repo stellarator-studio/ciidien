@@ -64,7 +64,7 @@ function provisionalBadge(c: string, w: IndexWord): string {
 /** Links to the 單字 pages of a word's hanzi (each once), under its headword; `w`: the word, for what is said of them in it. */
 export function charLinks(hanzi: string, w?: IndexWord): string {
   const cs = [...new Set([...hanzi].filter((c) => ONE_HANZI.test(c)))];
-  return cs.length ? `<p class="chars">單字${cs.map((c) => `<a href="${charHref(c)}">${esc(c)}</a>${w ? provisionalBadge(c, w) : ""}`).join(SEP)}</p>` : "";
+  return cs.map((c) => `<a href="${charHref(c)}">${esc(c)}</a>${w ? provisionalBadge(c, w) : ""}`).join(SEP);
 }
 
 /** The 音韻 page at its part (/phonology/<part>; 聲母 when none or unknown). */

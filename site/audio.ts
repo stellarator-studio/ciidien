@@ -3,14 +3,16 @@
  * (src/audio.ts clipUrl): a ▶ button beside a reading or an example names its clips, played one
  * after another (an example read once per place: 四縣 苗栗 then 六堆或美濃). One player for the page:
  * another button stops the one playing; the same button again stops it. A clip that does not load
- * marks its button.
+ * marks its button. As set on the 設定 page (site/prefs.ts playPrefs): slower, several times through
+ * or until stopped, a pause after each clip to say it after it (跟讀).
  */
 import { clipReaders, clipUrl, spokenReadings } from "../src/audio.ts";
 import type { DialectId } from "../src/model.ts";
 import { hanziLength, pinyinAlternatives } from "../src/notation.ts";
-import type { DetailEntry } from "../src/site-data.ts";
-import { dialectId, idx } from "./data.ts";
+import type { DetailEntry, IndexWord } from "../src/site-data.ts";
+import { conceptDetail, conceptsOf, dialectId, idx, readingIn } from "./data.ts";
 import { esc } from "./html.ts";
+import { playPrefs, type PlayPrefs } from "./prefs.ts";
 
 /** A clip's address. */
 export interface Clip {
@@ -39,6 +41,23 @@ export function recordingsOf(es: [number, DetailEntry][]): Recordings {
 /** The clips of a form's reading (each of its 「/」 alternatives that has one). */
 export const clipsOf = (recs: Recordings | undefined, hanzi: string, pinyin: string): Clip[] =>
   recs && pinyin ? pinyinAlternatives(pinyin, hanziLength(hanzi)).flatMap((r) => recs.get(r) ?? []) : [];
+
+/**
+ * The clips of word `w` read in dialect `d`: of its reading there (readingIn), else of its other
+ * readings there, from the entries of its concepts (and those where it is another wording) in `d`.
+ */
+export async function wordClips(w: IndexWord, d: number): Promise<Clip[]> {
+  const cis = [...new Set([...conceptsOf(w), ...(w[7] ?? [])])];
+  const details = await Promise.all(cis.map(conceptDetail));
+  const recs = recordingsOf(cis.flatMap((ci, k) => details[k]!.filter((e) => e[0] === d).map((e): [number, DetailEntry] => [ci, e])));
+  const main = readingIn(w, d);
+  const others = w[3].filter(([x, p]) => x === d && p !== main).map(([, p]) => p);
+  for (const p of [main, ...others]) {
+    const clips = clipsOf(recs, w[1], p);
+    if (clips.length) return clips;
+  }
+  return [];
+}
 
 /** A time an example is read: who reads it (clipReaders; "" not known) and the clip. */
 export type Reading = [string, Clip];
@@ -74,9 +93,16 @@ export const PLAYED = "ciidien:played";
 
 let player: HTMLAudioElement | undefined;
 let current: HTMLButtonElement | undefined;
+/** The button's clips, those of this time through still to play, and how it plays (site/prefs.ts). */
+let clips: string[] = [];
 let queue: string[] = [];
+let prefs: PlayPrefs = playPrefs();
+/** Times through still to start after this one (Infinity: until stopped). */
+let again = 0;
+let pauseTimer: number | undefined;
 
 function stop() {
+  clearTimeout(pauseTimer);
   player?.pause();
   current?.classList.remove("playing");
   current = undefined;
@@ -86,16 +112,31 @@ function stop() {
 function next() {
   const p = player!;
   const url = queue.shift();
-  if (!url) {
-    p.pause();
-    current?.classList.remove("playing");
-    current = undefined;
-    return;
-  }
+  if (!url) return stop();
   p.src = url;
+  // A new src resets playbackRate to defaultPlaybackRate.
+  p.defaultPlaybackRate = p.playbackRate = prefs.rate;
   p.play().catch((err: unknown) => {
     if ((err as Error).name !== "AbortError") failed();
   });
+}
+
+/** Longest pause after a clip for 跟讀 (s). */
+const MAX_PAUSE = 10;
+
+/**
+ * A clip played through: the next one, after a pause as long as it when 跟讀 is on; at the end of the
+ * clips, PLAYED, and the clips again while times through are left.
+ */
+function ended() {
+  if (!queue.length) {
+    current?.dispatchEvent(new Event(PLAYED, { bubbles: true }));
+    if (again-- <= 0 || !current) return stop();
+    queue = [...clips];
+  }
+  if (!prefs.pause) return next();
+  const seconds = Number.isFinite(player!.duration) ? player!.duration / prefs.rate : 1;
+  pauseTimer = window.setTimeout(next, Math.min(seconds, MAX_PAUSE) * 1000);
 }
 
 /** The button's clip did not load (no network, or not on the audio site). */
@@ -114,21 +155,21 @@ export function setupAudio() {
     const b = (ev.target as Element).closest<HTMLButtonElement>("button.play");
     if (!b) return;
     ev.preventDefault();
-    const again = b === current;
+    const same = b === current;
     stop();
-    if (again) return;
+    if (same) return;
     if (!player) {
       player = new Audio();
       player.preload = "auto";
-      player.addEventListener("ended", () => {
-        if (!queue.length) current?.dispatchEvent(new Event(PLAYED, { bubbles: true }));
-        next();
-      });
+      player.addEventListener("ended", ended);
       player.addEventListener("error", failed);
     }
     current = b;
     b.classList.add("playing");
-    queue = JSON.parse(b.dataset.clips ?? "[]") as string[];
+    prefs = playPrefs();
+    again = prefs.times ? prefs.times - 1 : Infinity;
+    clips = JSON.parse(b.dataset.clips ?? "[]") as string[];
+    queue = [...clips];
     next();
   });
 }

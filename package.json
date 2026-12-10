@@ -1,6 +1,6 @@
 {
   "name": "ciidien",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "private": true,
   "description": "客語能力認證詞彙查詢：整理客家委員會認證詞彙，提供搜尋與五腔對照",
   "license": "MIT",
@@ -15,7 +15,7 @@
     "font": "tsx scripts/build-font.ts",
     "char-readings": "tsx scripts/char-readings.ts",
     "audio-segments": "tsx scripts/audio-segments.ts",
-    "site-data": "node scripts/build-site-data.ts",
+    "site-data": "node scripts/build-site-data.ts && tsx scripts/build-word-uses.ts",
     "dev": "npm run site-data && vite site",
     "build": "npm run site-data && vite build site && tsx scripts/build-pages.ts && tsx scripts/build-offline.ts",
     "preview": "vite preview site",

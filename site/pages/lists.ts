@@ -39,7 +39,7 @@ import { BASE, esc, wordHref } from "../html.ts";
 import { quotedExamples } from "../meanings.ts";
 import { changesHref, errataHref, learnHref, listHref, listsHref } from "../route.ts";
 import { UNLEVELED } from "../search.ts";
-import { app, chip, foldCard, loadForPage, pinyinHtml, placeClass, placeColumns, placeChips, placeHeads, SEP, showStatus, wordLink } from "../ui.ts";
+import { app, chip, foldCard, levelGroup, loadForPage, pinyinHtml, placeClass, placeColumns, placeChips, placeHeads, SEP, showStatus, wordLink } from "../ui.ts";
 import { showView } from "../views.ts";
 
 /** Year chips, newest first, an edition named by its years (113・114); all in one row, so the numbers only. */
@@ -293,12 +293,14 @@ function listPageHtml(year: number, level: number, d: number, v: number, n: numb
       <h1>${esc(title)}</h1>
       ${yearChips(year, sameList, listYears())}
       ${places}
-      <nav class="chips small" aria-label="級別">${publishedLevels(year)
-        .map((l) => chip(listHref(l, d, v, year), LEVEL_SHORT[l]!, l === level, idx.levels[l]))
-        .join("")}${latest ? chip(listHref(UNLEVELED, d), UNLEVELED_NAME, level === UNLEVELED, UNLEVELED_TITLE) : ""}</nav>
+      <div class="lv-bar">
+        <nav class="chips small lv-row" aria-label="級別">${levelGroup(publishedLevels(year).map((l) => chip(listHref(l, d, v, year), LEVEL_SHORT[l]!, l === level, idx.levels[l])))}${latest ? chip(listHref(UNLEVELED, d), UNLEVELED_NAME, level === UNLEVELED, UNLEVELED_TITLE) : ""}</nav>
+        ${sections.length ? `<div class="bar-tools">${printButton(d, `${level === UNLEVELED ? year : listYear(year, level)} 年度 ${title}詞表`)}</div>` : ""}
+      </div>
       <p class="status">${level === UNLEVELED ? year : listYear(year, level)} 年度・${n} ${level === UNLEVELED ? "個詞" : v ? `個${esc(differsFrom(d, v))}的詞條` : "個詞條"}${
         v && latest ? `；${esc(varietyName(d, v))}的完整詞表在<a href="${learnHref(d, v, level)}">學習</a>頁` : ""
       }${latest ? "" : `。詞連到 ${idx.year} 年度的詞條頁；沒有連結的詞 ${idx.year} 年度已不在詞表上`}</p>
+      ${printNote()}
       ${sections.join("") || `<p class="status">${v && level !== UNLEVELED ? `沒有${esc(differsFrom(d, v))}的詞條。` : "沒有這份詞表。"}</p>`}
     </article>`;
 }
@@ -390,17 +392,36 @@ interface ListOptions {
   extra?: (key: string) => string;
   /** how often an entry was listened to, shown in its ▶ (the 學習 page) */
   heard?: (key: string) => number;
+  /**
+   * how many of the dialect's examples use each word (data.ts loadUses): the entries by that, most
+   * first, in bands (USE_BANDS) instead of categories, each with its count (the 學習 page)
+   */
+  uses?: Map<number, number>;
 }
+
+/** The bands of the entries by examples using them: [fewest examples, heading]. */
+const USE_BANDS: [number, string][] = [
+  [20, "例句用到 20 句以上"],
+  [10, "例句用到 10–19 句"],
+  [5, "例句用到 5–9 句"],
+  [3, "例句用到 3–4 句"],
+  [2, "例句用到 2 句"],
+  [1, "例句用到 1 句"],
+  [0, "例句沒有用到"],
+];
+const useBand = (n: number) => USE_BANDS.find(([min]) => n >= min)![1];
 
 /**
  * The entries of a (level, dialect, variety) list of `p`'s year in code order, folded by category:
  * a local variety's (`v` > 0) with its own wordings and readings where 【】 gives them. Each row
  * carries its key (data-k: entryKey).
  */
-export function listItems(p: YearListsData, level: number, d: number, v: number, { only = false, extra, heard }: ListOptions = {}): { sections: string[]; n: number } {
+export function listItems(p: YearListsData, level: number, d: number, v: number, { only = false, extra, heard, uses }: ListOptions = {}): { sections: string[]; n: number } {
   const year = p.year;
   const latest = year === idx.year;
   const out = categorySections();
+  /** [heading, row, examples using it] of each entry, in code order */
+  const rows: [string, string, number][] = [];
   let n = 0;
   p.concepts.forEach(([l, code, cat, gloss], ci) => {
     if (l !== level || (only && !placeOwn(p, ci, d, v))) return;
@@ -442,13 +463,72 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
         }${varietyName(d, v) ? ` data-at="${esc(varietyName(d, v))}"` : ""}></div>`
       : "";
     const key = entryKey(year, l, code);
-    out.add(
-      categoryName(p.categories[cat] ?? "") || "未分類",
-      `<li data-k="${esc(key)}"${heard ? ` data-heard="${heard(key)}"` : ""}><span class="code">${esc(code)}${latest ? `<span class="lplay"></span>` : ""}${extra?.(key) ?? ""}</span><div class="hwline">${hw}${others}</div><span class="gl">${esc(gloss)}</span>${ex}</li>`,
-    );
+    // Examples using the entry: those using the word of it most of them do.
+    const used = uses ? Math.max(0, ...listed.map((r) => uses.get(r[5]) ?? 0)) : 0;
+    const usedHtml = uses ? `<span class="used" title="${esc(`${dialectName(d)}的例句有 ${used} 句用到`)}">${used} 句</span>` : "";
+    rows.push([
+      uses ? "" : categoryName(p.categories[cat] ?? "") || "未分類",
+      `<li data-k="${esc(key)}"${heard ? ` data-heard="${heard(key)}"` : ""}><span class="code">${esc(code)}${latest ? `<span class="lplay"></span>` : ""}${extra?.(key) ?? ""}</span><div class="hwline">${hw}${others}</div><span class="gl">${usedHtml}${esc(gloss)}</span>${ex}</li>`,
+      used,
+    ]);
     n++;
   });
+  // By examples using them, most first (code order among the same), in bands.
+  if (uses) rows.sort((a, b) => b[2] - a[2]);
+  for (const [heading, row, used] of rows) out.add(uses ? useBand(used) : heading, row);
   return { sections: out.done(), n };
+}
+
+const PRINTER = `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M7 9V3.5h10V9M7 17.5H4.5V9h15v8.5H17M7 14h10v6.5H7z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" /></svg>`;
+
+/** 列印: an icon button printing the list on the page, of dialect `d`, whole (setupPrint), `title` atop each sheet. */
+export const printButton = (d: number, title: string) =>
+  `<button type="button" class="print-list" data-d="${d}" data-print-title="${esc(title)}" title="列印這份詞表（或存成 PDF）" aria-label="列印這份詞表">${PRINTER}</button>`;
+
+/** On paper only, under a list page's count: where it is from, and when it was printed. */
+export const printNote = () =>
+  `<p class="print-note">客家委員會客語能力認證基本詞彙，植碘 ciidien 整理（${esc(location.host + BASE)}）・${new Date().toLocaleDateString("zh-TW")} 列印</p>`;
+
+/** The style giving each printed sheet the page's title (site/style.css @page has the rest). */
+function sheetTitle() {
+  const title = app().querySelector<HTMLElement>("[data-print-title]")?.dataset.printTitle ?? document.title.replace(/｜植碘 ciidien$/, "");
+  let style = document.getElementById("print-title");
+  if (!style) document.head.append((style = Object.assign(document.createElement("style"), { id: "print-title" })));
+  style.textContent = `@page { @top-left { content: ${JSON.stringify(title)}; } }`;
+}
+
+/**
+ * Printing: each sheet with the page's title atop it (and its number below, site/style.css). A list
+ * page (the 詞表 and 學習 pages) with every category unfolded while it prints, as it was after;
+ * 列印 (printButton) loads the latest year's examples of them all first. Once, at start-up.
+ */
+export function setupPrint() {
+  let folded: HTMLDetailsElement[] = [];
+  const unfold = () => {
+    folded = [...app().querySelectorAll<HTMLDetailsElement>("details.fold-card:not([open])")];
+    folded.forEach((x) => (x.open = true));
+  };
+  window.addEventListener("beforeprint", () => {
+    sheetTitle();
+    if (!folded.length && app().querySelector(".print-list")) unfold();
+  });
+  window.addEventListener("afterprint", () => {
+    folded.forEach((x) => (x.open = false));
+    folded = [];
+  });
+  document.addEventListener("click", (ev) => {
+    const b = (ev.target as Element).closest<HTMLButtonElement>("button.print-list");
+    if (!b) return;
+    // Loading the examples a moment: the button says so.
+    b.disabled = true;
+    b.classList.add("busy");
+    unfold();
+    void fillExamples(app(), Number(b.dataset.d)).finally(() => {
+      b.disabled = false;
+      b.classList.remove("busy");
+      window.print();
+    });
+  });
 }
 
 /**

@@ -33,7 +33,7 @@ import { chosenPlaces, dialectScope, placePressed, selectedDialects, selectedVar
 import { here, navigate, parseRoute, render, searchHref, type Route } from "../route.ts";
 import { SUPPLEMENT, UNLEVELED, type Hit } from "../search.ts";
 import { searchWords } from "../search-client.ts";
-import { $, app, chip, levelBadge, levelChip, loadFailed, placeButtons, placeOfButton, posBadge, readingsHtml, wordLink } from "../ui.ts";
+import { $, app, chip, levelBadge, levelChip, levelGroup, loadFailed, placeButtons, placeOfButton, posBadge, readingsHtml, wordLink } from "../ui.ts";
 import { comingBack, savedShown, saveView, showView, viewShown } from "../views.ts";
 import { renderHome } from "./home.ts";
 import { showCharCard } from "./sounds.ts";
@@ -101,9 +101,9 @@ export function setupFilters() {
   const toggles = [...form.querySelectorAll<HTMLButtonElement>("[data-pick]")];
   const places = placeButtons("腔調篩選");
   box.innerHTML = `<div class="f-sec" data-sec="d"><p class="filter-label">腔調（不選＝各腔）</p>${places}</div>
-    <div class="f-sec" data-sec="lv"><p class="filter-label">級別（不選＝全部）</p><nav class="levels" aria-label="級別篩選">${idx.levels
-      .map((name, i) => `<button type="button" data-lv="${i}" title="${esc(name)}">${LEVEL_SHORT[i]}</button>`)
-      .join("")}<button type="button" data-lv="${UNLEVELED}" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</button></nav></div>`;
+    <div class="f-sec" data-sec="lv"><p class="filter-label">級別（不選＝全部）</p><nav class="levels lv-row" aria-label="級別篩選">${levelGroup(
+      idx.levels.map((name, i) => `<button type="button" data-lv="${i}" title="${esc(name)}">${LEVEL_SHORT[i]}</button>`),
+    )}<button type="button" data-lv="${UNLEVELED}" title="${esc(UNLEVELED_TITLE)}">${UNLEVELED_NAME}</button></nav></div>`;
   box.querySelectorAll<HTMLButtonElement>(".dialects button").forEach((b) =>
     b.addEventListener("click", () => {
       togglePlace(...placeOfButton(b));

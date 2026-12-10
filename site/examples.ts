@@ -267,3 +267,26 @@ export async function examplesUsing(
   }
   return hits.sort((a, b) => levelOf(a.example[0]) - levelOf(b.example[0]));
 }
+
+/**
+ * How many examples of each dialect use each word (a word of them linking to it, as the pages show
+ * them: linkedWord): by dialect index, [word ID, examples][] in ID order. For data/uses.json
+ * (scripts/build-word-uses.ts).
+ */
+export function wordUses(examples: SiteExample[], dialects: number): [number, number][][] {
+  const counts = Array.from({ length: dialects }, () => new Map<number, number>());
+  for (const [ci, bits, text, translation] of examples) {
+    const ds = dialectsOfBits(bits);
+    const tokens = analyze(text, lexiconFor(new Set(ds)));
+    for (const d of ds) {
+      const ids = new Set<number>();
+      for (const t of tokens) {
+        if (t.kind !== "word") continue;
+        const id = linkedWord(t, d, ci, text, translation);
+        if (id !== undefined) ids.add(id);
+      }
+      for (const id of ids) counts[d]!.set(id, (counts[d]!.get(id) ?? 0) + 1);
+    }
+  }
+  return counts.map((m) => [...m].sort((a, b) => a[0] - b[0]));
+}

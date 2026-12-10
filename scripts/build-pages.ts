@@ -93,10 +93,10 @@ function readings(w: IndexWord): [number, string][] {
 const levelsOf = (w: IndexWord) =>
   w[5].length ? [...new Set([w[2], ...(w[8] ?? []).map(([c]) => c)].map((ci) => idx.concepts[ci]![0]))].sort((a, b) => a - b) : [];
 
-/** Links to the 單字 pages of the word's hanzi that have one. */
+/** Links to the 單字 pages of the word's hanzi that have one, as the site's 單字 row (site/pages/entry.ts factsHtml). */
 const charLinks = (hanzi: string) => {
   const cs = [...new Set([...hanzi])].filter((c) => chars[c]);
-  return cs.length ? `<p class="chars">單字${cs.map((c) => `<a href="${BASE}c/${encodeURIComponent(c)}">${esc(c)}</a>`).join(`<span class="sep">・</span>`)}</p>` : "";
+  return cs.length ? `<dl class="facts"><div><dt>單字</dt><dd>${cs.map((c) => `<a href="${BASE}c/${encodeURIComponent(c)}">${esc(c)}</a>`).join("")}</dd></div></dl>` : "";
 };
 
 /** A gloss as a sentence: many already end with 。. */

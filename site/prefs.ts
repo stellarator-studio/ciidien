@@ -126,3 +126,39 @@ export function addRecent(id: number) {
 export function clearRecent() {
   localStorage.removeItem(RECENT_STORE);
 }
+
+const PLAY_STORE = "ciidien.play";
+
+/** How the recordings play (site/audio.ts): speed, how many times a ▶ plays through, a pause after each clip. */
+export interface PlayPrefs {
+  /** playback rate, one of PLAY_RATES */
+  rate: number;
+  /** times through, one of PLAY_TIMES; 0 = until stopped */
+  times: number;
+  /** after each clip, a pause as long as it, to say it after it (跟讀) */
+  pause: boolean;
+}
+export const PLAY_RATES = [1, 0.85, 0.7, 0.55];
+export const PLAY_TIMES = [1, 2, 3, 0];
+const PLAY_DEFAULT: PlayPrefs = { rate: 1, times: 1, pause: false };
+
+export function playPrefs(): PlayPrefs {
+  try {
+    const v = JSON.parse(localStorage.getItem(PLAY_STORE) ?? "{}") as Partial<PlayPrefs>;
+    return {
+      rate: PLAY_RATES.includes(v.rate as number) ? v.rate! : PLAY_DEFAULT.rate,
+      times: PLAY_TIMES.includes(v.times as number) ? v.times! : PLAY_DEFAULT.times,
+      pause: typeof v.pause === "boolean" ? v.pause : PLAY_DEFAULT.pause,
+    };
+  } catch {
+    return { ...PLAY_DEFAULT };
+  }
+}
+
+export function savePlayPrefs(p: Partial<PlayPrefs>) {
+  try {
+    localStorage.setItem(PLAY_STORE, JSON.stringify({ ...playPrefs(), ...p }));
+  } catch {
+    // Storage full or off: not kept.
+  }
+}

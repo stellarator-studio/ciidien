@@ -93,7 +93,12 @@ export function cachedOnce<V>(load: () => Promise<V>): () => Promise<V> {
 
 /** Loads index.json and builds the lookups on it. */
 export async function loadIndex(): Promise<void> {
-  idx = unpackIndex(await fetchData<PackedIndex>("index.json"));
+  useIndex(unpackIndex(await fetchData<PackedIndex>("index.json")));
+}
+
+/** The index the lookups are built on: index.json as loaded, or as a build script reads it (scripts/build-word-uses.ts). */
+export function useIndex(index: SiteIndex) {
+  idx = index;
   for (const w of idx.words) {
     wordsById.set(w[0], w);
     for (const ci of conceptsOf(w)) pushTo(wordsByConcept, ci, w);
@@ -118,6 +123,19 @@ export async function loadIndex(): Promise<void> {
 // ------------------------------------------------------------ files loaded when needed
 
 export const loadChunk = cached((n: number) => fetchData<DetailChunk>(`concepts/${n}.json`));
+
+/**
+ * How many of the latest year's examples of each dialect use each word (uses.json,
+ * scripts/build-word-uses.ts): by dialect index, word ID → examples.
+ */
+export const loadUses = cachedOnce(async () => {
+  const { dialects } = await fetchData<{ dialects: number[][] }>("uses.json");
+  return dialects.map((steps) => {
+    const m = new Map<number, number>();
+    for (let i = 0, id = 0; i < steps.length; i += 2) m.set((id += steps[i]!), steps[i + 1]!);
+    return m;
+  });
+});
 
 /** Every example sentence (examples.json): for the example search and the pages of the site's own words. */
 export const loadExamples = cachedOnce(() => fetchData<SiteExample[]>("examples.json"));
