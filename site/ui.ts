@@ -94,8 +94,8 @@ export const subCard = (labelHtml: string, n: number, body: string) =>
   `<details class="change-sub"><summary><span class="cs-title">${labelHtml}</span>${foldCount(n)}</summary>${body}</details>`;
 
 /** 「詞」 linked to its page (opening at dialect `d`), or plain when there is no word to link to. */
-export const wordLink = (id: number | undefined, hanzi: string, cls = "hw", attrs = "", d?: number) =>
-  id ? `<a class="${cls}" href="${wordHref(id, d)}"${attrs}>${esc(hanzi)}</a>` : `<span class="${cls}"${attrs}>${esc(hanzi)}</span>`;
+export const wordLink = (id: number | undefined, hanzi: string, cls = "hw", attrs = "", d?: number, html = esc(hanzi)) =>
+  id ? `<a class="${cls}" href="${wordHref(id, d)}"${attrs}>${html}</a>` : `<span class="${cls}"${attrs}>${html}</span>`;
 
 /** The year the lists changed a hanzi, linked to the 歷年用字 of `c`, one that changed. */
 export const changedYear = (year: number, c: string) => `<a href="${hanziHref(c)}" title="${year} 年度改；看「${esc(c)}」歷年的用字更改">${year} 年度</a>`;

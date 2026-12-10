@@ -1,6 +1,6 @@
 /** The 詞表 pages: the overview of a year's lists (/lists) and one list (/list/…). */
 import { getOr } from "../../src/collections.ts";
-import { categoryName } from "../../src/model.ts";
+import { categoryName, type DialectId } from "../../src/model.ts";
 import type { DetailEntry } from "../../src/site-data.ts";
 import {
   certified,
@@ -35,6 +35,7 @@ import {
   relatedByConcept,
   type ListRow,
   type YearListsData,
+  dialectId,
 } from "../data.ts";
 import { clipsOf, exampleReadings, playButton, recordingsOf, type Clip } from "../audio.ts";
 import { examplesHtml, placeReading, type ExampleRow } from "../examples.ts";
@@ -43,6 +44,8 @@ import { quotedExamples } from "../meanings.ts";
 import { changesHref, errataHref, learnHref, listHref, listsHref } from "../route.ts";
 import { UNLEVELED } from "../search.ts";
 import { app, chip, foldCard, levelGroup, loadForPage, pinyinHtml, placeClass, placeColumns, placeChips, placeHeads, relatedChip, SEP, showStatus, wordLink } from "../ui.ts";
+import { plainForPrint, rubySyllable } from "../pinyin.ts";
+import { hanziLength, pinyinAlternatives } from "../../src/notation.ts";
 import { showView } from "../views.ts";
 
 /**
@@ -435,28 +438,34 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
     const local = v ? listWordings(p, ci, d, v) : undefined;
     const heads = listHeads(p, ci, d, v);
     if (!heads.length) return;
-    const word = (h: string, id: number, cls = "hw") => {
+    /** `html`: what it shows, other than its hanzi (the ruby). */
+    const word = (h: string, id: number, cls = "hw", html?: string) => {
       const now = wordsById.get(id);
       // The latest list's 「否性地（歹性地）」: the variant writing (異寫) links to the word.
       const tip = now && now[1] !== h ? ` title="${latest ? `「${esc(now[1])}」的異寫` : `${idx.year} 年度寫作「${esc(now[1])}」`}"` : "";
-      return now ? wordLink(id, h, cls, tip, d) : wordLink(undefined, h, `${cls} gone`, ` title="${idx.year} 年度已不在詞表上"`);
+      return now ? wordLink(id, h, cls, tip, d, html) : wordLink(undefined, h, `${cls} gone`, ` title="${idx.year} 年度已不在詞表上"`, undefined, html);
     };
     // Wordings in （） beside the headword (屁（屁卵）) or the local variety's wordings (【跌撇（毋見撇）】),
     // as the list writes them.
     const syns = listSynonyms(p, ci, d, v);
     // A variant writing (異寫) is the word of a headword beside it, read the same: no reading of its own, as the list has it.
     const headIds = new Set(heads.map((r) => r[5]));
+    const place = local ? varietyName(d, v) : "";
+    /** A wording with its reading after it; on paper, the reading over each hanzi where it has a syllable for each. */
+    const read = (h: string, id: number, pinyin: string, cls = "hw", chip = "") => {
+      const plain = `${word(h, id, cls)}${chip}${pinyinHtml(pinyin, d, place)}`;
+      const ruby = rubyHtml(h, pinyin, d, place);
+      return ruby ? `<span class="hw-plain">${plain}</span><span class="hw-ruby">${word(h, id, cls, ruby)}${chip}</span>` : plain;
+    };
     const synHtml = syns.length
-      ? `<span class="syns">（${syns
-          .map(([, , , h, pinyin, id]) => (headIds.has(id) ? word(h, id, "hw syn variant") : `${word(h, id, "hw syn")}${pinyinHtml(pinyin, d, local ? varietyName(d, v) : "")}`))
-          .join("、")}）</span>`
+      ? `<span class="syns">（${syns.map(([, , , h, pinyin, id]) => (headIds.has(id) ? word(h, id, "hw syn variant") : read(h, id, pinyin, "hw syn"))).join(SEP)}）</span>`
       : "";
     const hw =
       heads
-        .map(([, , bits, h, pinyin, id]) => {
+        .map(([, , bits, h, pinyin, id]) =>
           // A wording of the local varieties, not the base list's headword: whose it is.
-          return `${word(h, id)}${local && h !== base?.[3] ? localChip(d, v, bits) : ""}${pinyinHtml(pinyin, d, local ? varietyName(d, v) : "")}`;
-        })
+          read(h, id, pinyin, "hw", local && h !== base?.[3] ? localChip(d, v, bits) : ""),
+        )
         .join(SEP) + synHtml;
     const listed = [...heads, ...syns];
     const others = otherPlacesHtml(p, ci, d, v, new Set(listed.map((r) => r[3])));
@@ -495,13 +504,27 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
 
 const PRINTER = `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M7 9V3.5h10V9M7 17.5H4.5V9h15v8.5H17M7 14h10v6.5H7z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" /></svg>`;
 
+/**
+ * The ruby of a wording read `pinyin` (its first form), a syllable over each hanzi; 「…」 (「…兜」 …deuˊ, 「緊…緊…」)
+ * as it is, over nothing. Undefined where the syllables are not one for each hanzi.
+ */
+function rubyHtml(hanzi: string, pinyin: string, d: number, place: string): string | undefined {
+  if (!pinyin) return undefined;
+  const chars = [...hanzi];
+  const first = pinyinAlternatives(pinyin.replace(/\s*…\s*/g, " … ").trim(), chars.length)[0] ?? "";
+  const syllables = first.split(/\s+/).filter(Boolean);
+  const han = chars.filter((c) => c !== "…");
+  if (syllables.length !== chars.length || hanziLength(han.join("")) !== han.length || chars.some((c, i) => (c === "…") !== (syllables[i] === "…"))) return undefined;
+  return chars.map((c, i) => (c === "…" ? "…" : `<ruby>${esc(c)}<rt>${rubySyllable(syllables[i]!, dialectId(d) as DialectId, place)}</rt></ruby>`)).join("");
+}
+
 /** 列印: an icon button printing the list on the page, of dialect `d`, whole (setupPrint), `title` atop each sheet. */
 export const printButton = (d: number, title: string) =>
-  `<button type="button" class="print-list" data-d="${d}" data-print-title="${esc(title)}" title="列印這份詞表（或存成 PDF）" aria-label="列印這份詞表">${PRINTER}</button>`;
+  `<button type="button" class="print-list" data-d="${d}" data-print-title="${esc(title)}" title="列印這份詞表（或存成 PDF）：按下後才載入例句、排成列印的版面，請稍候" aria-label="列印這份詞表">${PRINTER}</button>`;
 
-/** On paper only, under a list page's count: where it is from, and when it was printed. */
+/** On paper only, under a list page's count: where it is from, the site's version, when it was printed, the address. */
 export const printNote = () =>
-  `<p class="print-note">客家委員會客語能力認證基本詞彙，植碘 ciidien 整理（${esc(location.host + BASE)}）・${new Date().toLocaleDateString("zh-TW")} 列印</p>`;
+  `<p class="print-note">客家委員會客語能力認證基本詞彙，植碘 ciidien 整理 v${esc(__APP_VERSION__)}・${new Date().toLocaleDateString("zh-TW")} 列印・${esc(location.host + BASE)}</p>`;
 
 /** The style giving each printed sheet the page's title (site/style.css @page has the rest). */
 function sheetTitle() {
@@ -527,11 +550,25 @@ export function setupPrint() {
   const refold = matchMedia("(pointer: fine)").matches;
   window.addEventListener("beforeprint", () => {
     sheetTitle();
+    plainForPrint(true);
     if (!folded.length && app().querySelector(".print-list")) unfold();
   });
   window.addEventListener("afterprint", () => {
     if (refold) folded.forEach((x) => (x.open = false));
     folded = [];
+    // The 連讀變調 back as chosen; on phones at the next touch, once the preview is surely made.
+    if (!refold) {
+      document.addEventListener("pointerdown", () => plainForPrint(false), { once: true });
+      return;
+    }
+    plainForPrint(false);
+    app().querySelectorAll(".wordlist.print-prep").forEach((x) => x.classList.remove("print-prep"));
+    // The examples filled for paper (no links): filled again as the page has them at the next unfolding.
+    app().querySelectorAll<HTMLElement>(".lex[data-plain]").forEach((x) => {
+      delete x.dataset.plain;
+      delete x.dataset.done;
+      x.textContent = "";
+    });
   });
   document.addEventListener("click", (ev) => {
     const b = (ev.target as Element).closest<HTMLButtonElement>("button.print-list");
@@ -547,12 +584,15 @@ export function setupPrint() {
       window.print();
       return;
     }
-    // Loading the examples a moment: the button says so.
+    // Loading the examples a moment: the button says so. The rows out of view are not laid out on
+    // the screen meanwhile (.print-prep, style.css): the thousands of them unfolded and filled took
+    // seconds of layout before the print's own.
     b.disabled = true;
     b.classList.add("busy");
+    app().querySelectorAll(".wordlist").forEach((x) => x.classList.add("print-prep"));
     unfold();
     const started = performance.now();
-    void fillExamples(app(), Number(b.dataset.d)).finally(() => {
+    void fillExamples(app(), Number(b.dataset.d), true).finally(() => {
       b.disabled = false;
       b.classList.remove("busy");
       // Phone browsers print only from a tap, and a tap counts for a moment only: after a long
@@ -626,18 +666,27 @@ function entryPlay(ci: number, e: DetailEntry, wordings: [string, string][], pla
   return [clips, `播放${what}${place ? `（${place}）` : ""}`];
 }
 
-/** The examples (with translations) of dialect d's entries in an unfolded category of a list, split into words. */
-async function fillExamples(root: HTMLElement, d: number) {
+/**
+ * The examples (with translations) of dialect d's entries in an unfolded category of a list, split into words;
+ * `plain`, for paper, without links (examplesHtml), the slots marked data-plain.
+ */
+async function fillExamples(root: HTMLElement, d: number, plain = false) {
   const slots = [...root.querySelectorAll<HTMLElement>(".lex[data-ci]:not([data-done])")];
   if (!slots.length) return;
-  slots.forEach((x) => (x.dataset.done = "1"));
+  slots.forEach((x) => {
+    x.dataset.done = "1";
+    if (plain) x.dataset.plain = "1";
+  });
   let chunks: Map<number, Awaited<ReturnType<typeof loadChunk>>>;
   try {
     const ns = [...new Set(slots.map((x) => chunkOf(Number(x.dataset.ci))))];
     chunks = new Map(await Promise.all(ns.map(async (n) => [n, await loadChunk(n)] as const)));
   } catch {
     // Tried again on the next unfolding.
-    slots.forEach((x) => delete x.dataset.done);
+    slots.forEach((x) => {
+      delete x.dataset.done;
+      delete x.dataset.plain;
+    });
     return;
   }
   for (const x of slots) {
@@ -650,7 +699,7 @@ async function fillExamples(root: HTMLElement, d: number) {
     // Split into words, the entry's headwords marked.
     const hanzi = (x.dataset.hw ?? "").split("|").filter(Boolean);
     const ids = (x.dataset.ids ?? "").split(",").map(Number).filter(Boolean);
-    x.innerHTML = examples.length ? examplesHtml(examples, d, hanzi, ids, "list-ex", "", x.dataset.at) : "";
+    x.innerHTML = examples.length ? examplesHtml(examples, d, hanzi, ids, "list-ex", "", x.dataset.at, plain) : "";
     // The entry read through: its wordings on this list, then its examples.
     const slot = x.closest("li")?.querySelector<HTMLElement>(".lplay");
     if (slot && entry) {

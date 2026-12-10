@@ -67,20 +67,23 @@ interface Shown {
   translation?: string;
   /** where places read it otherwise */
   diffs?: Diff[];
+  /** for paper: no links, no greyed hanzi, only the page's own words and the marks (tens of thousands of links took seconds of the print's layout) */
+  plain?: boolean;
 }
 
 /**
  * An example's text split into the words of the dialects `ds` (empty = every dialect): each word
  * linked to its page, of homographs one (linkedWord), hanzi no word covers greyed.
  */
-export function segmentedHtml(text: string, ds: Set<number>, { marks = [], self = [], at, ci, translation, diffs = [] }: Shown = {}): string {
+export function segmentedHtml(text: string, ds: Set<number>, { marks = [], self = [], at, ci, translation, diffs = [], plain = false }: Shown = {}): string {
   const d = at ?? (ds.size === 1 ? [...ds][0] : undefined);
   return analyze(text, lexiconFor(ds))
     .map((t) => {
       const inner = marked(text, t.start, t.end, marks, diffs);
       if (t.kind === "text") return inner;
-      if (t.kind === "unknown") return `<span class="unk" title="不在認證詞彙裡">${inner}</span>`;
+      if (t.kind === "unknown") return plain ? inner : `<span class="unk" title="不在認證詞彙裡">${inner}</span>`;
       if (t.words.some((w) => self.includes(w.id))) return `<span class="w self">${inner}</span>`;
+      if (plain) return inner;
       const id = linkedWord(t, d, ci, text, translation);
       if (id === undefined) return inner;
       // Its card (site/wordtip.ts): the word it links to, read in the example's dialects.
@@ -213,12 +216,13 @@ export type ExampleRow = [string, string, string, Reading[]?, Split[]?];
  * Examples (ExampleRow) of dialect `d` in a list, split into words: the hanzi `hanzi`
  * (the word or headwords shown) marked, their words `self` not linked; their recordings beside them
  * (exampleBodyHtml); of `place`, only as read there. A translation the same as the text is left out.
+ * `plain`: for paper, the words not linked (Shown.plain).
  */
-export function examplesHtml(examples: ExampleRow[], d: number, hanzi: string[], self: number[], cls: string, attrs = "", place?: string): string {
+export function examplesHtml(examples: ExampleRow[], d: number, hanzi: string[], self: number[], cls: string, attrs = "", place?: string, plain = false): string {
   const ds = new Set([d]);
   const items = examples.map(([t, tr, tag, readings = [], splits]) => {
     const shown = (x: string, diffs: Diff[] = []) =>
-      segmentedHtml(x, ds, { marks: hanzi.flatMap((h) => matchRanges(x, h)).sort((a, b) => a[0] - b[0]), self, translation: tr, diffs });
+      segmentedHtml(x, ds, { marks: hanzi.flatMap((h) => matchRanges(x, h)).sort((a, b) => a[0] - b[0]), self, translation: tr, diffs, plain });
     const [body, pcls] = exampleBodyHtml(t, d, splits, readings, shown, place);
     return exampleItem(body, tag, tr && tr !== t ? esc(tr) : "", "", pcls);
   });
