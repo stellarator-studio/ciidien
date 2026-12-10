@@ -530,6 +530,41 @@ function selectExampleTab(sec: HTMLElement, d: number) {
   sec.dispatchEvent(new CustomEvent("tab"));
 }
 
+/**
+ * The examples using a word of no list (本站補充, 相關詞), as a word's 例句 are: a tab for each dialect
+ * of `ds`, each listing the examples of the dialect with the word marked, read as there (drawn when its
+ * tab is first shown, wireUsesSection). Empty without any.
+ */
+function usesSection(hits: ExampleUse[], ds: number[]): string {
+  const has = (d: number) => hits.some((h) => h.dialects.includes(d));
+  const shown = ds.filter(has);
+  if (!shown.length) return "";
+  const chosen = selectedDialects();
+  const first = shown.find((d) => chosen.has(d)) ?? shown[0]!;
+  const tabs = ds.map((d) => exampleTab(d, has(d), d === first)).join("");
+  const panels = shown.map((d) => `<ul class="examples" data-panel="${d}"${d === first ? "" : " hidden"}></ul>`).join("");
+  return `<section class="ex-sec" data-cur="${first}"><h2>例句</h2><div class="tabs" role="tablist">${tabs}</div>${panels}</section>`;
+}
+
+/** usesSection's tabs: each dialect's examples drawn when it is shown. */
+function wireUsesSection(hits: ExampleUse[], id: number) {
+  const sec = app().querySelector<HTMLElement>(".ex-sec");
+  if (!sec) return;
+  const draw = () => {
+    const d = Number(sec.dataset.cur);
+    const list = sec.querySelector<HTMLElement>(`ul[data-panel="${d}"]`);
+    if (!list || list.dataset.drawn) return;
+    list.dataset.drawn = "1";
+    drawInBatches(list, hits.filter((h) => h.dialects.includes(d)).map((h) => () => exampleHitHtml(h, [id], d)), false);
+  };
+  sec.querySelector(".tabs")!.addEventListener("click", (ev) => {
+    const b = (ev.target as Element).closest<HTMLButtonElement>("button[data-tab]");
+    if (b) selectExampleTab(sec, Number(b.dataset.tab));
+  });
+  sec.addEventListener("tab", draw);
+  draw();
+}
+
 /** 備註 of each dialect, each once; not those about a hanzi, which are with it (charLinks, 單字 pages). */
 function notesHtml(details: DetailEntry[][]): string {
   const notes = new Map<number, string[]>();
@@ -570,13 +605,10 @@ async function renderExtraEntry([id, hanzi, ds]: ExtraWord) {
         <p class="meta-note">不在認證詞彙表上，是本站依例句補充的詞：例句用到它，詞表沒有收。原資料沒有它的讀音和詞義。</p>
         ${factsHtml([["單字", charLinks(hanzi)]])}
       </header>
-      <section><h2>例句</h2>
-        <p class="status">${hits.length ? `用到「${esc(hanzi)}」的例句 ${hits.length} 句` : "沒有例句"}</p>
-        <ul id="extra-examples" class="results ex-results"></ul>
-      </section>
+      ${usesSection(hits, ds) || `<section><h2>例句</h2><p class="status">沒有例句</p></section>`}
       <p class="id">ID：${id}</p>
     </article>`;
-  drawInBatches(app().querySelector<HTMLElement>("#extra-examples")!, hits.map((h) => () => exampleHitHtml(h, [id])), true);
+  wireUsesSection(hits, id);
   await showView();
 }
 
@@ -627,18 +659,10 @@ async function renderRelatedEntry(id: number, hanzi: string) {
         ])}
       </header>
       <section><h2>華語詞義</h2><ul class="glosses">${items.join("")}</ul></section>
-      ${
-        found.length
-          ? `<section><h2>例句</h2>
-        <p class="status">用到「${esc(hanzi)}」的例句 ${found.length} 句</p>
-        <ul id="related-examples" class="results ex-results"></ul>
-      </section>`
-          : ""
-      }
+      ${usesSection(found, ds)}
       <p class="id">ID：${id}</p>
     </article>`;
-  const list = app().querySelector<HTMLElement>("#related-examples");
-  if (list) drawInBatches(list, found.map((h) => () => exampleHitHtml(h, [id])), true);
+  wireUsesSection(found, id);
   await showView();
 }
 
