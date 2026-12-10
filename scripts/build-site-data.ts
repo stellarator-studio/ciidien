@@ -13,6 +13,8 @@
  *                         its last year): its changed concepts and the earlier entries it does not continue
  *   hanzi.json            歷年用字: the hanzi each edition's words swapped for others
  *   unicode.json          Unicode 修正: the characters of the source files replaced by others of Unicode
+ *   chars.json            the readings of each hanzi (src/site-data.ts SiteChars)
+ *   correspondence.json   how the places' initials, finals and tones correspond (src/sound-correspondence.ts)
  *
  * Retired word IDs (data/id-aliases.tsv) go into the index so old links still work.
  * Words listed in data/mapping/same-word.tsv (other wordings, or certified headwords of another
@@ -33,6 +35,7 @@ import { isDeepStrictEqual } from "node:util";
 import { getOr, pushTo } from "../src/collections.ts";
 import { clipReaders, spokenReadings } from "../src/audio.ts";
 import { charReadings } from "../src/char-readings.ts";
+import { learnCorrespondence } from "../src/sound-correspondence.ts";
 import { ERRATUM_KINDS, parseErrata, type Erratum } from "../src/errata.ts";
 import { fingerprint } from "../src/fingerprint.ts";
 import { branchesOf, buildHistory, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsByYear, unpublishedIn, wordingsApart, type HistoryStep } from "../src/history.ts";
@@ -904,6 +907,7 @@ const packed = JSON.stringify(packIndex(index));
 if (!isDeepStrictEqual(unpackIndex(JSON.parse(packed) as PackedIndex), JSON.parse(JSON.stringify(index)))) throw new Error("index.json does not unpack to what was packed");
 writeFileSync(join(OUT, "index.json"), packed);
 writeFileSync(join(OUT, "chars.json"), JSON.stringify(chars));
+writeFileSync(join(OUT, "correspondence.json"), JSON.stringify(learnCorrespondence(chars, DIALECTS, (d, v) => (v ? VARIETIES[DIALECTS[d]!.id]![v]!.name : ""))));
 writeFileSync(join(OUT, "hanzi.json"), JSON.stringify(hanziYears));
 writeFileSync(join(OUT, "unicode.json"), JSON.stringify(unicode));
 writeFileSync(join(OUT, "examples.json"), JSON.stringify([...examples.values()]));

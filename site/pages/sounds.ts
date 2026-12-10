@@ -5,11 +5,14 @@ import { esc } from "../html.ts";
 import { presentHanzi } from "../old-hanzi.ts";
 import { selectedDialects } from "../prefs.ts";
 import { navigate, parseRoute } from "../route.ts";
+import type { CorrespondenceData } from "../../src/sound-correspondence.ts";
 import { charCardHtml, charHref, charPageHtml, PHONOLOGY_PARTS, phonologyHtml } from "../sounds.ts";
 import { app, loadForPage, SEP } from "../ui.ts";
 import { showView } from "../views.ts";
 
 export const loadChars = cachedOnce(() => fetchData<SiteChars>("chars.json"));
+/** chars.json with how its readings correspond (correspondence.json), to group them (site/char-groups.ts). */
+const loadCharGroups = cachedOnce(() => Promise.all([loadChars(), fetchData<CorrespondenceData>("correspondence.json")]));
 
 /** One hanzi (a Han character, or one the lists write for a syllable): the 字卡 shows for it. */
 const ONE_HANZI = /^[\p{Script=Han}\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]$/u;
@@ -34,8 +37,9 @@ export async function showCharCard(q: string, ds: Set<number>) {
     return;
   }
   let chars: SiteChars;
+  let corr: CorrespondenceData;
   try {
-    chars = await loadChars();
+    [chars, corr] = await loadCharGroups();
   } catch {
     return;
   }
@@ -47,7 +51,7 @@ export async function showCharCard(q: string, ds: Set<number>) {
     if (chars[c]) shown.set(c, "");
     else for (const n of presentHanzi(hanziChanges(), c).slice(0, MAX_NOW)) if (!shown.has(n.hanzi)) shown.set(n.hanzi, c);
   }
-  const cards = [...shown].map(([c, old]) => charCardHtml(chars, c, ds, old)).filter(Boolean).slice(0, MAX_CARDS);
+  const cards = [...shown].map(([c, old]) => charCardHtml(chars, corr, c, ds, old)).filter(Boolean).slice(0, MAX_CARDS);
   box.innerHTML = cards.length > 1 ? `<div class="charcards">${cards.join("")}</div>` : (cards[0] ?? "");
 }
 
@@ -81,14 +85,15 @@ export async function renderPhonology(key?: string) {
 
 export async function renderChar(c: string) {
   document.title = `${c}・單字｜植碘 ciidien`;
-  const chars = await loadForPage(loadChars);
-  if (!chars) return;
+  const loaded = await loadForPage(loadCharGroups);
+  if (!loaded) return;
+  const [chars, corr] = loaded;
   // An earlier hanzi the lists no longer read has no page of its own: that of what is written now.
   const now = chars[c] ? undefined : presentHanzi(hanziChanges(), c).find((x) => chars[x.hanzi]);
   if (now) return navigate(charHref(now.hanzi), true);
   // With one dialect chosen in the search filter, its tab opens first.
   const ds = selectedDialects();
-  const { html, ready } = charPageHtml(chars, c, ds.size === 1 ? [...ds][0] : undefined);
+  const { html, ready } = charPageHtml(chars, corr, c, ds.size === 1 ? [...ds][0] : undefined);
   app().innerHTML = html;
   ready(app());
   await showView();
