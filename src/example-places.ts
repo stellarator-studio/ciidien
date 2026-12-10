@@ -141,6 +141,126 @@ export function dialectLexicon(entries: Entry[], fixed: string[] = []): Lexicon 
   return { isWord: (h) => words.has(h), isPair: (a, b) => pairs.has(`${a}|${b}`), same: (a, b) => same.has(`${a}|${b}`), fixed: (h, alts) => set.has(`${h}（${alts.join("／")}）`) };
 }
 
+/**
+ * What a （） replaces: how many characters (replacedLength), or, where it and the wordings in （）
+ * differ only in some of their words, those pieces: [n] for n characters all places read alike,
+ * [base, wording 1, …] the lengths where they differ (透日仔在屋肚囥等（透日在屋仔裡背庰等）:
+ * 透日仔｜透日, 在, 屋肚｜屋仔裡背, 囥｜庰, 等).
+ */
+export type Split = number | number[][];
+
+/** Characters of a split (Split). */
+export const splitLength = (s: Split) => (typeof s === "number" ? s : s.reduce((n, p) => n + p[0]!, 0));
+
+/** The longest word refinePieces looks for. */
+const MAX_WORD = 8;
+
+/** Where the words of `cs` end, by the fewest words of the lists (other hanzi one by one), 0 and its length included. */
+function wordCuts(cs: string[], lex: Lexicon): Set<number> {
+  const n = cs.length;
+  const best = new Array<number>(n + 1).fill(Infinity);
+  const next = new Array<number>(n + 1).fill(1);
+  best[n] = 0;
+  for (let i = n - 1; i >= 0; i--)
+    for (let len = Math.min(MAX_WORD, n - i); len >= 1; len--) {
+      if (len > 1 && !lex.isWord?.(cs.slice(i, i + len).join(""))) continue;
+      if (1 + best[i + len]! < best[i]!) {
+        best[i] = 1 + best[i + len]!;
+        next[i] = len;
+      }
+    }
+  const cuts = new Set([0]);
+  for (let i = 0; i < n; i += next[i]!) cuts.add(i + next[i]!);
+  return cuts;
+}
+
+/** Hanzi `a` and `b` share, in order (longest common subsequence), as pairs of positions. */
+function matches(a: string[], b: string[]): [number, number][] {
+  const t = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) t[i]![j] = a[i] === b[j] ? t[i + 1]![j + 1]! + 1 : Math.max(t[i + 1]![j]!, t[i]![j + 1]!);
+  const out: [number, number][] = [];
+  for (let i = 0, j = 0; i < a.length && j < b.length; ) {
+    if (a[i] === b[j]) out.push([i++, j++]);
+    else if (t[i + 1]![j]! >= t[i]![j + 1]!) i++;
+    else j++;
+  }
+  return out;
+}
+
+/**
+ * Where `base` and `alt` can be cut into pieces read alike or not, each piece whole words on both
+ * sides: at the hanzi they share where both have a word boundary, and between the last (or first)
+ * words of a piece that differs where the lists pair them (囥【庰】). Pairs of positions, from [0, 0].
+ */
+function alignCuts(base: string[], alt: string[], lex: Lexicon): [number, number][] {
+  const tb = wordCuts(base, lex);
+  const ta = wordCuts(alt, lex);
+  // Unit boundaries: around each hanzi shared.
+  const bounds: [number, number][] = [[0, 0]];
+  for (const [i, j] of matches(base, alt)) bounds.push([i, j], [i + 1, j + 1]);
+  bounds.push([base.length, alt.length]);
+  // No piece empty on one side: what only one has goes with the piece before it (透日仔｜透日), at the
+  // start with the one after it (拚兜仔（過拚啊）: 拚｜過拚).
+  const cuts: [number, number][] = [];
+  for (const [i, j] of bounds) {
+    const last = cuts.at(-1);
+    if (!tb.has(i) || !ta.has(j) || (last && last[0] === i && last[1] === j)) continue;
+    if (last && (last[0] === i || last[1] === j)) {
+      if (cuts.length === 1) continue;
+      cuts.pop();
+    }
+    cuts.push([i, j]);
+  }
+  // A piece that differs: its last and first words split off where the lists pair them.
+  const known = (x: string, y: string) => !!lex.isPair?.(x, y) || !!lex.same?.(x, y);
+  const out: [number, number][] = [cuts[0]!];
+  for (let k = 1; k < cuts.length; k++) {
+    let [b0, a0] = out.at(-1)!;
+    let [b1, a1] = cuts[k]!;
+    const tail: [number, number][] = [];
+    if (base.slice(b0, b1).join("") !== alt.slice(a0, a1).join("")) {
+      const words = (cs: Set<number>, from: number, to: number) => [...cs].filter((c) => c > from && c < to).sort((x, y) => x - y);
+      for (;;) {
+        const wb = words(tb, b0, b1);
+        const wa = words(ta, a0, a1);
+        if (!wb.length || !wa.length) break;
+        if (known(base.slice(wb.at(-1)!, b1).join(""), alt.slice(wa.at(-1)!, a1).join(""))) {
+          tail.unshift([b1, a1]);
+          [b1, a1] = [wb.at(-1)!, wa.at(-1)!];
+        } else if (known(base.slice(b0, wb[0]).join(""), alt.slice(a0, wa[0]).join(""))) {
+          out.push([wb[0]!, wa[0]!]);
+          [b0, a0] = [wb[0]!, wa[0]!];
+        } else break;
+      }
+    }
+    out.push([b1, a1], ...tail);
+  }
+  return out;
+}
+
+/**
+ * The pieces of what a （） replaces (Split): `base` and the wordings `alts`, cut where all of them
+ * can be (alignCuts); undefined when they cannot be cut.
+ */
+export function refinePieces(base: string, alts: string[], lex: Lexicon): number[][] | undefined {
+  // Words are what it goes by.
+  if (!lex.isWord) return undefined;
+  const b = [...base];
+  const as = alts.map((a) => [...a]);
+  const each = as.map((a) => new Map(alignCuts(b, a, lex)));
+  const cuts = [...each[0]!.keys()].filter((i) => each.every((m) => m.has(i))).sort((x, y) => x - y);
+  if (cuts.length <= 2) return undefined;
+  const pieces: number[][] = [];
+  for (let k = 1; k < cuts.length; k++) {
+    const [i0, i1] = [cuts[k - 1]!, cuts[k]!];
+    const ends = each.map((m) => [m.get(i0)!, m.get(i1)!] as const);
+    const text = b.slice(i0, i1).join("");
+    if (ends.every(([j0, j1], n) => as[n]!.slice(j0, j1).join("") === text)) pieces.push([i1 - i0]);
+    else pieces.push([i1 - i0, ...ends.map(([j0, j1]) => j1 - j0)]);
+  }
+  return pieces;
+}
+
 /** How often one hanzi in （） for another in the examples makes a swap (dialectLexicon). */
 const MIN_SWAPS = 3;
 
@@ -151,10 +271,10 @@ const examplePlaces = (d: DialectId): number => (d === "sixian" ? 2 : d === "rao
  * How many characters each （） of an example replaces (replacedLength), in order; 0 for one that is
  * a note. Empty for a dialect with one place, or an example without （）.
  */
-export function exampleSplits(text: string, d: DialectId, lex: Lexicon = {}): number[] {
+export function exampleSplits(text: string, d: DialectId, lex: Lexicon = {}): Split[] {
   const places = examplePlaces(d);
   if (places < 2 || !text.includes("（")) return [];
-  const out: number[] = [];
+  const out: Split[] = [];
   let at = 0;
   let plain = "";
   for (const m of text.matchAll(/（([^（）]*)）/gu)) {
@@ -162,7 +282,9 @@ export function exampleSplits(text: string, d: DialectId, lex: Lexicon = {}): nu
     at = m.index + m[0].length;
     const alts = m[1]!.split("／").map((x) => x.trim());
     const note = !plain || NOTE_AFTER.test(plain) || alts.length > places - 1 || alts.some((a) => !a);
-    out.push(note ? 0 : replacedLength(plain, alts, lex));
+    const n = note ? 0 : replacedLength(plain, alts, lex);
+    const cs = [...plain];
+    out.push((n > 1 && refinePieces(cs.slice(cs.length - n).join(""), alts, lex)) || n);
     plain = note ? plain + m[0] : "";
   }
   return out.some((n) => n) ? out : [];
@@ -173,7 +295,7 @@ export function exampleSplits(text: string, d: DialectId, lex: Lexicon = {}): nu
  * （） what every place reads (examplePlaces of them, the base first; 饒平 with one wording in （）: 卓蘭
  * and 平鎮 alike). Only plain text without splits.
  */
-export function exampleParts(text: string, d: DialectId, splits: number[]): ExamplePart[] {
+export function exampleParts(text: string, d: DialectId, splits: Split[]): ExamplePart[] {
   const places = examplePlaces(d);
   if (places < 2 || !splits.some((n) => n)) return [text];
   const parts: ExamplePart[] = [];
@@ -183,7 +305,8 @@ export function exampleParts(text: string, d: DialectId, splits: number[]): Exam
   for (const m of text.matchAll(/（([^（）]*)）/gu)) {
     plain += text.slice(at, m.index);
     at = m.index + m[0].length;
-    const n = splits[k++] ?? 0;
+    const split = splits[k++] ?? 0;
+    const n = splitLength(split);
     if (!n) {
       plain += m[0];
       continue;
@@ -192,9 +315,27 @@ export function exampleParts(text: string, d: DialectId, splits: number[]): Exam
     const chars = [...plain];
     const base = chars.slice(chars.length - n).join("");
     plain = chars.slice(0, chars.length - n).join("");
-    if (plain) parts.push(plain);
-    plain = "";
-    parts.push([base, ...Array.from({ length: places - 1 }, (_, i) => alts[i] ?? alts[0]!)]);
+    const toPlaces = (b: string, as: string[]) => [b, ...Array.from({ length: places - 1 }, (_, i) => as[i] ?? as[0]!)];
+    if (typeof split === "number") {
+      if (plain) parts.push(plain);
+      plain = "";
+      parts.push(toPlaces(base, alts));
+      continue;
+    }
+    // Pieces: those read alike go with the plain text around them.
+    const pos = [0, ...alts.map(() => 0)];
+    const texts = [base, ...alts].map((t) => [...t]);
+    for (const p of split) {
+      const lens = p.length === 1 ? texts.map(() => p[0]!) : p;
+      const got = texts.map((t, i) => t.slice(pos[i], pos[i]! + lens[i]!).join(""));
+      lens.forEach((l, i) => (pos[i]! += l));
+      if (p.length === 1) plain += got[0];
+      else {
+        if (plain) parts.push(plain);
+        plain = "";
+        parts.push(toPlaces(got[0]!, got.slice(1)));
+      }
+    }
   }
   plain += text.slice(at);
   if (plain) parts.push(plain);

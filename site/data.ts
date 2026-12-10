@@ -63,7 +63,7 @@ export const variantsOf = new Map<number, [number, number, number, string][]>();
 const readingLists = new Map<string, number>();
 
 /** A data file's URL, with the build so a new build never reads files of an older one from the cache. */
-const dataUrl = (path: string) => `${BASE}data/${path}?v=${__APP_BUILD__}`;
+export const dataUrl = (path: string) => `${BASE}data/${path}?v=${__APP_BUILD__}`;
 
 /** data/<path>: `missing` when the file is not there, else an error. */
 export async function fetchData<T>(path: string, missing?: T): Promise<T> {
@@ -286,12 +286,44 @@ export function homographRules(): Map<string, HomographRule[]> {
 
 const lexicons = new Map<string, Lexicon>();
 
+/** levelIn of no dialect: the dialect does not have the word. */
+const NONE = -9;
+let wordLevels: Int8Array[] | undefined;
+/**
+ * levelIn of every word (idx.words order) in each dialect, worked out once in one pass: a lexicon
+ * for several dialects takes for each word the lowest level of theirs, UNLEVELED if none has one,
+ * as levelIn of the dialects together would.
+ */
+function levelsByDialect(): Int8Array[] {
+  if (wordLevels) return wordLevels;
+  const out = idx.dialects.map(() => new Int8Array(idx.words.length).fill(NONE));
+  const lower = (d: number, i: number, level: number) => {
+    const ls = out[d];
+    if (ls && (ls[i] === NONE || level < ls[i]!)) ls[i] = level;
+  };
+  idx.words.forEach((w, i) => {
+    // as levelsIn, for every dialect at once
+    if (!w[8] && !varietyHeads.has(w[0]) && !synonymHeads.has(w[0])) for (const d of w[5]) lower(d, i, idx.concepts[w[2]]![0]);
+    else for (const ci of listedConcepts(w)) for (const d of listedIn(w, ci)) lower(d, i, idx.concepts[ci]![0]);
+    for (const d of [...w[3].map(([x]) => x), ...w[5], ...(w[6] ?? [])]) if (out[d]?.[i] === NONE) out[d]![i] = UNLEVELED;
+  });
+  return (wordLevels = out);
+}
+
 /** The words of the dialects `ds` (empty = every dialect) for text analysis, each at its level there, the site's own words included. */
 export function lexiconFor(ds: Set<number>): Lexicon {
   return getOr(lexicons, [...ds].sort((a, b) => a - b).join(","), () => {
-    const words: LexWord[] = idx.words.flatMap((w) => {
-      const level = levelIn(w, ds);
-      return level === undefined ? [] : [{ id: w[0], hanzi: w[1], level }];
+    const byDialect = levelsByDialect();
+    const chosen = ds.size ? byDialect.filter((_, d) => ds.has(d)) : byDialect;
+    const words: LexWord[] = [];
+    idx.words.forEach((w, i) => {
+      let level = NONE;
+      for (const ls of chosen) {
+        const l = ls[i]!;
+        if (l === NONE) continue;
+        if (level === NONE || (l >= 0 && (level < 0 || l < level))) level = l;
+      }
+      if (level !== NONE) words.push({ id: w[0], hanzi: w[1], level });
     });
     // Earlier hanzi of words (濞 for 鼻), in the dialects that wrote them so: the word as it is now.
     for (const [id, hanzi, olds] of idx.oldHanzi) {
@@ -306,17 +338,22 @@ export function lexiconFor(ds: Set<number>): Lexicon {
       if (level !== undefined) words.push({ id, hanzi, level, old: true });
     }
     // Variant writings (歹性地 for 否性地), in the dialects that write them so: the word, at its level there.
+    const variantIds = new Set((idx.variants ?? []).map((v) => v[3]));
+    const listed = new Set(words.filter((x) => variantIds.has(x.id)).map((x) => `${x.id}\t${x.hanzi}`));
     for (const [, d, , id, hanzi] of idx.variants ?? []) {
       const w = wordsById.get(id);
       const level = w && (!ds.size || ds.has(d)) ? levelIn(w, new Set([d])) : undefined;
-      if (level !== undefined && !words.some((x) => x.id === id && x.hanzi === hanzi)) words.push({ id, hanzi, level });
+      if (level !== undefined && !listed.has(`${id}\t${hanzi}`)) {
+        listed.add(`${id}\t${hanzi}`);
+        words.push({ id, hanzi, level });
+      }
     }
     // Words this site adds, in their dialects.
     for (const [id, hanzi, eds] of idx.extraWords ?? []) if (!ds.size || eds.some((d) => ds.has(d))) words.push({ id, hanzi, level: SUPPLEMENT });
     // Phrases with a set split; one kept whole is a word of other dialects' lists that these use too (平常時, on 大埔's).
     const cuts = idx.cuts ?? [];
     const whole = new Set(cuts.filter((c) => !c.includes("|")));
-    const mine = new Set(words.map((w) => w.hanzi));
+    const mine = new Set(words.filter((w) => whole.has(w.hanzi)).map((w) => w.hanzi));
     for (const w of idx.words) if (whole.has(w[1]) && !mine.has(w[1])) words.push({ id: w[0], hanzi: w[1], level: levelIn(w, new Set())! });
     return makeLexicon(words, cuts);
   });

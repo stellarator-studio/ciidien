@@ -20,6 +20,10 @@ describe("splitForm", () => {
     expect(splitForm({ hanzi: "幾下", pinyin: "giaˊ" })).toEqual({ ok: false, reason: "syllables", detail: "2 hanzi, 1 syllables" });
     expect(splitForm({ hanzi: "手ㄚ", pinyin: "shiu^ a+" })).toEqual({ ok: false, reason: "not hanzi", detail: "ㄚ" });
   });
+
+  it("splits a word by its other readings when one is a contraction", () => {
+    expect(splitForm({ hanzi: "無愛", pinyin: "moˇ oiˋ / moiˊ" })).toEqual({ ok: true, chars: ["無", "愛"], readings: [["moˇ"], ["oiˋ"]] });
+  });
 });
 
 describe("charReadings", () => {

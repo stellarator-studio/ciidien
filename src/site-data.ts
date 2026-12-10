@@ -3,6 +3,7 @@
  * Arrays with positional fields keep the files small; dialects and categories
  * are referenced by index into SiteIndex.dialects / SiteIndex.categories.
  */
+import type { Split } from "./example-places.ts";
 import type { DialectId, Variety } from "./model.ts";
 
 /**
@@ -210,13 +211,13 @@ export type SiteExample = [number, number, string, string, string?, ExampleAudio
  * in the entry, times read (DetailEntry recording), splits (SiteExampleRow; 0 none), 饒平 readers
  * after 新竹 (clipReaders, "|" between)]; the last two left out when none.
  */
-export type ExampleAudio = [number, number, number, (number[] | 0)?, string?];
+export type ExampleAudio = [number, number, number, (Split[] | 0)?, string?];
 
 /**
  * An example in an entry: [text, translation, tag, splits]; splits only where places read it
- * otherwise (四縣, 饒平): how many characters each （） of the text replaces (src/example-places.ts).
+ * otherwise (四縣, 饒平): what each （） of the text replaces (src/example-places.ts Split).
  */
-export type SiteExampleRow = [string, string, string, number[]?];
+export type SiteExampleRow = [string, string, string, Split[]?];
 
 /**
  * [dialect index, forms, gloss, examples (SiteExampleRow), pos, note, raw [headword, pinyin], recording?]

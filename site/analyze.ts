@@ -65,6 +65,10 @@ const HAN = /\p{Script=Han}/u;
 const ALL_HAN = /^\p{Script=Han}+$/u;
 const ELLIPSIS = "…";
 const MAX_GAP = 12;
+/** Ends a sentence: a pattern's parts are not looked for across it. */
+const SENTENCE_END = /[。！？!?]/;
+/** Between the runs of a sentence: no part of a pattern is found across it. */
+const RUN_BREAK = "\u0000";
 const UNKNOWN_COST = 1.5;
 const UNLEVELED_COST = 0.01;
 /** The site's own words: after the lists' words, other wordings included. */
@@ -75,23 +79,47 @@ const CUT_BONUS = 0.03;
 
 const chars = (s: string) => [...s];
 
+const parsed = new Map<string, string[][] | null>();
+/**
+ * The fixed parts of a word as written, each as characters (「越…越…」: 越, 越); null when it is not
+ * all Han characters. Kept: every lexicon has mostly the same words.
+ */
+function partsOf(hanzi: string): string[][] | null {
+  let p = parsed.get(hanzi);
+  if (p === undefined) {
+    const parts = hanzi.split(ELLIPSIS).filter(Boolean);
+    p = parts.length && parts.every((x) => ALL_HAN.test(x)) ? parts.map(chars) : null;
+    parsed.set(hanzi, p);
+  }
+  return p;
+}
+
 /** `cuts`: phrases with their split marked by "|" (食|物件); left out when a piece of two or more characters is not among the words, or the phrase is itself a word with a level. */
 export function makeLexicon(words: LexWord[], cuts: string[] = []): Lexicon {
   const byForm = new Map<string, LexWord[]>();
   const patterns: Lexicon["patterns"] = [];
   let maxLen = 1;
   for (const w of words) {
-    const parts = w.hanzi.split(ELLIPSIS).filter(Boolean);
-    if (!parts.length || !parts.every((p) => ALL_HAN.test(p))) continue;
+    const parts = partsOf(w.hanzi);
+    if (!parts) continue;
     if (parts.length > 1) {
-      patterns.push({ parts: parts.map(chars), word: w });
+      patterns.push({ parts, word: w });
       continue;
     }
-    const form = parts[0]!;
-    pushTo(byForm, form, w);
-    maxLen = Math.max(maxLen, chars(form).length);
+    // 「…兜」 is the word 兜 with something before it.
+    pushTo(byForm, w.hanzi.includes(ELLIPSIS) ? parts[0]!.join("") : w.hanzi, w);
+    maxLen = Math.max(maxLen, parts[0]!.length);
   }
   patterns.sort((a, b) => b.parts.flat().length - a.parts.flat().length);
+  // A pattern's first part of two or more characters, alone, is the pattern's word where it is no word
+  // of its own (限勢 衫就爛空咧: 已經, of 限勢…還); the whole pattern, when found, still goes first.
+  for (const { parts, word } of patterns) {
+    const head = parts[0]!.join("");
+    if (parts.length > 1 && parts[0]!.length > 1 && !byForm.get(head)?.some((w) => !w.hanzi.includes(ELLIPSIS))) {
+      pushTo(byForm, head, word);
+      maxLen = Math.max(maxLen, parts[0]!.length);
+    }
+  }
   const lex: Lexicon = { byForm, maxLen, patterns, cuts: new Map() };
   const set = cuts.flatMap((c): Cut[] => {
     const pieces = c.split("|");
@@ -121,11 +149,13 @@ function find(cs: string[], part: string[], from: number, taken: boolean[]): num
   return -1;
 }
 
-/** Spans [start, end, word, part] of pattern words in one run of Han characters (code point indices). */
+/** Spans [start, end, word, part] of pattern words in the runs of one sentence, RUN_BREAK between (code point indices). */
 function patternSpans(cs: string[], lex: Lexicon): [number, number, LexWord, number][] {
   const taken = new Array<boolean>(cs.length).fill(false);
   const spans: [number, number, LexWord, number][] = [];
   for (const { parts, word } of lex.patterns) {
+    // One character a part (緊…緊…) is found too easily in other words (緊張, 要緊): only within one run.
+    const short = parts.every((p) => p.length === 1);
     let from = 0;
     for (;;) {
       const at: number[] = [];
@@ -135,7 +165,7 @@ function patternSpans(cs: string[], lex: Lexicon): [number, number, LexWord, num
       for (let k = 1; k < parts.length; k++) {
         const prevEnd = at[k - 1]! + parts[k - 1]!.length;
         const j = find(cs, parts[k]!, prevEnd + 1, taken);
-        if (j < 0 || j - prevEnd > MAX_GAP) break;
+        if (j < 0 || j - prevEnd > MAX_GAP || (short && cs.slice(prevEnd, j).includes(RUN_BREAK))) break;
         at.push(j);
       }
       if (at.length < parts.length) {
@@ -200,8 +230,7 @@ function cheapest(cs: string[], lex: Lexicon, forced = new Map<number, [number, 
 }
 
 /** Tokens of one run of Han characters, as they are read; `offsets[i]` is the UTF-16 offset of character i (and of the end). */
-function segmentRun(cs: string[], offsets: number[], text: string, lex: Lexicon): Token[] {
-  const forced = new Map(patternSpans(cs, lex).map(([s, e, w, part]) => [s, [e, w, part] as [number, LexWord, number]]));
+function segmentRun(cs: string[], offsets: number[], text: string, lex: Lexicon, forced: Map<number, [number, LexWord, number]>): Token[] {
   const { steps } = cheapest(cs, lex, forced);
   const out: Token[] = [];
   for (let i = 0; i < cs.length; ) {
@@ -223,17 +252,44 @@ function segmentRun(cs: string[], offsets: number[], text: string, lex: Lexicon)
 /** Tokens covering the whole text, in order; offsets are UTF-16 indices into `text`. */
 export function analyze(text: string, lex: Lexicon, fixes?: CharFixes): Token[] {
   const fixed = fixes && fixesIn(text, fixes);
-  const out: Token[] = [];
+  // Runs of Han characters and the text between, in order; a pattern's parts are found in the runs of
+  // one sentence (限勢佢就當無閒，你還緊尋佢: 限勢…還), each part within one run.
+  const pieces: ({ cs: string[]; offsets: number[]; forced: Map<number, [number, LexWord, number]> } | Token)[] = [];
   let run: string[] = [];
   let offsets: number[] = [];
   let other = -1;
+  let sentence: { cs: string[]; offsets: number[]; forced: Map<number, [number, LexWord, number]> }[] = [];
+  const flushSentence = () => {
+    const cs = sentence.flatMap((r, i) => (i ? [RUN_BREAK, ...r.cs] : r.cs));
+    /** where each run starts in cs */
+    const at: number[] = [];
+    let base = 0;
+    for (const r of sentence) {
+      at.push(base);
+      base += r.cs.length + 1;
+    }
+    for (const [s, e, w, part] of patternSpans(cs, lex)) {
+      let i = at.length - 1;
+      while (at[i]! > s) i--;
+      sentence[i]!.forced.set(s - at[i]!, [e - at[i]!, w, part]);
+    }
+    sentence = [];
+  };
   const flushRun = (end: number) => {
-    if (run.length) out.push(...segmentRun(run, [...offsets, end], text, lex));
+    if (run.length) {
+      const r = { cs: run, offsets: [...offsets, end], forced: new Map<number, [number, LexWord, number]>() };
+      pieces.push(r);
+      sentence.push(r);
+    }
     run = [];
     offsets = [];
   };
   const flushOther = (end: number) => {
-    if (other >= 0) out.push({ kind: "text", start: other, end, text: text.slice(other, end) });
+    if (other >= 0) {
+      const t = text.slice(other, end);
+      pieces.push({ kind: "text", start: other, end, text: t });
+      if (SENTENCE_END.test(t)) flushSentence();
+    }
     other = -1;
   };
   let pos = 0;
@@ -256,7 +312,8 @@ export function analyze(text: string, lex: Lexicon, fixes?: CharFixes): Token[] 
   }
   flushRun(pos);
   flushOther(pos);
-  return out;
+  flushSentence();
+  return pieces.flatMap((p) => ("cs" in p ? segmentRun(p.cs, p.offsets, text, lex, p.forced) : [p]));
 }
 
 /**

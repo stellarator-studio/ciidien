@@ -10,7 +10,7 @@ import { dialectsOfBits, matchRanges, type ExampleHit } from "./example-search.t
 import type { SiteExample } from "../src/site-data.ts";
 import { esc, exampleItem, wordHref } from "./html.ts";
 import { playButton, type Reading } from "./audio.ts";
-import { exampleParts, placeText } from "../src/example-places.ts";
+import { exampleParts, placeText, type Split } from "../src/example-places.ts";
 import type { DialectId } from "../src/model.ts";
 
 /**
@@ -111,7 +111,7 @@ const readsFor = (who: string, place: string, base: string) => (who === base ? p
  * alike on one line, each of its `readings` on the line of the place reading it. Undefined for one
  * read alike everywhere.
  */
-function placeLines(text: string, d: DialectId, splits: number[] | undefined, readings: Reading[] = []): PlaceLine[] | undefined {
+function placeLines(text: string, d: DialectId, splits: Split[] | undefined, readings: Reading[] = []): PlaceLine[] | undefined {
   const places = PLACES[d];
   if (!splits?.length || !places) return undefined;
   const parts = exampleParts(text, d, splits);
@@ -174,7 +174,7 @@ function readingsHtml(readings: Reading[], places?: string[], base = ""): string
  * none: the dialect's first place): one read for it on its line (where its line has none, one read
  * for it elsewhere), else the first.
  */
-export function placeReading(text: string, d: number, splits: number[] | undefined, readings: Reading[], place?: string): Reading | undefined {
+export function placeReading(text: string, d: number, splits: Split[] | undefined, readings: Reading[], place?: string): Reading | undefined {
   if (!place) return readings[0];
   const dd = dialectId(d) as DialectId;
   const base = baseOf(dd);
@@ -191,7 +191,7 @@ export function placeReading(text: string, d: number, splits: number[] | undefin
 export function exampleBodyHtml(
   text: string,
   d: number,
-  splits: number[] | undefined,
+  splits: Split[] | undefined,
   readings: Reading[],
   shown: (text: string, diffs?: Diff[]) => string,
   place?: string,
@@ -207,7 +207,7 @@ export function exampleBodyHtml(
 }
 
 /** An example as listed: [text, translation, tag, each time it is read, its splits (SiteExampleRow)]. */
-export type ExampleRow = [string, string, string, Reading[]?, number[]?];
+export type ExampleRow = [string, string, string, Reading[]?, Split[]?];
 
 /**
  * Examples (ExampleRow) of dialect `d` in a list, split into words: the hanzi `hanzi`

@@ -14,7 +14,8 @@ import { renderHanzi, renderProvisional, renderUnicode, renderVariants } from ".
 import { renderLearn, setupLearn } from "./pages/learn.ts";
 import { renderList, renderLists } from "./pages/lists.ts";
 import { renderSettings } from "./pages/settings.ts";
-import { buildIndexWhenIdle, renderSearch, setupFilters, setupSearchBox, syncSearchBox } from "./pages/search.ts";
+import { startSearchIndex } from "./search-client.ts";
+import { renderSearch, setupFilters, setupSearchBox, syncSearchBox } from "./pages/search.ts";
 import { renderChar, renderPhonology } from "./pages/sounds.ts";
 import { setupToneControls } from "./pinyin.ts";
 import { oldAddress, onRender, parseRoute, render, setupNavigation } from "./route.ts";
@@ -125,8 +126,8 @@ async function boot() {
     showStatus(loadFailed());
     return;
   }
-  // Build the search index once the page is drawn, unless a search needs it first.
-  buildIndexWhenIdle();
+  // The search index, built in a worker meanwhile.
+  startSearchIndex();
   renderVersion();
   setupViews();
   setupMenu();

@@ -115,7 +115,56 @@ export function groupReadings(rows: CharReading[], similarity: ReadingSimilarity
 
   const members = new Map<number, number[]>();
   for (let i = 0; i < n; i++) pushTo(members, find(i), i);
+
+  // 4. Joined best first, a reading can take a place's seat in a group that another reading of the
+  // place reads more of (話: 饒平 va, of 毋敢話 only, before vaˊ of 話著, 勸話, 話, 毋敢話): two readings of
+  // a dialect in different groups change places where the groups then score more and share more
+  // words, not by the readings' likeness alone (格: 詔安 reads 性格, 及格 gaˊ too, so gaˊ goes with
+  // giedˋ, geˊ of 破格 with gagˋ). Only the dialects'
+  // own readings: a place's (六堆, 卓蘭 …) go by step 2. Readings with an alternative in their group stay.
+  const pairScore = (i: number, j: number) => (key(i) === key(j) ? 0 : shared(i, j) * similarity(rows[i]!, rows[j]!));
+  const pairWords = (i: number, j: number) => (key(i) === key(j) ? 0 : shared(i, j));
+  const groupOf = new Map<number, number[]>();
+  for (const is of members.values()) for (const i of is) groupOf.set(i, is);
+  const alone = (i: number) => groupOf.get(i)!.filter((j) => key(j) === key(i)).length === 1;
+  const sumIn = (f: (i: number, j: number) => number, i: number, g: number[], without: number) => g.reduce((s, j) => (j === without ? s : s + f(i, j)), 0);
+  /** what changing i (in gi) and j (in gj) over gains: in score, and in words shared (both must grow) */
+  const gain = (f: (i: number, j: number) => number, i: number, gi: number[], j: number, gj: number[]) =>
+    sumIn(f, j, gi, i) - sumIn(f, i, gi, i) + sumIn(f, i, gj, j) - sumIn(f, j, gj, j);
+  for (let changed = true, rounds = 0; changed && rounds < 10; rounds++) {
+    changed = false;
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++) {
+        const gi = groupOf.get(i)!;
+        const gj = groupOf.get(j)!;
+        if (i === j || rows[i]![1] || gi === gj || key(i) !== key(j) || !alone(i) || !alone(j)) continue;
+        if (gain(pairScore, i, gi, j, gj) <= 1e-9 || gain(pairWords, i, gi, j, gj) <= 0) continue;
+        gi[gi.indexOf(i)] = j;
+        gj[gj.indexOf(j)] = i;
+        groupOf.set(i, gj);
+        groupOf.set(j, gi);
+        changed = true;
+      }
+  }
+  // 5. A reading that a change left alone joins the group it scores most with, as in step 3 (支 詔安 giˇ,
+  // its seat taken by zhiˇ of 支票, 支出, with 四縣 giˊ and 大埔 gi+ of 支, 鐵支路).
+  for (const g of new Set(groupOf.values())) {
+    if (g.length !== 1) continue;
+    const i = g[0]!;
+    let best: [number, number[]] | undefined;
+    for (const h of new Set(groupOf.values())) {
+      if (h === g || !h.length || h.some((j) => key(j) === key(i))) continue;
+      const x = sumIn(pairScore, i, h, -1);
+      if (x > 1e-9 && (!best || x > best[0])) best = [x, h];
+    }
+    if (!best) continue;
+    best[1].push(i);
+    g.length = 0;
+    groupOf.set(i, best[1]);
+  }
+
   return [...members.values()]
+    .filter((is) => is.length)
     .map((is) => {
       const readings = is.map((i) => rows[i]!).sort((a, b) => a[0] - b[0] || a[1] - b[1] || b[3].length - a[3].length);
       const count = new Map<number, number>();

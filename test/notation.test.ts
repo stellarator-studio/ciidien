@@ -249,6 +249,13 @@ describe("parseForms — patterns found in the 115 data", () => {
     expect(parseForms("sixian", "幾下", "giaˊ", { contractions: new Set(["幾下"]) }).issues).toEqual([]);
   });
 
+  it("reads a contraction given as another reading as the whole word's", () => {
+    // 大埔 無愛: moiˊ is 無愛, not 愛 (moˇ moiˊ); 過去 goˋ kiˋ/ki+ stays 去's.
+    const opts = { contractions: new Set(["無愛"]) };
+    expect(parseForms("dabu", "無愛", "moˇ oiˋ/moiˊ", opts)).toEqual({ forms: [{ hanzi: "無愛", pinyin: "moˇ oiˋ / moiˊ" }], issues: [] });
+    expect(parseForms("dabu", "過去", "goˋ kiˋ/ki+", opts).forms[0]!.pinyin).toBe("goˋ kiˋ/ki+");
+  });
+
   it("reports a syllable mismatch", () => {
     expect(parseForms("raoping", "煙腸", "rhienˇ").issues).toEqual(["syllable count: 煙腸(2) ≠ rhienˇ(1)"]);
   });

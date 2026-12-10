@@ -34,7 +34,10 @@ export function splitForm(form: Pick<Form, "hanzi" | "pinyin">): SplitResult {
   const other = chars.filter((c) => !HAN.test(c));
   if (other.length) return { ok: false, reason: "not hanzi", detail: other.join("") };
   const pinyin = form.pinyin.replace(PUNCT_PINYIN, " ");
-  const alts = pinyinAlternatives(pinyin, chars.length).map((a) => a.split(" "));
+  let alts = pinyinAlternatives(pinyin, chars.length).map((a) => a.split(" "));
+  // A whole reading of fewer syllables (合音: 無愛 moˇ oiˋ / moiˊ): the hanzi read by the others.
+  const fitting = alts.filter((a) => a.length === chars.length);
+  if (pinyin.includes(" / ") && fitting.length) alts = fitting;
   if (!alts.length || alts.some((a) => a.length !== chars.length))
     return { ok: false, reason: "syllables", detail: `${chars.length} hanzi, ${[...new Set(alts.map((a) => a.length))].join("/")} syllables` };
   return { ok: true, chars, readings: chars.map((_, i) => [...new Set(alts.map((a) => a[i]!))]) };
