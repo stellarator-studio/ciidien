@@ -1121,6 +1121,15 @@ a.fh {
 
 /* ---------------------------------------------------------------- about */
 
+/* The text in grey, the headings and the marks explained in the ink colour. */
+.about :is(p, li, dd) {
+  color: var(--muted);
+}
+/* Smaller than the headings; the labels of 標示說明 as large. */
+.about :is(p, li, dd, dt, summary) {
+  font-size: 0.9rem;
+}
+
 .about dl {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -1160,7 +1169,6 @@ a.fh {
 }
 .releases .rel-date {
   color: var(--muted);
-  font-size: 0.85em;
 }
 .releases ul {
   margin: 0.3rem 0 0.4rem;
@@ -3971,12 +3979,19 @@ button.check.cool {
 
 /* ---------------------------------------------------------------- 設定 (site/pages/settings.ts) */
 
+/* What a setting does, in grey: the buttons and what is in force stand out. */
+.settings .desc {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 .settings section + section {
   margin-top: 1.6rem;
 }
+/* Notes as small as the descriptions, grey as they are. */
 .settings .note {
-  font-size: 0.85rem;
   color: var(--muted);
+  font-size: 0.9rem;
 }
 .settings .levels {
   margin-top: 0.3rem;
