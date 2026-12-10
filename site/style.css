@@ -1681,6 +1681,19 @@ a.fh {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The related words (相關詞) after the gloss; the gloss then wraps, so they are not cut off. */
+.wordlist .gl:has(.rel-words) {
+  white-space: normal;
+}
+.wordlist .rel-words {
+  margin-left: 0.6rem;
+  font-size: 0.85em;
+}
+.wordlist .rel-words::before {
+  content: "｜";
+  margin-right: 0.3rem;
+  color: var(--line);
+}
 /* 學習 by examples using the entries: how many, before the gloss. */
 .wordlist .gl .used {
   display: inline-block;

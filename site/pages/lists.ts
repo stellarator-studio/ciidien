@@ -30,6 +30,8 @@ import {
   varietyName,
   wordsByConcept,
   wordsById,
+  hanziOfId,
+  relatedByConcept,
   type ListRow,
   type YearListsData,
 } from "../data.ts";
@@ -469,9 +471,14 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
     // Examples using the entry: those using the word of it most of them do.
     const used = uses ? Math.max(0, ...listed.map((r) => uses.get(r[5]) ?? 0)) : 0;
     const usedHtml = uses ? `<span class="used" title="${esc(`${dialectName(d)}的例句有 ${used} 句用到`)}">${used} 句</span>` : "";
+    // The latest list's related words (相關詞) the dialect's gloss names, after the gloss.
+    const related = latest ? (relatedByConcept.get(ci) ?? []).filter(([x]) => x === d).map(([, id]) => id) : [];
+    const relatedHtml = related.length
+      ? `<span class="rel-words" title="詞義說明裡提到的相關說法">相關詞 ${related.map((id) => `<a href="${BASE}w/${id}">${esc(hanziOfId(id) ?? "")}</a>`).join("、")}</span>`
+      : "";
     rows.push([
       uses ? "" : categoryName(p.categories[cat] ?? "") || "未分類",
-      `<li data-k="${esc(key)}"${heard ? ` data-heard="${heard(key)}"` : ""}><span class="code">${esc(code)}${latest ? `<span class="lplay"></span>` : ""}${extra?.(key) ?? ""}</span><div class="hwline">${hw}${others}</div><span class="gl">${usedHtml}${esc(gloss)}</span>${ex}</li>`,
+      `<li data-k="${esc(key)}"${heard ? ` data-heard="${heard(key)}"` : ""}><span class="code">${esc(code)}${latest ? `<span class="lplay"></span>` : ""}${extra?.(key) ?? ""}</span><div class="hwline">${hw}${others}</div><span class="gl">${usedHtml}${esc(gloss)}${relatedHtml}</span>${ex}</li>`,
       used,
     ]);
     n++;

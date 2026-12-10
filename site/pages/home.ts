@@ -3,7 +3,7 @@
  * the words seen lately and the words of the day.
  */
 import type { IndexWord } from "../../src/site-data.ts";
-import { DOWNLOAD_PAGE, extraWords, idx, levelsIn, wordsById, yearRange } from "../data.ts";
+import { DOWNLOAD_PAGE, hanziOfId, idx, levelsIn, yearRange } from "../data.ts";
 import { BASE, esc } from "../html.ts";
 import { clearRecent, DAILY_COUNTS, dailyCount, recentWords, saveDailyCount } from "../prefs.ts";
 import { searchHref } from "../route.ts";
@@ -89,7 +89,7 @@ function dailyWords(n: number, ds: Set<number>, lv: Set<number>, date = today())
 function recentHtml(): string {
   const items = recentWords()
     .map((id) => {
-      const hz = wordsById.get(id)?.[1] ?? extraWords.get(id)?.[1];
+      const hz = hanziOfId(id);
       return hz ? `<a href="${BASE}w/${id}">${esc(hz)}</a>` : "";
     })
     .filter(Boolean);

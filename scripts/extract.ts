@@ -8,6 +8,8 @@
  *   data/snapshots/<year>/errata.tsv        every fix made to the source's content (src/errata.ts)
  *   data/ids.tsv                            merged-word IDs; assigned once, never renumbered
  *   data/id-aliases.tsv                     retired IDs → the ID that replaced them
+ *   data/related-ids.tsv                    IDs of the related words the latest year's glosses name that are no
+ *                                           word of the lists (src/related.ts); assigned once, never renumbered
  *
  * Reads data/mapping/pua.tsv (private-use characters → Unicode),
  * data/mapping/contractions.tsv (合音 words, exempt from the syllable-count check) and
@@ -28,6 +30,7 @@ import { getOr } from "../src/collections.ts";
 import { codePoint, ERRATUM_KINDS, formatErrata, type Erratum } from "../src/errata.ts";
 import { extractSheet, sheetDialect, sheetLevel, type Correction, type Field, type PuaMap, type ReplacedChar } from "../src/extract.ts";
 import { assignWordIds, conceptKey, formatIds, groupConcepts, parseIds, wordKey } from "../src/merge.ts";
+import { assignRelatedIds, formatRelatedIds, parseRelatedIds, relatedOfEntry } from "../src/related.ts";
 import { compareCodes, DIALECTS, LEVELS, type DialectId, type Entry, type Issue, type Level, type SourceFile } from "../src/model.ts";
 import { isPrivateUse } from "../src/notation.ts";
 import { MISSING, parsePdfItems, pdfListSheet } from "../src/raw/pdf-list.ts";
@@ -41,6 +44,7 @@ const DATA = join(ROOT, "data");
 const REPORTS = join(ROOT, ".work/reports");
 const IDS = join(DATA, "ids.tsv");
 const ALIASES = join(DATA, "id-aliases.tsv");
+const RELATED_IDS = join(DATA, "related-ids.tsv");
 const PUA_TSV = join(DATA, "mapping/pua.tsv");
 const CONTRACTIONS_TSV = join(DATA, "mapping/contractions.tsv");
 const CORRECTIONS_TSV = join(DATA, "mapping/corrections.tsv");
@@ -250,6 +254,7 @@ function main(): void {
   const manifest = readTsv<ManifestRow>(join(RAW, "manifest.tsv"));
   const ids = existsSync(IDS) ? parseIds(readFileSync(IDS, "utf8")) : [];
   const aliases = existsSync(ALIASES) ? readTsv<AliasRow>(ALIASES) : [];
+  const relatedIds = existsSync(RELATED_IDS) ? parseRelatedIds(readFileSync(RELATED_IDS, "utf8")) : [];
   const puaRows = readTsv<PuaRow>(PUA_TSV);
   const pua = readPua(puaRows);
   const contractions = new Set(readTsv<{ hanzi: string }>(CONTRACTIONS_TSV).map((r) => r.hanzi));
@@ -340,6 +345,14 @@ function main(): void {
     const concepts = groupConcepts(entries);
     // Word IDs are for the latest year's words, the site's pages; earlier years link to those.
     const added = year === latest ? assignWordIds(concepts, ids) : 0;
+    // Related words (相關詞) that are no word of the lists get IDs of their own; one that has become a word keeps its ID unused.
+    if (year === latest) {
+      const written = new Set(concepts.flatMap((c) => c.words.map((w) => w.hanzi)));
+      const related = sortEntries([...entries]).flatMap(relatedOfEntry).filter((h) => !written.has(h));
+      const addedRelated = assignRelatedIds(relatedIds, related);
+      for (const r of relatedIds) if (!related.includes(r.hanzi)) issues.push({ where: "related-ids.tsv", kind: "unused related id", detail: `${r.id} ${r.hanzi}` });
+      console.log(`  related words: ${new Set(related).size} (${addedRelated} new IDs)`);
+    }
 
     // IDs of this year whose word no longer exists: a correction changed its hanzi.
     // When the corrected key has an ID of its own, the old one becomes an alias of it.
@@ -399,6 +412,7 @@ function main(): void {
     for (const [k, n] of [...kinds].sort((a, b) => b[1] - a[1])) console.log(`    ${n}\t${k}`);
   }
   writeFileSync(IDS, formatIds(ids));
+  writeFileSync(RELATED_IDS, formatRelatedIds(relatedIds));
   aliases.sort((a, b) => Number(a.id) - Number(b.id));
   writeFileSync(ALIASES, formatTsv(["id", "same_as", "reason"], aliases));
 }

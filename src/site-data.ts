@@ -82,6 +82,15 @@ export type VariantRow = [number, number, number, number, string];
 export type ExtraWord = [number, string, number[]];
 
 /**
+ * A related word (相關詞) a concept's gloss names in a dialect (src/related.ts): [concept index, dialect index, word ID].
+ * The word is one of the lists where its hanzi is (the one of that dialect first), else a RelatedWord.
+ */
+export type RelatedRow = [number, number, number];
+
+/** A related word that is no word of the lists (data/related-ids.tsv): [id, hanzi]. No reading; its gloss is the notes naming it. */
+export type RelatedWord = [number, string];
+
+/**
  * Bit of a list row (YearLists, the site's list rows) for a wording in （） beside the headword of
  * the lists of its other bits (SynonymRow): listed with it, not counted as an entry. Above the
  * local varieties' bits.
@@ -156,6 +165,10 @@ export interface SiteIndex {
   variants: VariantRow[];
   /** words added by this site (ExtraWord) */
   extraWords: ExtraWord[];
+  /** related words the glosses name (RelatedRow), in concept order */
+  related: RelatedRow[];
+  /** related words that are no word of the lists (RelatedWord) */
+  relatedWords: RelatedWord[];
   /** phrases split in a set way, pieces divided by "|" (data/mapping/segmentation.tsv); without "|", a listed word every dialect's text may use */
   cuts: string[];
   /** when homographs mean which of them, in order (data/mapping/homographs.tsv) */

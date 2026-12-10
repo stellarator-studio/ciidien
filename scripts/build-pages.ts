@@ -16,7 +16,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { LEVEL_SHORT } from "../src/model.ts";
 import { unpackIndex, type PackedIndex } from "../src/pack-index.ts";
-import type { ExtraWord, IndexWord } from "../src/site-data.ts";
+import type { ExtraWord, IndexWord, RelatedWord } from "../src/site-data.ts";
 import { esc, linesHtml } from "../site/html.ts";
 
 const ROOT = join(dirname(new URL(import.meta.url).pathname), "..");
@@ -142,6 +142,22 @@ function extraPage([id, hanzi, ds]: ExtraWord): Page {
   return { path: `w/${id}`, title: `${hanzi}｜${SITE_NAME}`, description, body };
 }
 
+/** A related word that is no word of the lists: whose related word it is, in which dialects (site/pages/entry.ts renderRelatedEntry). */
+function relatedPage([id, hanzi]: RelatedWord): Page {
+  const places = (idx.related ?? []).filter(([, , x]) => x === id);
+  const names = [...new Set(places.map(([, d]) => d))].sort((a, b) => a - b).map(dialectName).join("、");
+  const heads = [...new Set(places.flatMap(([ci, d]) => idx.words.filter((w) => w[2] === ci && w[5].includes(d)).map((w) => w[1])))];
+  const of = heads.map((h) => `「${h}」`).join("");
+  const description = oneLine(`客語「${hanzi}」（${names}）：${of}的相關詞，詞義說明裡提到的說法。`);
+  const body = `
+    <article class="entry">
+      <header><h1>${esc(hanzi)}</h1>${charLinks(hanzi)}</header>
+      <p class="meta-note">不在認證詞彙表上，是${esc(of)}詞義說明裡提到的相關說法（${esc(names)}）。</p>
+      <p class="id">ID：${id}</p>
+    </article>`;
+  return { path: `w/${id}`, title: `${hanzi}｜${SITE_NAME}`, description, body };
+}
+
 // ------------------------------------------------------------ 單字
 
 function charPage(c: string): Page {
@@ -163,7 +179,12 @@ function charPage(c: string): Page {
 
 // ------------------------------------------------------------ out
 
-const pages: Page[] = [...idx.words.map(wordPage), ...(idx.extraWords ?? []).map(extraPage), ...Object.keys(chars).map(charPage)];
+const pages: Page[] = [
+  ...idx.words.map(wordPage),
+  ...(idx.extraWords ?? []).map(extraPage),
+  ...(idx.relatedWords ?? []).map(relatedPage),
+  ...Object.keys(chars).map(charPage),
+];
 for (const p of pages) write(`${p.path}.html`, pageHtml(p));
 // Every other address (詞表, 音韻 …, the search page with a query): the site, drawn from the address.
 write("404.html", template);

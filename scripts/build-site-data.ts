@@ -40,6 +40,7 @@ import { ERRATUM_KINDS, parseErrata, type Erratum } from "../src/errata.ts";
 import { fingerprint } from "../src/fingerprint.ts";
 import { branchesOf, buildHistory, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsByYear, unpublishedIn, wordingsApart, type HistoryStep } from "../src/history.ts";
 import { mentionGloss, newExamples, splitGloss } from "../src/gloss.ts";
+import { relatedOfEntry } from "../src/related.ts";
 import { dialectLexicon, exampleSplits } from "../src/example-places.ts";
 import { hanziNote, hasAll } from "../src/hanzi-notes.ts";
 import { editions, editionYears, linkSnapshots, previousState, readOverrides } from "../src/link.ts";
@@ -69,6 +70,8 @@ import type {
   ExampleAudio,
   SiteHanziNote,
   ExtraWord,
+  RelatedRow,
+  RelatedWord,
   HomographRow,
   SiteIndex,
   Snapshot,
@@ -837,6 +840,30 @@ const extraWords: ExtraWord[] = readTsv("data/mapping/extra-words.tsv").map((r):
 });
 if (new Set(extraWords.map(([id]) => id)).size !== extraWords.length) throw new Error("extra-words.tsv: an id twice");
 
+// Related words (相關詞) the glosses name (src/related.ts): a word of the lists where one is written so (the one the dialect
+// has as headword, then as a reading, then any certified one), else one of data/related-ids.tsv.
+const relatedIds = new Map(readTsv("data/related-ids.tsv").map((r) => [r.hanzi ?? "", Number(r.id)] as const));
+for (const id of relatedIds.values()) if (listIds.has(id) || byId.has(id) || extraWords.some(([x]) => x === id)) throw new Error(`related-ids.tsv: id ${id} is not free`);
+const wordsWritten = new Map<string, IndexWord[]>();
+for (const w of words) pushTo(wordsWritten, w[1], w);
+const listWordFor = (hanzi: string, d: number): number | undefined => {
+  const ws = wordsWritten.get(hanzi) ?? [];
+  return (ws.find((w) => w[5].includes(d)) ?? ws.find((w) => w[3].some(([x]) => x === d)) ?? ws.find((w) => w[5].length) ?? ws[0])?.[0];
+};
+const related: RelatedRow[] = [];
+concepts.forEach((c, ci) => {
+  for (const e of c.entries) {
+    const d = dIdx.get(e.dialect)!;
+    for (const h of relatedOfEntry(e)) {
+      const id = listWordFor(h, d) ?? relatedIds.get(h);
+      if (id === undefined) throw new Error(`no ID for the related word ${h}; run npm run extract`);
+      related.push([ci, d, id]);
+    }
+  }
+});
+const relatedUsed = new Set(related.map(([, , id]) => id));
+const relatedWords: RelatedWord[] = [...relatedIds].filter(([, id]) => relatedUsed.has(id)).map(([h, id]) => [id, h]);
+
 // How to split phrases the fewest words get wrong (data/mapping/segmentation.tsv).
 const cuts = readTsv("data/mapping/segmentation.tsv").map((r) => r.cut ?? "");
 const written = new Set([...words.map((w) => w[1]), ...extraWords.map((x) => x[1]), ...oldHanzi.map((o) => o[1])]);
@@ -879,6 +906,8 @@ const index: SiteIndex = {
   synonymRows,
   variants: variantRows,
   extraWords,
+  related,
+  relatedWords,
   cuts,
   homographs,
   errataYears,

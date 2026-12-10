@@ -6,6 +6,12 @@ import {
   dialectId,
   dialectName,
   extraWords,
+  RELATED_NAME,
+  RELATED_TITLE,
+  relatedOf,
+  relatedWords,
+  roleIn,
+  wordsByConcept,
   glossOf,
   hanziChanges,
   headwordOf,
@@ -211,6 +217,32 @@ const extraHtml = ([id, hz]: ExtraWord) => `<li><a href="${BASE}w/${id}">
         <span class="gl">${esc(SUPPLEMENT_NAME)}：例句用到、詞表沒有收的詞</span></a></li>`;
 
 /**
+ * The related words that are no word of the lists (src/related.ts) having the query in their hanzi, as extraHits: the
+ * dialects naming them chosen, with no level chosen or 未分級. As an ExtraWord, the dialects those naming it.
+ */
+function relatedHits(q: string, lv: Set<number>, ds: Set<number>): ExtraWord[] {
+  if (lv.size && !lv.has(UNLEVELED)) return [];
+  return [...relatedWords]
+    .map(([id, hz]): ExtraWord => [id, hz, [...new Set((relatedOf.get(id) ?? []).map(([, d]) => d))]])
+    .filter(([, hz, dd]) => hz.includes(q) && (!ds.size || dd.some((d) => ds.has(d))));
+}
+
+/** A related word found: whose related word it is (「上想」的相關詞). */
+function relatedHtml([id, hz]: ExtraWord): string {
+  const heads = [
+    ...new Set(
+      (relatedOf.get(id) ?? []).flatMap(([ci, d]) => (wordsByConcept.get(ci) ?? []).filter((x) => roleIn(x, ci).heads.includes(d)).map((x) => x[1])),
+    ),
+  ];
+  return `<li><a href="${BASE}w/${id}">
+        <span class="hw">${esc(hz)}</span><span class="badge lvn" title="${esc(RELATED_TITLE)}">${RELATED_NAME}</span>
+        <span class="gl">${heads.map((h) => `「${esc(h)}」`).join("")}的相關詞</span></a></li>`;
+}
+
+/** A word of the site's own or a related one found, drawn as its kind. */
+const ownHtml = (x: ExtraWord) => (relatedWords.has(x[0]) ? relatedHtml(x) : extraHtml(x));
+
+/**
  * An example found: its text split into words with the query marked, its translation, and where it
  * is from: the concept's level and code, and each dialect's headword there (dialects with the same
  * one together).
@@ -290,8 +322,9 @@ export function renderSearch(typed: string, lv: Set<number>, examples: boolean) 
   void searchWords(q, lv, ds, RESULT_LIMIT).then(({ hits, total: found }) => {
     // Typed on, or filtered, meanwhile: that search draws the results.
     if (here() !== addr) return;
-    // The site's own words: the one typed in full before the list's words, others after them.
-    const extras = extraHits(q.trim(), lv, ds);
+    // The site's own words and the related ones: the one typed in full before the list's words, others after them.
+    const rank = (hz: string) => (hz === q.trim() ? 0 : hz.startsWith(q.trim()) ? 1 : 2);
+    const extras = [...extraHits(q.trim(), lv, ds), ...relatedHits(q.trim(), lv, ds)].sort((a, b) => rank(a[1]) - rank(b[1]));
     const exact = extras.filter((x) => x[1] === q.trim());
     const rest = extras.filter((x) => x[1] !== q.trim());
     const total = found + extras.length;
@@ -299,7 +332,7 @@ export function renderSearch(typed: string, lv: Set<number>, examples: boolean) 
     status.textContent = `${total ? `${total} 筆（${scope}）${total > shownCount ? `，顯示前 ${shownCount} 筆` : ""}` : `查無結果（${scope}）`}${asFixed}`;
     drawInBatches(
       list,
-      [...exact.map((x) => () => extraHtml(x)), ...hits.map((h) => () => resultHtml(h, ds, vm)), ...rest.map((x) => () => extraHtml(x))],
+      [...exact.map((x) => () => ownHtml(x)), ...hits.map((h) => () => resultHtml(h, ds, vm)), ...rest.map((x) => () => ownHtml(x))],
       arriving,
     );
     // Coming back, the 字卡 above the results first, so the scroll lands right.

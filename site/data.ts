@@ -26,6 +26,16 @@ export const wordsById = new Map<number, IndexWord>();
 export const wordsByConcept = new Map<number, IndexWord[]>();
 /** the words this site adds (SiteIndex.extraWords), by ID */
 export const extraWords = new Map<number, ExtraWord>();
+export const RELATED_NAME = "相關詞";
+export const RELATED_TITLE = "不在認證詞彙表上：詞義說明裡提到的相關說法，原資料沒有讀音";
+/** the related words that are no word of the lists (SiteIndex.relatedWords): ID → hanzi */
+export const relatedWords = new Map<number, string>();
+/** concept index → its related words (SiteIndex.related): [dialect index, word ID] */
+export const relatedByConcept = new Map<number, [number, number][]>();
+/** word ID → the concepts naming it as a related word: [concept index, dialect index] */
+export const relatedOf = new Map<number, [number, number][]>();
+/** The hanzi of a word of any kind (the lists', the site's, a related one). */
+export const hanziOfId = (id: number) => wordsById.get(id)?.[1] ?? extraWords.get(id)?.[1] ?? relatedWords.get(id);
 /** "concept index|hanzi" → certified word of another concept that an other wording was folded into */
 const foldedInto = new Map<string, IndexWord>();
 /** word ID → its earlier hanzi (SiteIndex.oldHanzi) */
@@ -108,6 +118,11 @@ export function useIndex(index: SiteIndex) {
   for (const [id, g] of idx.mentionGlosses) mentionGlosses.set(id, g);
   for (const r of idx.hanziNotes) pushTo(hanziNotes, r[0], r);
   for (const x of idx.extraWords ?? []) extraWords.set(x[0], x);
+  for (const [id, hanzi] of idx.relatedWords ?? []) relatedWords.set(id, hanzi);
+  for (const [ci, d, id] of idx.related ?? []) {
+    pushTo(relatedByConcept, ci, [d, id]);
+    pushTo(relatedOf, id, [ci, d]);
+  }
   for (const [ci, d, mask, id, , head] of idx.varietyRows) {
     if (!head) continue;
     for (let v = 1; 1 << v <= mask; v++) if (mask & (1 << v)) pushTo(varietyHeads, id, [ci, d, v]);
