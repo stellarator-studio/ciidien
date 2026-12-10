@@ -92,11 +92,12 @@ export function syncSearchBox(r: Route) {
 
 /**
  * Dialect and level filters of the search page, inside the search box's form so they stay in
- * view: a dropdown under 篩選 beside the box on wide screens; on phones, in the bottom bar, a 腔調
- * and a 級別 button above the box, each opening its part over the bar.
+ * view: a dropdown under 篩選 beside the box on wide screens; on phones, in the sheet the round
+ * button right of the floating box opens (data-open "opts"), with the 聲調 choices.
  */
 export function setupFilters() {
   const box = $("#filters");
+  const sheet = $("#optsheet");
   const form = $<HTMLFormElement>("form.searchbar");
   const toggles = [...form.querySelectorAll<HTMLButtonElement>("[data-pick]")];
   const places = placeButtons("腔調篩選");
@@ -130,7 +131,8 @@ export function setupFilters() {
   for (const t of toggles) t.addEventListener("click", () => setOpen(form.dataset.open === t.dataset.pick ? undefined : t.dataset.pick));
   document.addEventListener("click", (ev) => {
     const target = ev.target as Node;
-    if (!box.contains(target) && !toggles.some((t) => t.contains(target))) setOpen(undefined);
+    const inside = form.dataset.open === "opts" ? sheet : box;
+    if (!inside.contains(target) && !toggles.some((t) => t.contains(target))) setOpen(undefined);
   });
   document.addEventListener("keydown", (ev) => {
     const open = toggles.find((t) => t.dataset.pick === form.dataset.open);
@@ -146,8 +148,8 @@ export function setupFilters() {
 const FUNNEL = `<svg class="fi" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>`;
 
 /**
- * The dropdown buttons' labels: the filters in force; 篩選 (wide screens) both, 腔調 and 級別
- * (phones) each its own, or 「各腔」「全部級別」 when none.
+ * The buttons' labels: 篩選 (wide screens) names the filters in force; the phones' round button
+ * is marked while any is.
  */
 function filterLabel(ds: Set<number>, lv: Set<number>, vm: Map<number, Set<number>>) {
   // Short: a dialect's chosen varieties by name (六堆、美濃), the dialect when all or none apply.
@@ -163,8 +165,9 @@ function filterLabel(ds: Set<number>, lv: Set<number>, vm: Map<number, Set<numbe
   };
   const all = [places, levels].filter(Boolean).join("・");
   label($<HTMLButtonElement>(".filter-toggle"), all, "篩選", "腔調、級別", FUNNEL);
-  label($<HTMLButtonElement>('.pick[data-pick="d"]'), places, "各腔", "腔調");
-  label($<HTMLButtonElement>('.pick[data-pick="lv"]'), levels, "全部級別", "級別");
+  const opts = $<HTMLButtonElement>(".opts-toggle");
+  opts.classList.toggle("active", all !== "");
+  opts.title = all ? `選項（篩選：${all}）` : "選項";
 }
 
 /** Whether `hanzi` is a variant writing (異寫) of word `id`. */

@@ -42,12 +42,15 @@ import { UNLEVELED } from "../search.ts";
 import { app, chip, foldCard, levelGroup, loadForPage, pinyinHtml, placeClass, placeColumns, placeChips, placeHeads, SEP, showStatus, wordLink } from "../ui.ts";
 import { showView } from "../views.ts";
 
-/** Year chips, newest first, an edition named by its years (113・114); all in one row, so the numbers only. */
+/**
+ * Year chips, newest first, an edition named by its years (113・114): one group of joined
+ * buttons, in one row, so the numbers only.
+ */
 const yearChips = (current: number, href: (y: number) => string, years: number[]) =>
-  `<nav class="chips years" aria-label="年度">${[...years]
+  `<nav class="chips years" aria-label="年度"><div class="chip-group year-group"><div class="cg-btns">${[...years]
     .sort((a, b) => b - a)
     .map((y) => chip(href(y), editionLabel(y), y === current, `${editionLabel(y)} 年度`))
-    .join("")}</nav>`;
+    .join("")}</div></div></nav>`;
 
 /** The 詞表 pages of a year, one tab each: 總覽, 異動紀錄 and 勘誤表. */
 type ListsTab = "lists" | "changes" | "errata";
@@ -508,28 +511,56 @@ export function setupPrint() {
     folded = [...app().querySelectorAll<HTMLDetailsElement>("details.fold-card:not([open])")];
     folded.forEach((x) => (x.open = true));
   };
+  // Phones may fire afterprint while their print preview is still being made from the page:
+  // the categories stay unfolded there.
+  const refold = matchMedia("(pointer: fine)").matches;
   window.addEventListener("beforeprint", () => {
     sheetTitle();
     if (!folded.length && app().querySelector(".print-list")) unfold();
   });
   window.addEventListener("afterprint", () => {
-    folded.forEach((x) => (x.open = false));
+    if (refold) folded.forEach((x) => (x.open = false));
     folded = [];
   });
   document.addEventListener("click", (ev) => {
     const b = (ev.target as Element).closest<HTMLButtonElement>("button.print-list");
     if (!b) return;
+    if (IN_APP.test(navigator.userAgent)) {
+      alert("這個 App 內建的瀏覽器不能列印。請先「用瀏覽器開啟」這一頁（Safari、Chrome 等），再按列印。");
+      return;
+    }
+    // Ready (the examples loaded on an earlier tap): print now, within this tap.
+    if (b.classList.contains("ready")) {
+      b.classList.remove("ready");
+      b.title = b.dataset.title ?? "";
+      window.print();
+      return;
+    }
     // Loading the examples a moment: the button says so.
     b.disabled = true;
     b.classList.add("busy");
     unfold();
+    const started = performance.now();
     void fillExamples(app(), Number(b.dataset.d)).finally(() => {
       b.disabled = false;
       b.classList.remove("busy");
-      window.print();
+      // Phone browsers print only from a tap, and a tap counts for a moment only: after a long
+      // load the button asks for another.
+      if (!refold && performance.now() - started > TAP_LASTS) {
+        b.dataset.title = b.title;
+        b.title = "例句載入好了，再按一次列印";
+        b.classList.add("ready");
+      } else {
+        window.print();
+      }
     });
   });
 }
+
+/** In-app browsers (LINE, Facebook, Instagram, WeChat, Android WebViews), which cannot print. */
+const IN_APP = /\bLine\/|FBAN|FBAV|Instagram|MicroMessenger|; wv\)/;
+/** How long a tap lets a page print afterwards, a little under the shortest browser's (ms). */
+const TAP_LASTS = 800;
 
 /**
  * A list page of the latest year drawn: the examples and ▶ of a category filled in when it is
