@@ -353,12 +353,30 @@ export function parseForms(dialect: DialectId, headwordRaw: string, pinyinRaw: s
   }
 
   for (const f of forms) {
-    if (!f.pinyin || opts.contractions?.has(f.hanzi)) continue;
+    if (!f.pinyin) continue;
+    if (opts.contractions?.has(f.hanzi)) {
+      f.pinyin = contractionAlternatives(f.pinyin);
+      continue;
+    }
     const n = hanziLength(f.hanzi);
     const m = syllableCount(f.pinyin);
     if (!lengthMatches(f.pinyin, n) && !/[a-z]/i.test(f.hanzi)) issues.push(`syllable count: ${f.hanzi}(${n}) ≠ ${f.pinyin}(${m})`);
   }
   return { forms: dedupe(forms), issues };
+}
+
+/**
+ * A contraction given as another reading (大埔 無愛 moˇ oiˋ/moiˊ) reads the whole word, not its last
+ * syllable (愛 moiˊ): its "/" becomes " / ", which always separates whole forms.
+ */
+function contractionAlternatives(pinyin: string): string {
+  return pinyin
+    .split(" / ")
+    .map((form) => {
+      const parts = form.split("/").map((p) => p.trim());
+      return parts.length > 1 && new Set(parts.map(syllableCount)).size > 1 ? parts.join(" / ") : form;
+    })
+    .join(" / ");
 }
 
 /** 「～」 in a synonym stands for the headword (107, 108): 短命(～子) donˊ miang+ (～ziiˊ) → 短命子 donˊ miang+ ziiˊ. */
