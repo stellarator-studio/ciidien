@@ -121,8 +121,7 @@ export function renderSettings() {
       </section>
       <section>
         <h2>離線使用</h2>
-        <p>開過本站之後，沒有網路也能開啟本站、搜尋詞彙，看過的詞條也會留著。下載全部資料後，所有詞條、例句、詞表、單字、音韻和歷年異動都能離線使用；本站更新時會自動換成新的資料，只下載改過的檔案。</p>
-        <p>iPhone、iPad 請先把本站加到主畫面，從主畫面開啟後再下載；只在 Safari 開的話，一段時間沒有使用，系統可能會清掉資料。</p>
+        <p>下載全部資料，沒有網路也能使用所有內容（錄音除外）。iPhone、iPad 請先加到主畫面再下載。詳見<a href="${BASE}about">關於</a>。</p>
         <div id="offline"></div>
       </section>
     </article>`;

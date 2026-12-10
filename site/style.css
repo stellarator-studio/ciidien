@@ -1135,6 +1135,44 @@ a.fh {
   margin: 0;
 }
 
+/* 更新紀錄: a fold per version, the newest open. */
+.releases details {
+  border-bottom: 1px solid var(--line);
+  padding: 0.3rem 0;
+}
+.releases summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  cursor: pointer;
+  list-style: none;
+}
+.releases summary::-webkit-details-marker {
+  display: none;
+}
+.releases summary::before {
+  content: "▶";
+  font-size: 0.7em;
+  transition: transform 0.15s;
+}
+.releases details[open] > summary::before {
+  transform: rotate(90deg);
+}
+.releases .rel-date {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.releases ul {
+  margin: 0.3rem 0 0.4rem;
+}
+/* The versions inside 更早的版本, set in under it; the last one without its line. */
+.releases .rel-older > details {
+  margin-left: 1rem;
+}
+.releases .rel-older > details:last-child {
+  border-bottom: none;
+}
+
 .offline-act {
   padding: 0.35rem 1rem;
 }
