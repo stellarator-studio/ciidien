@@ -159,3 +159,19 @@ describe("newExamples", () => {
     expect(newExamples(parts, ["染頭那毛。"])).toEqual([["染紅卵", ""]]);
   });
 });
+
+describe("splitGloss labels", () => {
+  const split = (g: string, w: string) => {
+    const p = splitGloss(g, [w]);
+    return [p.meaning, p.notes.map((n) => n.text)];
+  };
+  it("takes the labels out, said in full", () => {
+    expect(split("喻做事反其道而行。（歇）", "捉猴入山")).toEqual(["喻做事反其道而行。", ["歇後語"]]);
+    expect(split("喻做事反其道而行。（諺）", "捉猴入山")).toEqual(["喻做事反其道而行。", ["諺語"]]);
+    expect(split("語助詞（日語借音），表確定。", "得是")).toEqual(["語助詞，表確定。", ["日語借音"]]);
+    expect(split("吝嗇；笨拙；低劣。（閩南語借詞）", "跤梢")).toEqual(["吝嗇；笨拙；低劣。", ["閩南語借詞"]]);
+  });
+  it("takes along what a label ending a sentence has after it", () => {
+    expect(split("假有心（歇）。比喻一個人虛情假意。冬天出產的芥菜，外表豐碩。", "六月大菜")).toEqual(["假有心。", ["歇後語", "比喻一個人虛情假意。冬天出產的芥菜，外表豐碩。"]]);
+  });
+});

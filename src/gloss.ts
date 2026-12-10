@@ -145,7 +145,45 @@ export function mentionGloss(gloss: string, head: string, hanzi: string): string
 /** The gloss of an entry with the wordings `wordings` (hanzi), its examples, other wordings and notes apart. */
 export function splitGloss(gloss: string, wordings: string[]): GlossParts {
   const { meaning, examples } = splitExamples(gloss, wordings);
-  return { ...splitNotes(withoutMentions(meaning, wordings[0]), wordings), examples };
+  const tagged = splitTags(meaning);
+  const parts = splitNotes(withoutMentions(tagged.meaning, wordings[0]), wordings);
+  return { ...parts, notes: [...tagged.notes, ...parts.notes], examples };
+}
+
+/** Labels in （） of what kind a wording is, and what they are said as: （歇） is 歇後語, （諺） 諺語. */
+const TAGS: Record<string, string> = {
+  歇: "歇後語",
+  歇後語: "歇後語",
+  諺: "諺語",
+  閩南語借詞: "閩南語借詞",
+  日語借音: "日語借音",
+  日語借詞: "日語借詞",
+  罵人語: "罵人語",
+  嘲笑語: "嘲笑語",
+  俚俗的說法: "俚俗的說法",
+};
+const TAG = new RegExp(`（(${Object.keys(TAGS).join("|")})）`, "g");
+
+/**
+ * The labels in a gloss (吝嗇；笨拙；低劣。（閩南語借詞）, 喻做事反其道而行。（歇）) taken out as asides, each as said
+ * in full (歇後語); a label ending a sentence with more after it takes that along (假有心（歇）。比喻一個人虛情假意。…).
+ */
+export function splitTags(gloss: string): { meaning: string; notes: GlossNote[] } {
+  const notes: GlossNote[] = [];
+  let meaning = gloss;
+  const m = [...gloss.matchAll(TAG)][0];
+  if (!m) return { meaning, notes };
+  const at = m.index;
+  const after = gloss.slice(at + m[0].length);
+  notes.push({ text: TAGS[m[1]!]!, related: [] });
+  const rest = after.match(/^[。；]\s*(.+)$/s);
+  if (rest) {
+    meaning = gloss.slice(0, at) + after[0];
+    notes.push({ text: rest[1]!.trim(), related: [] });
+  } else meaning = gloss.slice(0, at) + after;
+  // Another label (none so far): taken out the same way.
+  const more = splitTags(meaning);
+  return { meaning: more.meaning.trim(), notes: [...notes, ...more.notes] };
 }
 
 /** A clause that starts a note: it opens with a quote or a word that brings in another wording (反義詞, 源自, 相近者 …). */
