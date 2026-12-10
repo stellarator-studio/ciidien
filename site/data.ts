@@ -254,6 +254,11 @@ export function conceptWord(cis: number[], hanzi: string): IndexWord | undefined
 /** The certified word of concept `ci` that dialect `d` uses as headword. */
 export const headwordOf = (ci: number, d: number) => (wordsByConcept.get(ci) ?? []).find((x) => roleIn(x, ci).heads.includes(d));
 
+/** The words a related word of no list is the related word of (上想 for 下想): the headwords where glosses name it. */
+export const relatedHeads = (id: number): IndexWord[] => [
+  ...new Map((relatedOf.get(id) ?? []).flatMap(([ci, d]) => (headwordOf(ci, d) ? [[headwordOf(ci, d)![0], headwordOf(ci, d)!] as const] : []))).values(),
+];
+
 /** First reading of the word in dialect `d` (the main one for headword dialects). */
 export const readingIn = (w: IndexWord, d: number) => w[3].find(([x]) => x === d)?.[1] ?? "";
 
@@ -383,6 +388,8 @@ export function lexiconFor(ds: Set<number>): Lexicon {
     }
     // Words this site adds, in their dialects.
     for (const [id, hanzi, eds] of idx.extraWords ?? []) if (!ds.size || eds.some((d) => ds.has(d))) words.push({ id, hanzi, level: SUPPLEMENT });
+    // Related words of no list (下想 of 上想), in the dialects whose glosses name them: as the site's own words.
+    for (const [id, hanzi] of relatedWords) if (!ds.size || (relatedOf.get(id) ?? []).some(([, d]) => ds.has(d))) words.push({ id, hanzi, level: SUPPLEMENT });
     // Phrases with a set split; one kept whole is a word of other dialects' lists that these use too (平常時, on 大埔's).
     const cuts = idx.cuts ?? [];
     const whole = new Set(cuts.filter((c) => !c.includes("|")));

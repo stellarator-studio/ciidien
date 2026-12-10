@@ -5,7 +5,7 @@
  * query is in the text, marked.
  */
 import { analyze, pickHomograph, type WordToken } from "./analyze.ts";
-import { dialectId, extraWords, homographRules, inConcept, lexiconFor, wordsById } from "./data.ts";
+import { dialectId, extraWords, homographRules, inConcept, lexiconFor, relatedWords, wordsById } from "./data.ts";
 import { dialectsOfBits, matchRanges, type ExampleHit } from "./example-search.ts";
 import type { SiteExample } from "../src/site-data.ts";
 import { esc, exampleItem, wordHref } from "./html.ts";
@@ -47,7 +47,7 @@ export const markedText = (text: string, marks: [number, number][]) => marked(te
  * example's concept `ci` first, then by what is around it and the translation (pickHomograph).
  */
 function linkedWord(t: WordToken, d: number | undefined, ci: number | undefined, text: string, translation = ""): number | undefined {
-  const words = t.words.filter((w) => wordsById.has(w.id) || extraWords.has(w.id));
+  const words = t.words.filter((w) => wordsById.has(w.id) || extraWords.has(w.id) || relatedWords.has(w.id));
   if (words.length < 2) return words[0]?.id;
   const own = (id: number) => ci !== undefined && wordsById.has(id) && inConcept(wordsById.get(id)!, ci);
   const reads = (id: number) => d !== undefined && !!wordsById.get(id)?.[3].some(([x]) => x === d);

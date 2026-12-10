@@ -1,7 +1,26 @@
 /** HTML pieces and DOM helpers the pages share. */
 import { getOr } from "../src/collections.ts";
 import type { IndexWord, SiteForm } from "../src/site-data.ts";
-import { dialectId, dialectName, headwordOf, idx, latestLists, levelName, levelShort, listWordings, mainReadings, readingPlaces, SUPPLEMENT_TITLE, UNLEVELED_TITLE, varietyName } from "./data.ts";
+import {
+  dialectId,
+  dialectName,
+  extraWords,
+  headwordOf,
+  idx,
+  latestLists,
+  levelName,
+  levelShort,
+  listWordings,
+  mainReadings,
+  readingPlaces,
+  RELATED_NAME,
+  RELATED_TITLE,
+  relatedHeads,
+  relatedWords,
+  SUPPLEMENT_TITLE,
+  UNLEVELED_TITLE,
+  varietyName,
+} from "./data.ts";
 import { esc, wordHref } from "./html.ts";
 import { pinyinSpan } from "./pinyin.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
@@ -47,6 +66,20 @@ export const levelChip = (l: number) =>
     : l === SUPPLEMENT
       ? `<span class="badge lvx" title="${esc(SUPPLEMENT_TITLE)}">${levelName(l)}</span>`
       : levelBadge(l);
+
+/** The 相關詞 chip of related words of no list. */
+export const relatedChip = () => `<span class="badge lvn" title="${esc(RELATED_TITLE)}">${RELATED_NAME}</span>`;
+
+/**
+ * Chip and note of a word of no list (本站補充, or a related word 「上想」的相關詞) for the cards of
+ * 分析 and of examples; undefined for the lists' words.
+ */
+export function ownWordTags(id: number): string | undefined {
+  if (extraWords.has(id)) return `${levelChip(SUPPLEMENT)}<span class="gl">${esc(SUPPLEMENT_TITLE)}</span>`;
+  if (!relatedWords.has(id)) return undefined;
+  const heads = relatedHeads(id).map((w) => `「${esc(w[1])}」`);
+  return `${relatedChip()}<span class="gl">${heads.length ? `${heads.join("")}的相關詞：` : ""}${esc(RELATED_TITLE)}</span>`;
+}
 
 /** A link among chips (year, level, dialect …), marked when it is the page shown. */
 export const chip = (href: string, label: string, current: boolean, tip = "") =>

@@ -41,7 +41,7 @@ import { BASE, esc, wordHref } from "../html.ts";
 import { quotedExamples } from "../meanings.ts";
 import { changesHref, errataHref, learnHref, listHref, listsHref } from "../route.ts";
 import { UNLEVELED } from "../search.ts";
-import { app, chip, foldCard, levelGroup, loadForPage, pinyinHtml, placeClass, placeColumns, placeChips, placeHeads, SEP, showStatus, wordLink } from "../ui.ts";
+import { app, chip, foldCard, levelGroup, loadForPage, pinyinHtml, placeClass, placeColumns, placeChips, placeHeads, relatedChip, SEP, showStatus, wordLink } from "../ui.ts";
 import { showView } from "../views.ts";
 
 /**
@@ -474,11 +474,11 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
     // The latest list's related words (相關詞) the dialect's gloss names, after the gloss.
     const related = latest ? (relatedByConcept.get(ci) ?? []).filter(([x]) => x === d).map(([, id]) => id) : [];
     const relatedHtml = related.length
-      ? `<span class="rel-words" title="詞義說明裡提到的相關說法">相關詞 ${related.map((id) => `<a href="${BASE}w/${id}">${esc(hanziOfId(id) ?? "")}</a>`).join("、")}</span>`
+      ? `<span class="rel-words">${relatedChip()}${related.map((id) => `<a href="${BASE}w/${id}">${esc(hanziOfId(id) ?? "")}</a>`).join("、")}</span>`
       : "";
     rows.push([
       uses ? "" : categoryName(p.categories[cat] ?? "") || "未分類",
-      `<li data-k="${esc(key)}"${heard ? ` data-heard="${heard(key)}"` : ""}><span class="code">${esc(code)}${latest ? `<span class="lplay"></span>` : ""}${extra?.(key) ?? ""}</span><div class="hwline">${hw}${others}</div><span class="gl">${usedHtml}${esc(gloss)}${relatedHtml}</span>${ex}</li>`,
+      `<li data-k="${esc(key)}"${heard ? ` data-heard="${heard(key)}"` : ""}><span class="code">${esc(code)}${latest ? `<span class="lplay"></span>` : ""}${extra?.(key) ?? ""}</span><div class="hwline">${hw}${others}</div><span class="gl">${usedHtml}${relatedHtml ? `<span class="gt">${esc(gloss)}</span>${relatedHtml}` : esc(gloss)}</span>${ex}</li>`,
       used,
     ]);
     n++;

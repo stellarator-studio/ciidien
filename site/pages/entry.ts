@@ -22,8 +22,6 @@ import {
   loadHistory,
   oldHanzi,
   posOfWord,
-  RELATED_NAME,
-  RELATED_TITLE,
   relatedByConcept,
   relatedOf,
   relatedWords,
@@ -43,7 +41,7 @@ import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
 import { hanziNote } from "../../src/hanzi-notes.ts";
 import { byMeaning, meaningAs, meaningKey, meaningOf, notesOf, quotedExamples, wordingsOf, wordsDiffer } from "../meanings.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
-import { app, baseVariety, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, selectTab, SEP, shownTags, showStatus, variantItem, varietyTag, wordLink } from "../ui.ts";
+import { app, baseVariety, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, relatedChip, selectTab, SEP, shownTags, showStatus, variantItem, varietyTag, wordLink } from "../ui.ts";
 import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { timelineHtml } from "../timeline.ts";
 import { showView } from "../views.ts";
@@ -592,6 +590,11 @@ async function renderRelatedEntry(id: number, hanzi: string) {
   const cis = [...new Set(places.map(([ci]) => ci))];
   const details = await loadForPage(() => Promise.all(cis.map(conceptDetail)));
   if (!details) return;
+  const examples = await loadForPage(loadExamples, "例句");
+  if (!examples) return;
+  const addr = here();
+  const found = await examplesUsing(examples, id, [hanzi], (ci) => idx.concepts[ci]![0], undefined, () => here() === addr);
+  if (!found) return;
   const ds = [...new Set(places.map(([, d]) => d))].sort((a, b) => a - b);
   const heads = new Set<number>();
   const items = cis.map((ci, k) => {
@@ -616,7 +619,7 @@ async function renderRelatedEntry(id: number, hanzi: string) {
     <article class="entry">
       ${entryBar(`w/${id}`, `客語「${hanzi}」`)}
       <header>
-        ${titleHtml(hanzi, `<p class="meta"><span class="badge lvn" title="${esc(RELATED_TITLE)}">${RELATED_NAME}</span>${ds.map((d) => dialectChip(dialectName(d))).join("")}</p>`)}
+        ${titleHtml(hanzi, `<p class="meta">${relatedChip()}${ds.map((d) => dialectChip(dialectName(d))).join("")}</p>`)}
         <p class="meta-note">不在認證詞彙表上，是詞義說明裡提到的相關說法。原資料沒有它的讀音。</p>
         ${factsHtml([
           ["單字", charLinks(hanzi)],
@@ -624,8 +627,18 @@ async function renderRelatedEntry(id: number, hanzi: string) {
         ])}
       </header>
       <section><h2>華語詞義</h2><ul class="glosses">${items.join("")}</ul></section>
+      ${
+        found.length
+          ? `<section><h2>例句</h2>
+        <p class="status">用到「${esc(hanzi)}」的例句 ${found.length} 句</p>
+        <ul id="related-examples" class="results ex-results"></ul>
+      </section>`
+          : ""
+      }
       <p class="id">ID：${id}</p>
     </article>`;
+  const list = app().querySelector<HTMLElement>("#related-examples");
+  if (list) drawInBatches(list, found.map((h) => () => exampleHitHtml(h, [id])), true);
   await showView();
 }
 

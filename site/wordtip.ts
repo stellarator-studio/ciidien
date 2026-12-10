@@ -11,10 +11,10 @@
  * floating search box.
  */
 import { playButton, wordClips } from "./audio.ts";
-import { dialectName, extraWords, glossOf, levelsIn, SUPPLEMENT_TITLE, wordsById } from "./data.ts";
+import { dialectName, glossOf, hanziOfId, levelsIn, wordsById } from "./data.ts";
 import { esc, ROUTE_CHANGE } from "./html.ts";
-import { SUPPLEMENT, UNLEVELED } from "./search.ts";
-import { levelBadge, levelChip, readingsHtml } from "./ui.ts";
+import { UNLEVELED } from "./search.ts";
+import { levelBadge, levelChip, ownWordTags, readingsHtml } from "./ui.ts";
 
 /** Wait before the card shows, so passing over words on the way does not flash cards. */
 const SHOW_DELAY = 120;
@@ -29,8 +29,8 @@ const HIDE_DELAY = 200;
 function tipHtml(id: number, ds: Set<number>, href?: string): string {
   const go = href ? `<a class="go" href="${esc(href)}">看詞條 →</a>` : "";
   const w = wordsById.get(id);
-  const x = extraWords.get(id);
-  if (!w && x) return `<div class="cand"><span class="hw">${esc(x[1])}</span>${levelChip(SUPPLEMENT)}<span class="gl">${esc(SUPPLEMENT_TITLE)}</span>${go}</div>`;
+  const own = w ? undefined : ownWordTags(id);
+  if (own) return `<div class="cand"><span class="hw">${esc(hanziOfId(id) ?? "")}</span>${own}${go}</div>`;
   if (!w) return "";
   const levels = levelsIn(w, ds);
   const tags = levels.length ? levels.map(levelBadge).join("") : levelChip(UNLEVELED);

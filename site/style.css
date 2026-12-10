@@ -1681,18 +1681,23 @@ a.fh {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The related words (相關詞) after the gloss; the gloss then wraps, so they are not cut off. */
+/* The related words (相關詞) on the gloss's line, at its right end: the gloss is cut short, not they. */
 .wordlist .gl:has(.rel-words) {
-  white-space: normal;
+  display: flex;
+  align-items: baseline;
+}
+.wordlist .gl .gt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .wordlist .rel-words {
-  margin-left: 0.6rem;
-  font-size: 0.85em;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: 0.6rem;
 }
-.wordlist .rel-words::before {
-  content: "｜";
+.wordlist .rel-words .badge {
   margin-right: 0.3rem;
-  color: var(--line);
 }
 /* 學習 by examples using the entries: how many, before the gloss. */
 .wordlist .gl .used {

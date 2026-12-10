@@ -6,8 +6,6 @@ import {
   dialectId,
   dialectName,
   extraWords,
-  RELATED_NAME,
-  RELATED_TITLE,
   relatedOf,
   relatedWords,
   roleIn,
@@ -39,7 +37,7 @@ import { chosenPlaces, dialectScope, placePressed, selectedDialects, selectedVar
 import { here, navigate, parseRoute, render, searchHref, type Route } from "../route.ts";
 import { SUPPLEMENT, UNLEVELED, type Hit } from "../search.ts";
 import { searchWords } from "../search-client.ts";
-import { $, app, chip, levelBadge, levelChip, levelGroup, loadFailed, placeButtons, placeOfButton, posBadge, readingsHtml, wordLink } from "../ui.ts";
+import { $, app, chip, levelBadge, levelChip, levelGroup, loadFailed, placeButtons, placeOfButton, posBadge, readingsHtml, relatedChip, wordLink } from "../ui.ts";
 import { comingBack, savedShown, saveView, showView, viewShown } from "../views.ts";
 import { renderHome } from "./home.ts";
 import { showCharCard } from "./sounds.ts";
@@ -235,7 +233,7 @@ function relatedHtml([id, hz]: ExtraWord): string {
     ),
   ];
   return `<li><a href="${BASE}w/${id}">
-        <span class="hw">${esc(hz)}</span><span class="badge lvn" title="${esc(RELATED_TITLE)}">${RELATED_NAME}</span>
+        <span class="hw">${esc(hz)}</span>${relatedChip()}
         <span class="gl">${heads.map((h) => `「${esc(h)}」`).join("")}的相關詞</span></a></li>`;
 }
 
