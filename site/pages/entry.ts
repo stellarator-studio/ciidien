@@ -363,33 +363,62 @@ function sameFormHtml(w: IndexWord): string {
     const levels = levelsIn(x, new Set());
     return `<a href="${BASE}w/${x[0]}">${(levels.length ? levels : [UNLEVELED]).map(levelChip).join("")}${esc(glossOf(x).replace(/\s*\n\s*/g, " "))}</a>`;
   };
-  return others.length ? `<p class="chars same-form"><span title="寫法相同的其他詞">同形詞</span>${others.map(item).join("")}</p>` : "";
+  return others.map(item).join("");
 }
 
-/** A link looking the word up in 哈客網路學院's 客語辭典. */
-const dictionaryLink = (hz: string) =>
-  `<p class="ext-links"><a href="https://elearning.hakka.gov.tw/hakka/dictionary?keyword=${encodeURIComponent(hz)}" target="_blank" rel="noopener" title="${esc(`在哈客網路學院的客語辭典查「${hz}」`)}">哈客網辭典 ↗</a></p>`;
+/**
+ * Links looking the word up in 哈客網路學院's 客語辭典 and in 教育部臺灣客語辭典. The latter searches
+ * by POST only (its search_list/?keyword= fills the box, no results): a form opening its result page
+ * in a new tab, every dialect, 詞目音讀 (mode 1); category is its dialects' digits, 1 四縣 to 6 南四縣.
+ */
+const dictionaryLinks = (hz: string) =>
+  `<a href="https://elearning.hakka.gov.tw/hakka/dictionary?keyword=${encodeURIComponent(hz)}" target="_blank" rel="noopener" title="${esc(`在哈客網路學院的客語辭典查「${hz}」`)}">哈客網 ↗</a>` +
+  `<form method="post" action="https://hakkadict.moe.edu.tw/search_list/" target="_blank"><input type="hidden" name="keyword" value="${esc(hz)}" /><input type="hidden" name="mode" value="1" /><input type="hidden" name="category" value="123456" /><input type="hidden" name="condition" value="0" />` +
+  `<button type="submit" class="link" title="${esc(`在教育部臺灣客語辭典查「${hz}」`)}">教育部 ↗</button></form>`;
 
-/** Level, local list, category and part of speech of a certified word; whose other wording it is otherwise. */
+/**
+ * The headword with, at its right, its tags (`tags`: level, category, part of speech) over the
+ * links to the dictionaries; under it when there is no room.
+ */
+const titleHtml = (hanzi: string, tags: string) =>
+  `<div class="title-row"><h1>${esc(hanzi)}</h1><div class="title-side">${tags}<div class="dicts">${dictionaryLinks(hanzi)}</div></div></div>`;
+
+/**
+ * What a word's page says about it between its headword and its gloss, one row each with its label
+ * on the left: 單字, 同形詞, 分類; rows with nothing left out.
+ */
+function factsHtml(rows: [label: string, html: string, title?: string][]): string {
+  const shown = rows.filter(([, html]) => html);
+  return `<dl class="facts">${shown
+    .map(([label, html, title]) => `<div><dt${title ? ` title="${esc(title)}"` : ""}>${esc(label)}</dt><dd>${html}</dd></div>`)
+    .join("")}</dl>`;
+}
+
+/** Level and part of speech of a certified word; whose other wording it is otherwise. */
 function metaHtml(w: IndexWord, cis: number[]): string {
   if (!certified(w)) {
     const ci = w[2];
     const parents = (wordsByConcept.get(ci) ?? []).filter((x) => x !== w && dialectsOf(w).some((d) => roleIn(x, ci).heads.includes(d)));
     return `<p class="meta other">${parents.map(quotedLink).join("")}的${w[3].length ? "其他說法" : "詞義說明提到的說法"}，不是認證詞彙表上的詞目。</p>`;
   }
-  const levels = new Set<number>();
-  const cats = new Set<string>();
-  for (const ci of cis) {
-    const [level, , cat] = idx.concepts[ci]!;
-    levels.add(level);
-    if (cat >= 0) cats.add(categoryName(idx.categories[cat] ?? ""));
-  }
-  const vs = [...new Set((varietyHeads.get(w[0]) ?? []).map(([, d, v]) => `${dialectName(d)}${varietyName(d, v)}`))];
+  const levels = new Set(cis.map((ci) => idx.concepts[ci]![0]));
   for (const [ci] of synonymHeads.get(w[0]) ?? []) levels.add(idx.concepts[ci]![0]);
-  return `<p class="meta">${[...levels].sort((a, b) => a - b).map(levelBadge).join("")}
-      ${vs.map((v) => `<span class="badge variety-head" title="地方說法，列在${esc(v)}詞表">${esc(v)}</span>`).join("")}
-      ${[...cats].map((c) => `<span class="badge">${esc(c)}</span>`).join("")}
-      ${posOfWord(w).map(posBadge).join("")}</p>`;
+  return `<p class="meta">${[...levels].sort((a, b) => a - b).map(levelBadge).join("")}${posOfWord(w).map(posBadge).join("")}</p>`;
+}
+
+/**
+ * 分類 (under 同形詞): the categories of a certified word's concepts, and the local lists it is a
+ * wording of (四縣六堆).
+ */
+function categoriesHtml(w: IndexWord, cis: number[]): string {
+  if (!certified(w)) return "";
+  const vs = [...new Set((varietyHeads.get(w[0]) ?? []).map(([, d, v]) => `${dialectName(d)}${varietyName(d, v)}`))];
+  const places = vs.map((v) => `<span class="badge variety-head" title="地方說法，列在${esc(v)}詞表">${esc(v)}</span>`).join("");
+  const cats = new Set(cis.flatMap((ci) => {
+    const cat = idx.concepts[ci]![2];
+    return cat >= 0 ? [categoryName(idx.categories[cat] ?? "")] : [];
+  }));
+  return [...cats].map((c) => `<span>${esc(c)}</span>`).join("") + places;
 }
 
 /** Whether an entry's example has the word `hanzi`, not only inside a longer wording of the entry (仰 in 仰脣). */
@@ -486,11 +515,9 @@ async function renderExtraEntry([id, hanzi, ds]: ExtraWord) {
     <article class="entry">
       ${entryBar(`w/${id}`, `客語「${hanzi}」`)}
       <header>
-        <h1>${esc(hanzi)}</h1>
-        <p class="meta">${levelChip(SUPPLEMENT)}${ds.map((d) => dialectChip(dialectName(d))).join("")}</p>
+        ${titleHtml(hanzi, `<p class="meta">${levelChip(SUPPLEMENT)}${ds.map((d) => dialectChip(dialectName(d))).join("")}</p>`)}
         <p class="meta-note">不在認證詞彙表上，是本站依例句補充的詞：例句用到它，詞表沒有收。原資料沒有它的讀音和詞義。</p>
-        ${charLinks(hanzi)}
-        ${dictionaryLink(hanzi)}
+        ${factsHtml([["單字", charLinks(hanzi)]])}
       </header>
       <section><h2>例句</h2>
         <p class="status">${hits.length ? `用到「${esc(hanzi)}」的例句 ${hits.length} 句` : "沒有例句"}</p>
@@ -610,9 +637,13 @@ export async function renderEntry(id: number, at?: number) {
     <article class="entry">
       ${entryBar(`w/${id}`, `客語「${w[1]}」：${glossOf(w).replace(/\s*\n\s*/g, " ")}`)}
       <header>
-        <h1>${esc(w[1])}</h1>
-        ${metaHtml(w, cis)}${charLinks(w[1], w)}${sameFormHtml(w)}
-        ${dictionaryLink(w[1])}
+        ${titleHtml(w[1], certified(w) ? metaHtml(w, cis) : "")}
+        ${certified(w) ? "" : metaHtml(w, cis)}
+        ${factsHtml([
+          ["單字", charLinks(w[1], w)],
+          ["同形詞", sameFormHtml(w), "寫法相同的其他詞"],
+          ["分類", categoriesHtml(w, cis)],
+        ])}
       </header>
       <section><h2>華語詞義</h2>${glossHtml(w, cis, details, also, alsoDetails)}</section>
       ${entryExamplesHtml(w, cis, details, at)}

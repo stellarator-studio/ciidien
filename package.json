@@ -15,7 +15,7 @@
     "font": "tsx scripts/build-font.ts",
     "char-readings": "tsx scripts/char-readings.ts",
     "audio-segments": "tsx scripts/audio-segments.ts",
-    "site-data": "node scripts/build-site-data.ts",
+    "site-data": "node scripts/build-site-data.ts && tsx scripts/build-word-uses.ts",
     "dev": "npm run site-data && vite site",
     "build": "npm run site-data && vite build site && tsx scripts/build-pages.ts && tsx scripts/build-offline.ts",
     "preview": "vite preview site",

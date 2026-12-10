@@ -86,6 +86,12 @@ export const chipGroup = (name: string, items: string[]) =>
   `<div class="chip-group" role="group" aria-label="${esc(name)}"><div class="cg-btns">${items.join("")}</div><span class="cg-name">${esc(name)}</span></div>`;
 
 /**
+ * The levels' buttons or links (基礎 to 高級) joined as one group, not stretched to the row's width;
+ * 未分級 and 全部級別 stay apart, beside it.
+ */
+export const levelGroup = (items: string[]) => `<div class="chip-group lv-group" role="group" aria-label="級別"><div class="cg-btns">${items.join("")}</div></div>`;
+
+/**
  * Buttons or links for every dialect, where a dialect with local varieties is a group of theirs
  * named under it (苗栗 六堆 美濃 / 四縣); `item(d)` for a dialect without, `item(d, v)` for each
  * variety.
@@ -198,7 +204,7 @@ export const readingsHtml = (w: IndexWord, ds: Set<number>, vm?: Map<number, Set
     .filter(([d]) => ds.size === 0 || ds.has(d))
     .map(([d, p]) => {
       const local = readingPlaces(w, d, p);
-      const plain = `<span class="rd"><span class="dn">${esc(dialectName(d))}</span>${local ? varietyTag(local) : ""}${pinyinSpan(p, dialectId(d), local, "rp")}</span>`;
+      const plain = `<span class="rd" data-d="${d}"><span class="dn">${esc(dialectName(d))}</span>${local ? varietyTag(local) : ""}${pinyinSpan(p, dialectId(d), local, "rp")}</span>`;
       const vs = vm?.get(d);
       if (!vs || headwordOf(w[2], d)?.[0] !== w[0]) return plain;
       // Each chosen variety's wordings (its fallback's, else the base headword), the same ones together.
@@ -218,7 +224,7 @@ export const readingsHtml = (w: IndexWord, ds: Set<number>, vm?: Map<number, Set
       return only
         .map(
           ({ tags, hanzi, pinyin, places }) =>
-            `<span class="rd"><span class="dn">${esc(dialectName(d))}</span><span class="variety">${esc(tags.join("・"))}</span>${
+            `<span class="rd" data-d="${d}"><span class="dn">${esc(dialectName(d))}</span><span class="variety">${esc(tags.join("・"))}</span>${
               hanzi === w[1] ? "" : `<span class="fh">${esc(hanzi)}</span> `
             }${pinyinSpan(pinyin, dialectId(d), places.join("、"), "rp")}</span>`,
         )

@@ -12,7 +12,7 @@ import { renderEntry } from "./pages/entry.ts";
 import { renderErrata } from "./pages/errata.ts";
 import { renderHanzi, renderProvisional, renderUnicode, renderVariants } from "./pages/hanzi.ts";
 import { renderLearn, setupLearn } from "./pages/learn.ts";
-import { renderList, renderLists } from "./pages/lists.ts";
+import { renderList, renderLists, setupPrint } from "./pages/lists.ts";
 import { renderSettings } from "./pages/settings.ts";
 import { startSearchIndex } from "./search-client.ts";
 import { renderSearch, setupFilters, setupSearchBox, syncSearchBox } from "./pages/search.ts";
@@ -36,7 +36,7 @@ async function renderPage() {
   if (r.page === "settings") return renderSettings();
   if (r.page === "lists") return renderLists(r.year ?? idx.year);
   if (r.page === "list") return renderList(r.year ?? idx.year, r.level!, r.dialect!, r.variety ?? 0);
-  if (r.page === "learn") return renderLearn(r.dialect, r.variety ?? 0, r.level ?? 0, r.tab === "progress");
+  if (r.page === "learn") return renderLearn(r.dialect, r.variety ?? 0, r.level ?? 0, r.tab === "progress", !!r.byUses);
   if (r.page === "analyze") return renderAnalyze();
   if (r.page === "errata") return renderErrata(r.year);
   if (r.page === "changes") return renderChanges(r.year, r.level ?? -1, r.dialect ?? -1);
@@ -138,6 +138,7 @@ async function boot() {
   setupAudio();
   // After setupAudio: a ▶ is marked playing by the time a click reaches it.
   setupLearn();
+  setupPrint();
   setupShare();
   trackSearchBarHeight();
   onRender(renderPage);

@@ -5,7 +5,7 @@ import { cached, changeYears, dialectName, editionLabel, fetchData, historyConte
 import { CHANGE_KINDS, CHANGE_SUBS, conceptHistory, expandSteps, recordItemsHtml, scopeNote, type ChangeClass, type HistoryContext, type HistoryInput, type RecordItem } from "../history.ts";
 import { esc } from "../html.ts";
 import { changesHref } from "../route.ts";
-import { app, chip, foldCard, loadForPage, SEP, subCard, wordLink } from "../ui.ts";
+import { app, chip, foldCard, levelGroup, loadForPage, SEP, subCard, wordLink } from "../ui.ts";
 import { showView } from "../views.ts";
 import { listsHead } from "./lists.ts";
 
@@ -130,9 +130,9 @@ export async function renderChanges(year: number | undefined, level: number, d: 
       }</p>
       ${
         levels.length > 1
-          ? `<nav class="chips small" aria-label="級別">${chip(changesHref(y, -1, d), "全部級別", level < 0)}${levels
-              .map((l) => chip(changesHref(y, l, d), levelShort(l), l === level))
-              .join("")}</nav>`
+          ? `<nav class="chips small lv-row" aria-label="級別">${chip(changesHref(y, -1, d), "全部級別", level < 0)}${levelGroup(
+              levels.map((l) => chip(changesHref(y, l, d), levelShort(l), l === level)),
+            )}</nav>`
           : ""
       }
       <nav class="chips small" aria-label="腔">${chip(changesHref(y, level, -1), "全部腔", d < 0)}${idx.dialects

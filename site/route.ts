@@ -27,6 +27,8 @@ export interface Route {
   level?: number;
   dialect?: number;
   variety?: number;
+  /** learn page: the entries by how many examples use them (order=uses) */
+  byUses?: boolean;
 }
 
 /** Level in URLs: the digit, or "n" for UNLEVELED. */
@@ -92,6 +94,7 @@ function parseAddress(): Route {
       variety: Number(learn[2] ?? 0),
       level: lv && /^\d$/.test(lv) ? Number(lv) : 0,
       tab: params.get("tab") === "progress" ? "progress" : undefined,
+      byUses: params.get("order") === "uses",
     };
   }
   const changes = yearPage(path, "changes");
@@ -128,11 +131,12 @@ export const listHref = (l: number, d: number, v = 0, year = idx.year) =>
   `${BASE}list/${year === idx.year ? "" : `${year}/`}${lvParam(l)}/${d}${v ? `/${v}` : ""}`;
 export const listsHref = (y: number) => yearHref("lists", y);
 /** The 學習 page: of a place (dialect, variety), at a level of its words or its progress; none = choosing one. */
-export const learnHref = (d?: number, v = 0, lv = 0, progress = false) => {
+export const learnHref = (d?: number, v = 0, lv = 0, progress = false, byUses = false) => {
   if (d === undefined) return `${BASE}learn`;
   const q = new URLSearchParams();
   if (lv) q.set("lv", String(lv));
   if (progress) q.set("tab", "progress");
+  if (byUses) q.set("order", "uses");
   return `${BASE}learn/${d}${v ? `/${v}` : ""}${q.toString() ? `?${q}` : ""}`;
 };
 /** 用字, 暫用字. */
