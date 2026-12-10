@@ -85,11 +85,11 @@ year	dialect	level	code	field	from	to	reason
 108	dabu	2	4-110	headword	舞到（都）	舞到（舞都）	「（都）」只替換一字；109 起作「舞都」
 107	dabu	2	12-11	headword	昨(晡)暗晡	昨暗晡（昨晡暗晡）	「(晡)」是可加可不加的字，寫在詞中間；112 起作「昨暗晡」，例句也是「昨暗晡」
 107	hailu	2	12-34	headword	見人斯(～就)...	見人斯（見人就…）	「～」代替「見人」；108 起作「見人斯（見人就…）」
-107	hailu	2	12-34	pinyin	(～ciu+)...	(gienˇ ngin ciu+...)	同上；108 起作 (gienˇ ngin ciu+...)
+107	hailu	2	12-34	pinyin	(～ciu+)...	(gienˇ ngin ciu+…)	同上；108 起作 (gienˇ ngin ciu+...)
 107	sixian	2	12-34	headword	見人就（見人就斯）…	見人就…（見人就斯…）	「…」寫在括號之後；109 起作「見人就…」
-107	sixian	2	12-34	pinyin	gien nginˇ qiu (gien nginˇ qiu siiˊ)...	gien nginˇ qiu... (gien nginˇ qiu siiˊ...)	同上
+107	sixian	2	12-34	pinyin	gien nginˇ qiu (gien nginˇ qiu siiˊ)...	gien nginˇ qiu… (gien nginˇ qiu siiˊ…)	同上
 108	sixian	2	12-34	headword	（見人就斯）…	（見人就斯…）	「…」寫在括號之後；109 起作「見人就…」
-108	sixian	2	12-34	pinyin	(gien nginˇ qiu siiˊ)...	(gien nginˇ qiu siiˊ...)	同上
+108	sixian	2	12-34	pinyin	(gien nginˇ qiu siiˊ)...	(gien nginˇ qiu siiˊ…)	同上
 108	sixian	2	12-115	pinyin	zamˋ ianˇ【	zamˋ ianˇ】【	第一個【】缺右括號；109 起有
 107	sixian	2	17-41	pinyin	eˋ hon)	eˋ hong)	「項」的讀音 hong 少了 g；109 起作 hong
 108	sixian	2	17-41	pinyin	【giaiˊ sii teuˇ(giaiˊ lu teuˇ)、(giaiˊ lu hong、giaiˊ eˋ hon)】	【giaiˊ sii teuˇ】【giaiˊ lu teuˇ】【(giaiˊ lu hong、giaiˊ eˋ hong)】	「街市頭」「街路頭」的六堆讀音和美濃說法的讀音寫在同一個【】；hon 為 hong 之誤；109 起分開寫
@@ -230,3 +230,13 @@ year	dialect	level	code	field	from	to	reason
 107	dabu	2	18-61	note	「假」亦可讀為「gaˋ」		備註整批往下錯一列；108、109 在 18-60 寒假
 107	dabu	2	18-97	note		ngien+  giuˋ so^亦可	備註整批往下錯一列；108、109 在 18-97 研究所，這一列缺漏
 107	dabu	2	18-98	note	ngien+  giuˋ so^亦可		備註整批往下錯一列；108、109 在 18-97 研究所
+110,112,114,115	sixian	3	12-81	examples	十一至十二的人	十一至十二月的人	「月」缺漏；他腔 12-81 作「十一至十二月的人」
+111,112,113,115	sixian	4	1-198	examples	的的樣子	的樣子	多一個「的」；饒平 112 起作「難以忍受的樣子」
+111,112,113,115	hailu	4	1-198	examples	的的樣子	的樣子	多一個「的」；饒平 112 起作「難以忍受的樣子」
+111,112,113,115	dabu	4	1-198	examples	的的樣子	的樣子	多一個「的」；饒平 112 起作「難以忍受的樣子」
+111	raoping	4	1-198	examples	的的樣子	的樣子	多一個「的」；饒平 112 起作「難以忍受的樣子」
+111,112,113,115	zhaoan	4	1-198	examples	的的樣子	的樣子	多一個「的」；饒平 112 起作「難以忍受的樣子」
+111,112,113,115	raoping	4	10-176	examples	為行事大膽	為人行事大膽	「人」缺漏；他腔 10-176 作「為人行事大膽」
+115	sixian	3	8-68	examples	有孔洞的漏勺	有孔洞的漏杓	統一用字；大埔、詔安作「漏杓」
+115	hailu	3	8-68	examples	有孔洞的漏勺	有孔洞的漏杓	統一用字；大埔、詔安作「漏杓」
+115	raoping	3	8-68	examples	有孔洞的漏勺	有孔洞的漏杓	統一用字；大埔、詔安作「漏杓」

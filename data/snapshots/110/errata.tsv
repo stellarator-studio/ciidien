@@ -54,6 +54,7 @@ cell	raoping	3	8-210	屋簷（屋簷頭）【屋簷（屋簷下）】	pinyin	vug
 cell	zhaoan	3	9-247	塞塞	examples	塞塞」。	塞塞。	例句多一個「」」	
 cell	zhaoan	3	9-285	鮮	examples	\n※		例句欄最後多一個「※」，沒有翻譯；112 起沒有	
 cell	raoping	3	11-293	調解（調和）【調解】	pinyin	gai^\\ tiauˋ	gai^/tiauˋ	兩個讀音之間誤打「\\」；112 起作「/」	
+cell	sixian	3	12-81	年尾人	examples	十一至十二的人	十一至十二月的人	「月」缺漏；他腔 12-81 作「十一至十二月的人」	
 cell	zhaoan	3	13-27	無即	examples	\nExcel修正即可例句…統一		例句欄最後多一行編輯註記「Excel修正即可例句…統一」；112 起沒有	
 cell	sixian	3	15-22	起福（許福）	headword	起（許）福	起福（許福）	「（許）」只替換「起」一字，括號後還有字；112 起作「起福（許福）」	
 cell	hailu	3	15-22	起福（許福）	headword	起(許)福	起福（許福）	「(許)」只替換「起」一字，括號後還有字；112 起作「起福（許福）」	
