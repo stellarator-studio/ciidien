@@ -18,6 +18,8 @@ export interface Indexed {
   dialects: number[];
   gloss: string;
   glossParts: string[];
+  /** the notes under its concepts' meanings (SiteIndex.conceptNotes): found by, after the gloss */
+  notes: string;
   /** [dialect index, " syl syl " (tones removed, one per alternative)] */
   pinyin: [number, string][];
   /** [dialect index, hanzi]: the headword's earlier hanzi (SiteIndex.oldHanzi) */
@@ -61,6 +63,8 @@ export function* indexBatches(index: SiteIndex, size = 500): Generator<Indexed[]
   for (const [ci, , , id] of index.synonymRows) pushTo(synonymConcepts, id, ci);
   const old = new Map<number, [number, string][]>();
   for (const [id, hanzi, ds] of index.oldHanzi) for (const d of ds) pushTo(old, id, [d, hanzi]);
+  const notesOf = new Map<number, string>();
+  for (const [ci, , text] of index.conceptNotes ?? []) notesOf.set(ci, notesOf.has(ci) ? `${notesOf.get(ci)}\n${text}` : text);
   const partsOf = new Map<string, string[]>();
   const parts = (gloss: string) => getOr(partsOf, gloss, () => gloss.split(/[，、；;。．\s（）()「」]+/).filter(Boolean));
   const item = (w: IndexWord): Indexed => {
@@ -74,7 +78,8 @@ export function* indexBatches(index: SiteIndex, size = 500): Generator<Indexed[]
     const dialects = [...new Set([...w[3].map(([d]) => d), ...(w[6] ?? []), ...(w[8] ?? []).flatMap(([, , m]) => m)])];
     // Only certified words are found by their gloss: the others share it with their headword.
     const glossText = certified ? gloss : "";
-    return { w, level: certified ? Math.min(...levels) : UNLEVELED, levels, dialects, gloss: glossText, glossParts: parts(glossText), pinyin, old: old.get(w[0]) ?? [] };
+    const notes = certified ? [...new Set([w[2], ...(w[8] ?? []).map(([c]) => c)])].map((c) => notesOf.get(c) ?? "").join("\n") : "";
+    return { w, level: certified ? Math.min(...levels) : UNLEVELED, levels, dialects, gloss: glossText, glossParts: parts(glossText), notes, pinyin, old: old.get(w[0]) ?? [] };
   };
   for (let i = 0; i < index.words.length; i += size) yield index.words.slice(i, i + size).map(item);
 }
@@ -129,6 +134,7 @@ function searchAll(items: Indexed[], query: string, levels: Set<number>, dialect
       if (score === Infinity) {
         if (it.glossParts.includes(q)) [score, via] = [4, "gloss"];
         else if (it.gloss.includes(q)) [score, via] = [5, "gloss"];
+        else if (it.notes.includes(q)) [score, via] = [6, "gloss"];
       }
     }
     if (score < Infinity) {

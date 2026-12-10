@@ -169,6 +169,8 @@ export interface SiteIndex {
   related: RelatedRow[];
   /** related words that are no word of the lists (RelatedWord) */
   relatedWords: RelatedWord[];
+  /** the notes under each concept's meanings (src/gloss.ts GlossNote), for search and the lists: [concept index, dialect index, the notes, a line each] */
+  conceptNotes?: [number, number, string][];
   /** phrases split in a set way, pieces divided by "|" (data/mapping/segmentation.tsv); without "|", a listed word every dialect's text may use */
   cuts: string[];
   /** when homographs mean which of them, in order (data/mapping/homographs.tsv) */

@@ -34,6 +34,8 @@ export const relatedWords = new Map<number, string>();
 export const relatedByConcept = new Map<number, [number, number][]>();
 /** word ID → the concepts naming it as a related word: [concept index, dialect index] */
 export const relatedOf = new Map<number, [number, number][]>();
+/** "concept index|dialect index" → the notes under the meaning (SiteIndex.conceptNotes) */
+export const conceptNotes = new Map<string, string[]>();
 /** The hanzi of a word of any kind (the lists', the site's, a related one). */
 export const hanziOfId = (id: number) => wordsById.get(id)?.[1] ?? extraWords.get(id)?.[1] ?? relatedWords.get(id);
 /** "concept index|hanzi" → certified word of another concept that an other wording was folded into */
@@ -119,6 +121,7 @@ export function useIndex(index: SiteIndex) {
   for (const r of idx.hanziNotes) pushTo(hanziNotes, r[0], r);
   for (const x of idx.extraWords ?? []) extraWords.set(x[0], x);
   for (const [id, hanzi] of idx.relatedWords ?? []) relatedWords.set(id, hanzi);
+  for (const [ci, d, text] of idx.conceptNotes ?? []) conceptNotes.set(`${ci}|${d}`, text.split("\n"));
   for (const [ci, d, id] of idx.related ?? []) {
     pushTo(relatedByConcept, ci, [d, id]);
     pushTo(relatedOf, id, [ci, d]);

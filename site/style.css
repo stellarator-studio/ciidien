@@ -1663,6 +1663,22 @@ a.fh {
 .wordlist li:has(> .lex) > .code {
   grid-row: 1 / span 3;
 }
+/* The notes under the meaning (歇後語, 相反詞為「…」): a row of their own under the gloss, smaller. */
+.wordlist .gn {
+  grid-column: 2;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.wordlist li:has(> .gn):has(> .lex) {
+  grid-template-rows: auto auto auto 1fr;
+}
+.wordlist li:has(> .gn) > .code {
+  grid-row: 1 / span 3;
+}
+.wordlist li:has(> .gn):has(> .lex) > .code {
+  grid-row: 1 / span 4;
+}
 .wordlist .lplay:empty {
   display: none;
 }
@@ -4309,6 +4325,20 @@ button.check.cool {
   .wordlist .lex {
     grid-column: 2;
     grid-row: 3;
+  }
+  /* Notes under the gloss, on the card too. */
+  .wordlist .gn {
+    grid-row: 3;
+    margin-top: -0.8mm;
+    padding: 0 2mm 1mm 0;
+    font-size: 7.5pt;
+  }
+  .wordlist li:has(> .gn) > .lex {
+    grid-row: 4;
+  }
+  .wordlist li:has(> .gn)::before,
+  .wordlist li:has(> .gn) > .code {
+    grid-row: 1 / 4;
   }
   .wordlist .hw {
     font-size: 11pt;

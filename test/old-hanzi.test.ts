@@ -60,7 +60,7 @@ describe("rewriteQuery", () => {
 });
 
 describe("searching with it", () => {
-  const items = words.map((w): Indexed => ({ w, level: 0, levels: [0], dialects: [0], gloss: w[0] === 4 ? "鼻公" : "", glossParts: [], pinyin: [], old: w[0] === 2 ? [[0, "濞水"]] : [] }));
+  const items = words.map((w): Indexed => ({ w, level: 0, levels: [0], dialects: [0], gloss: w[0] === 4 ? "鼻公" : "", glossParts: [], notes: "", pinyin: [], old: w[0] === 2 ? [[0, "濞水"]] : [] }));
   const find = (s: Searcher, q: string) => s.search(q, new Set(), new Set()).hits.map((h) => [h.word[1], h.rewritten]);
 
   it("adds what the query finds as written now, not by gloss, also as it is typed on", () => {

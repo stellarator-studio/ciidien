@@ -30,6 +30,7 @@ import {
   varietyName,
   wordsByConcept,
   wordsById,
+  conceptNotes,
   hanziOfId,
   relatedByConcept,
   type ListRow,
@@ -476,9 +477,12 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
     const relatedHtml = related.length
       ? `<span class="rel-words">${relatedChip()}${related.map((id) => `<a href="${BASE}w/${id}">${esc(hanziOfId(id) ?? "")}</a>`).join("、")}</span>`
       : "";
+    // The latest list's notes under the dialect's meaning (歇後語, 相反詞為「…」), small and grey.
+    const notes = latest ? (conceptNotes.get(`${ci}|${d}`) ?? []) : [];
+    const notesHtml = notes.length ? `<span class="gn">${notes.map(esc).join("　")}</span>` : "";
     rows.push([
       uses ? "" : categoryName(p.categories[cat] ?? "") || "未分類",
-      `<li data-k="${esc(key)}"${heard ? ` data-heard="${heard(key)}"` : ""}><span class="code">${esc(code)}${latest ? `<span class="lplay"></span>` : ""}${extra?.(key) ?? ""}</span><div class="hwline">${hw}${others}</div><span class="gl">${usedHtml}${relatedHtml ? `<span class="gt">${esc(gloss)}</span>${relatedHtml}` : esc(gloss)}</span>${ex}</li>`,
+      `<li data-k="${esc(key)}"${heard ? ` data-heard="${heard(key)}"` : ""}><span class="code">${esc(code)}${latest ? `<span class="lplay"></span>` : ""}${extra?.(key) ?? ""}</span><div class="hwline">${hw}${others}</div><span class="gl">${usedHtml}${relatedHtml ? `<span class="gt">${esc(gloss)}</span>${relatedHtml}` : esc(gloss)}</span>${notesHtml}${ex}</li>`,
       used,
     ]);
     n++;

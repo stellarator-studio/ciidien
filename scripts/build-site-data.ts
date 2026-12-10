@@ -862,6 +862,14 @@ concepts.forEach((c, ci) => {
   }
 });
 const relatedUsed = new Set(related.map(([, , id]) => id));
+
+// The notes under the concepts' meanings, each dialect's: for the lists and search.
+const conceptNotes: [number, number, string][] = concepts.flatMap((c, ci) =>
+  c.entries.flatMap((e): [number, number, string][] => {
+    const texts = glossParts(e).notes.map((n) => n.text);
+    return texts.length ? [[ci, dIdx.get(e.dialect)!, texts.join("\n")]] : [];
+  }),
+);
 const relatedWords: RelatedWord[] = [...relatedIds].filter(([, id]) => relatedUsed.has(id)).map(([h, id]) => [id, h]);
 
 // How to split phrases the fewest words get wrong (data/mapping/segmentation.tsv).
@@ -908,6 +916,7 @@ const index: SiteIndex = {
   extraWords,
   related,
   relatedWords,
+  conceptNotes,
   cuts,
   homographs,
   errataYears,
