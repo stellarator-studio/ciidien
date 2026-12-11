@@ -20,8 +20,10 @@ import {
   recentWords,
   saveDailyCount,
   savePlayPrefs,
+  saveTipsShown,
   selectedDialects,
   selectedVarieties,
+  tipsShown,
   togglePlace,
   type PlayPrefs,
 } from "../prefs.ts";
@@ -113,6 +115,7 @@ export function renderSettings() {
         <h2>首頁</h2>
         <p class="desc">今日詞彙每天列幾個詞：</p>
         <nav class="levels set-daily" aria-label="每日詞數">${DAILY_COUNTS.map((c) => `<button type="button" data-n="${c}" aria-pressed="${c === n}">${c}</button>`).join("")}</nav>
+        <div class="set-mode"><label class="learn-mode"><input type="checkbox" role="switch" class="tips-input"${tipsShown() ? " checked" : ""}><span>小技巧</span></label><span class="desc">首頁列出小技巧；首頁「小技巧」旁的「隱藏」「顯示」也能切換</span></div>
         <div class="set-recent">${recentHtml()}</div>
       </section>
       <section>
@@ -149,6 +152,7 @@ export function renderSettings() {
       page.querySelector(".set-learn")!.innerHTML = learnHtml();
     }
   });
+  page.querySelector<HTMLInputElement>(".tips-input")!.addEventListener("change", (ev) => saveTipsShown((ev.target as HTMLInputElement).checked));
   void renderOffline(page.querySelector<HTMLElement>("#offline")!);
   void showView();
 }

@@ -3692,7 +3692,7 @@ button.cnt.outside,
   margin-left: auto;
 }
 .home .daily-n button,
-.home .clear-recent {
+.home :is(.clear-recent, .tips-toggle) {
   font: inherit;
   font-size: 0.8rem;
   min-width: 2.2rem;
@@ -3703,7 +3703,7 @@ button.cnt.outside,
   color: var(--fg);
   cursor: pointer;
 }
-.home .clear-recent {
+.home :is(.clear-recent, .tips-toggle) {
   margin-left: auto;
   color: var(--muted);
 }
@@ -4989,7 +4989,7 @@ button.check.cool {
   align-items: center;
   gap: 0.6rem;
 }
-/* 學習模式's switch (learnModeSwitch): by the 學習 page's title, in the home page's box, in 設定 */
+/* 學習模式's switch (learnModeSwitch): by the 學習 page's title, in the home page's box, in 設定; 小技巧's in 設定 */
 .learn-mode {
   display: inline-flex;
   align-items: center;

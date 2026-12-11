@@ -9,7 +9,7 @@ import { BASE, esc } from "../html.ts";
 import { dailyList, learnMode, placeKey, savedPlace, saveLearnMode } from "../learn-log.ts";
 import { drawDaily } from "./learn-daily.ts";
 import { learnModeSwitch, placeName } from "./learn.ts";
-import { clearRecent, DAILY_COUNTS, dailyCount, recentWords, saveDailyCount } from "../prefs.ts";
+import { clearRecent, DAILY_COUNTS, dailyCount, recentWords, saveDailyCount, saveTipsShown, tipsShown } from "../prefs.ts";
 import { learnHref, searchHref } from "../route.ts";
 
 /** Searches to try: what is typed, what it shows, and whether in the examples. */
@@ -108,6 +108,10 @@ function learnSection(): { html: string; d: number; v: number; place: string } |
   };
 }
 
+/** 小技巧's button: 隱藏 while they show, 顯示 while folded. */
+const tipsToggle = (on: boolean) =>
+  `<button type="button" class="tips-toggle" aria-expanded="${on}" aria-controls="home-tips-body">${on ? "隱藏" : "顯示"}</button>`;
+
 function recentHtml(): string {
   const items = recentWords()
     .map((id) => {
@@ -141,9 +145,11 @@ export function renderHome(box: HTMLElement, ds: Set<number>, lv: Set<number>, s
         <p>錄音以外的比例是 2026 年 12 月由 AI 對照華語翻譯抽樣判讀的估計，樣本小，也沒有經過客語使用者確認，只供參考。</p>
       </details>
     </aside>
-    <section class="home-tips"><h2>小技巧</h2>
-      <p class="tries">試試看：${tries}</p>
-      <ul>${TIPS.map((t) => `<li>${t}</li>`).join("")}</ul>
+    <section class="home-tips"><h2>小技巧${tipsToggle(tipsShown())}</h2>
+      <div id="home-tips-body"${tipsShown() ? "" : " hidden"}>
+        <p class="tries">試試看：${tries}</p>
+        <ul>${TIPS.map((t) => `<li>${t}</li>`).join("")}</ul>
+      </div>
     </section>
     ${recentHtml()}
     ${
@@ -172,6 +178,14 @@ export function renderHome(box: HTMLElement, ds: Set<number>, lv: Set<number>, s
       renderHome(box, ds, lv, scope, item);
     }),
   );
+  box.querySelector<HTMLButtonElement>(".tips-toggle")?.addEventListener("click", (ev) => {
+    const b = ev.currentTarget as HTMLButtonElement;
+    const on = b.getAttribute("aria-expanded") !== "true";
+    saveTipsShown(on);
+    b.setAttribute("aria-expanded", String(on));
+    b.textContent = on ? "隱藏" : "顯示";
+    box.querySelector<HTMLElement>("#home-tips-body")!.hidden = !on;
+  });
   box.querySelector(".clear-recent")?.addEventListener("click", () => {
     clearRecent();
     box.querySelector(".home-recent")?.remove();
