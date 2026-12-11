@@ -612,7 +612,7 @@ export function phonologyHtml(chars: SiteChars, part: PhonologyPart): { html: st
       }).observe(flow);
       // The pickers stay at the top as it scrolls; the tone table's head stays under them.
       const ends = article.querySelector<HTMLElement>(".tc-ends")!;
-      new ResizeObserver(() => article.style.setProperty("--tc-ends-h", `${ends.offsetHeight}px`)).observe(ends);
+      new ResizeObserver(() => article.style.setProperty("--tc-ends-h", `${ends.getBoundingClientRect().height}px`)).observe(ends);
       only.addEventListener("change", draw);
       // 「其他 N 種」: the row's rarer sounds, in its place.
       article.querySelector(".tc-table")!.addEventListener("click", (ev) => {

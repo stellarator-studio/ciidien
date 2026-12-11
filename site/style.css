@@ -62,6 +62,13 @@ a {
   color: var(--accent);
 }
 
+/* Where what stays in view while the page scrolls is pinned: under the page header (its height,
+   --header-h, kept up to date by main.ts), 1px up under it, so no line of the page shows between
+   the two when the height is a fraction of a pixel or a phone lags a frame while scrolling. Over
+   another pinned row, 1px up under that too. */
+:root {
+  --pin-top: calc(var(--header-h, 1px) - 1px);
+}
 header.site {
   position: sticky;
   top: 0;
@@ -2348,7 +2355,7 @@ a.fh {
    異動紀錄 groups); the line under it goes with it. */
 .fold-card[open] > summary {
   position: sticky;
-  top: var(--header-h, 0px);
+  top: var(--pin-top);
   z-index: 3;
   background: var(--card);
   border-radius: var(--radius) var(--radius) 0 0;
@@ -2906,7 +2913,7 @@ sup.sd:not(.num) {
 }
 .hanzi-years thead th {
   position: sticky;
-  top: var(--header-h, 0);
+  top: var(--pin-top);
   z-index: 1;
   padding: 0.4rem 0;
   background: var(--bg);
@@ -3457,7 +3464,7 @@ button.cnt.outside,
 }
 .snd-wrap .matrix thead {
   position: sticky;
-  top: var(--header-h, 0px);
+  top: var(--pin-top);
   z-index: 2;
 }
 .snd-wrap .matrix thead th {
@@ -4781,7 +4788,7 @@ button.check.cool {
    (browsers with scroll-state queries). */
 .tc-ends {
   position: sticky;
-  top: var(--header-h, 0px);
+  top: var(--pin-top);
   z-index: 4;
   margin-top: 0.3rem;
   background: var(--bg);
@@ -4801,7 +4808,7 @@ button.check.cool {
 }
 /* the tone table's head goes under them, not under the header */
 .tcorr .snd-wrap .matrix thead {
-  top: calc(var(--header-h, 0px) + var(--tc-ends-h, 0px));
+  top: calc(var(--pin-top) + var(--tc-ends-h, 0px) - 1px);
 }
 /* 從／到 inside the pill, as a prefix; the chevron drawn by the pill (a mask in the muted colour),
    so it is the same with or without a picker of the browser's own. */
@@ -5187,7 +5194,7 @@ input[role="switch"]:focus-visible {
 /* the pager and 全部播放 stay under the page header while the words scroll by; a line under them then */
 .daily-bar {
   position: sticky;
-  top: var(--header-h, 0px);
+  top: var(--pin-top);
   z-index: 4;
   margin-top: 0.5rem;
   background: var(--bg);

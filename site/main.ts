@@ -58,7 +58,7 @@ function renderVersion() {
 function trackSearchBarHeight() {
   // The header's height too: table heads pinned under it (音韻).
   const header = $("header.site");
-  const setHeader = () => document.documentElement.style.setProperty("--header-h", `${header.offsetHeight}px`);
+  const setHeader = () => document.documentElement.style.setProperty("--header-h", `${header.getBoundingClientRect().height}px`);
   new ResizeObserver(setHeader).observe(header);
   setHeader();
   const form = $("form.searchbar");
