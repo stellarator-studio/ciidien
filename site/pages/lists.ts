@@ -532,12 +532,14 @@ export const printButton = (d: number, title: string) =>
 export const printNote = () =>
   `<p class="print-note">客家委員會客語能力認證基本詞彙，植碘 ciidien 整理 v${esc(__APP_VERSION__)}・${new Date().toLocaleDateString("zh-TW")} 列印・${esc(location.host + BASE)}</p>`;
 
+/** The page's title on paper: its 列印 button's (year, level, place: 「115 年度 基礎級・四縣（苗栗）詞表」), else the document's. */
+const printTitle = () => app().querySelector<HTMLElement>("[data-print-title]")?.dataset.printTitle ?? document.title.replace(/｜植碘 ciidien$/, "");
+
 /** The style giving each printed sheet the page's title (site/style.css @page has the rest). */
 function sheetTitle() {
-  const title = app().querySelector<HTMLElement>("[data-print-title]")?.dataset.printTitle ?? document.title.replace(/｜植碘 ciidien$/, "");
   let style = document.getElementById("print-title");
   if (!style) document.head.append((style = Object.assign(document.createElement("style"), { id: "print-title" })));
-  style.textContent = `@page { @top-left { content: ${JSON.stringify(title)}; } }`;
+  style.textContent = `@page { @top-left { content: ${JSON.stringify(printTitle())}; } }`;
 }
 
 /**
@@ -554,20 +556,41 @@ export function setupPrint() {
   // Phones may fire afterprint while their print preview is still being made from the page:
   // the categories stay unfolded there.
   const refold = matchMedia("(pointer: fine)").matches;
+  // While it prints the document is titled as the sheets, the name a PDF is saved under by default
+  // (the 學習 page's own title has no level).
+  let shownTitle: string | undefined;
+  let paperTitle = "";
+  // (not where another page has titled it meanwhile)
+  const titleBack = () => {
+    if (shownTitle !== undefined && document.title === paperTitle) document.title = shownTitle;
+    shownTitle = undefined;
+  };
   window.addEventListener("beforeprint", () => {
     sheetTitle();
+    if (app().querySelector(".print-list")) {
+      shownTitle ??= document.title;
+      document.title = paperTitle = printTitle();
+    }
     plainForPrint(true);
     if (!folded.length && app().querySelector(".print-list")) unfold();
   });
   window.addEventListener("afterprint", () => {
     if (refold) folded.forEach((x) => (x.open = false));
     folded = [];
-    // The 連讀變調 back as chosen; on phones at the next touch, once the preview is surely made.
+    // The 連讀變調 and the title back as they were; on phones at the next touch, once the preview is surely made.
     if (!refold) {
-      document.addEventListener("pointerdown", () => plainForPrint(false), { once: true });
+      document.addEventListener(
+        "pointerdown",
+        () => {
+          plainForPrint(false);
+          titleBack();
+        },
+        { once: true },
+      );
       return;
     }
     plainForPrint(false);
+    titleBack();
     app().querySelectorAll(".wordlist.print-prep").forEach((x) => x.classList.remove("print-prep"));
     // The examples filled for paper (no links): filled again as the page has them at the next unfolding.
     app().querySelectorAll<HTMLElement>(".lex[data-plain]").forEach((x) => {

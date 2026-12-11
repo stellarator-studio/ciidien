@@ -4288,6 +4288,14 @@ button.check.cool {
     border-radius: 0;
     box-shadow: none;
   }
+  /* A category of a word list starts a new page, but the first and the short ones (fewer than 8
+     entries), which follow on where there is room and are not split over two pages. */
+  .fold-card ~ .fold-card:has(> ol.wordlist > li:nth-child(8)) {
+    break-before: page;
+  }
+  .fold-card:has(> ol.wordlist):not(:has(> ol.wordlist > li:nth-child(8))) {
+    break-inside: avoid;
+  }
   /* A category: a band in the accent colour, its count at the right. */
   .fold-card > summary,
   .fold-card[open] > summary {
