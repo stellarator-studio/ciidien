@@ -3360,8 +3360,31 @@ button.tnote::after {
   white-space: normal;
   vertical-align: bottom;
 }
-.matrix.tcorr-tab td {
-  background: color-mix(in srgb, var(--accent) calc(var(--s, 0) * 55%), transparent);
+/* the few: a faint band in the flow, no colour in the tables */
+.matrix.tcorr-tab td,
+.matrix.tc-list button.tc-chip {
+  background: none;
+}
+.matrix.tcorr-tab td.k-one,
+.matrix.tc-list button.tc-chip.k-one {
+  background: var(--k-one);
+}
+.matrix.tcorr-tab td.k-split,
+.matrix.tc-list button.tc-chip.k-split {
+  background: var(--k-split);
+}
+.matrix.tcorr-tab td.k-shift,
+.matrix.tc-list button.tc-chip.k-shift {
+  background: var(--k-shift);
+}
+.matrix.tcorr-tab td.k-split:not(.none) button.cnt,
+.matrix.tc-list button.tc-chip.k-split {
+  color: var(--k-split-text);
+}
+/* the count in a coloured chip in the chip's ink, a little lighter */
+.matrix.tc-list button.tc-chip:is(.k-split, .k-shift) .n {
+  color: inherit;
+  opacity: 0.75;
 }
 .matrix.tcorr-tab td.none {
   background: none;
@@ -4458,5 +4481,356 @@ button.check.cool {
     background: none;
     color: var(--accent);
     font-weight: 600;
+  }
+}
+/* 音韻對應 as a flow (site/tone-flow.ts): drawn at the width of its box, px for px. */
+.tc-flow {
+  margin: 0.6rem 0 0.2rem;
+}
+.tone-flow {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.tone-flow text {
+  fill: var(--fg);
+  font-size: 12px;
+}
+.tone-flow .start text,
+.tone-flow text.start {
+  text-anchor: start;
+}
+.tone-flow .end text,
+.tone-flow text.end {
+  text-anchor: end;
+}
+.tone-flow .tf-tone {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.tone-flow .tf-name {
+  font-size: 9px;
+  fill: var(--muted);
+}
+.tf-bar {
+  fill: var(--fg);
+}
+.tf-bar.out {
+  fill: var(--bg);
+  stroke: var(--fg);
+  stroke-width: 0.8;
+  stroke-dasharray: 2 1.5;
+}
+.tf-bar.other {
+  fill: var(--muted);
+}
+.tone-flow .tf-label.other .tf-tone {
+  fill: var(--muted);
+  font-weight: 400;
+}
+/* 韻母: a flow per group of codas, each under its name. */
+.tc-fgroup {
+  margin: 0.9rem 0 0;
+}
+.tc-fgroup + .tc-fgroup {
+  margin-top: 1.4rem;
+}
+.tc-fgroup figcaption {
+  margin: 0 0 0.3rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+/* 音韻對應 colours, the flow's bands and the tables' cells alike (tone-flow.ts bandKinds): grey the
+   same; warm a regular change; green a split; faint the few. Checked apart (OKLab ΔE ≥ 15, also under
+   protan/deutan) on both surfaces. */
+:root {
+  --k-warm: #c2622d;
+  --k-one: color-mix(in srgb, var(--muted) 22%, transparent);
+  --k-shift: color-mix(in srgb, var(--k-warm) 60%, transparent);
+  --k-split: color-mix(in srgb, var(--accent) 75%, transparent);
+  --k-few: color-mix(in srgb, var(--muted) 8%, transparent);
+  /* text on a split cell */
+  --k-split-text: var(--fg);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --k-warm: #e08a55;
+    --k-split-text: var(--bg);
+  }
+}
+.tf-band {
+  fill: var(--k-few);
+  cursor: pointer;
+  transition: opacity 0.12s;
+}
+.tf-band.k-one {
+  fill: var(--k-one);
+}
+.tf-band.k-shift {
+  fill: var(--k-shift);
+}
+.tf-band.k-split {
+  fill: var(--k-split);
+}
+/* one band pointed at or opened: the others fade, it keeps its colour and gets an edge */
+.tone-flow:has(.tf-band:hover) .tf-band:not(:hover),
+.tone-flow:has(.tf-band.on):not(:has(.tf-band:hover)) .tf-band:not(.on) {
+  opacity: 0.18;
+}
+.tf-band:hover,
+.tf-band.on {
+  stroke: var(--fg);
+  stroke-width: 0.8;
+  stroke-opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tf-band {
+    transition: none;
+  }
+}
+/* the colours' key, over the flow */
+.tf-legend {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.tf-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.tf-legend i {
+  width: 1.1rem;
+  height: 0.7rem;
+  border-radius: 2px;
+  background: var(--k-few);
+}
+.tf-legend .k-one i {
+  background: var(--k-one);
+}
+.tf-legend .k-shift i {
+  background: var(--k-shift);
+}
+.tf-legend .k-split i {
+  background: var(--k-split);
+}
+.tf-legend :is(.k-one, .k-few) i {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+/* 聲母、韻母對應: a row per sound, its sounds at the other place as counts, shaded by share. */
+.tc-only {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  min-height: 44px;
+}
+.tc-only[hidden] {
+  display: none;
+}
+.matrix.tc-list {
+  width: 100%;
+  table-layout: fixed;
+}
+.matrix.tc-list thead th:first-child,
+.matrix.tc-list th[scope="row"] {
+  text-align: left;
+  white-space: nowrap;
+  width: 6.5em;
+}
+.matrix.tc-list thead th + th {
+  text-align: left;
+}
+.matrix.tc-list td {
+  text-align: left;
+  white-space: normal;
+}
+.matrix.tc-list button.tc-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  margin: 0.15rem 0.3rem 0.15rem 0;
+  padding: 0 0.45rem;
+  min-height: 2rem;
+  border-radius: 6px;
+  color: var(--fg);
+}
+.matrix.tc-list button.tc-chip.same {
+  border: 1px dashed var(--muted);
+}
+.matrix.tc-list button.tc-chip .n {
+  font-size: 0.75em;
+  color: var(--muted);
+}
+.matrix.tc-list button.tc-chip[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--bg);
+}
+.matrix.tc-list button.tc-chip[aria-expanded="true"] .n {
+  color: inherit;
+}
+.matrix.tc-list button.tc-more {
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  padding: 0 0.3rem;
+  min-height: 2rem;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.matrix.tc-list th[scope="row"] .tcat {
+  margin-left: 0.35em;
+  font-size: 0.8em;
+}
+/* 音韻對應: 從 over the flow's left, 到 over its right, a dropdown each. */
+/* They stay under the page header while the flow and the table scroll by; a line under them then
+   (browsers with scroll-state queries). */
+.tc-ends {
+  position: sticky;
+  top: var(--header-h, 0px);
+  z-index: 4;
+  margin-top: 0.3rem;
+  background: var(--bg);
+  container-type: scroll-state;
+}
+.tc-ends-in {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+}
+@container scroll-state(stuck: top) {
+  .tc-ends-in {
+    box-shadow: 0 1px var(--line);
+  }
+}
+/* the tone table's head goes under them, not under the header */
+.tcorr .snd-wrap .matrix thead {
+  top: calc(var(--header-h, 0px) + var(--tc-ends-h, 0px));
+}
+/* 從／到 inside the pill, as a prefix; the chevron drawn by the pill (a mask in the muted colour),
+   so it is the same with or without a picker of the browser's own. */
+.tc-end {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding-left: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: 0.85rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tc-end:hover {
+  border-color: var(--muted);
+}
+.tc-end:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.tc-end::after {
+  content: "";
+  position: absolute;
+  right: 0.85rem;
+  top: 50%;
+  width: 10px;
+  height: 6px;
+  margin-top: -3px;
+  background: var(--muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  pointer-events: none;
+}
+.tc-end select {
+  appearance: none;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--fg);
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  min-height: 38px;
+  padding: 0 2.1rem 0 0.4rem;
+  cursor: pointer;
+}
+.tc-end select:focus-visible {
+  outline: none;
+}
+/* Where the browser lets the open list be styled too (Chromium's customizable select). */
+@supports (appearance: base-select) {
+  .tc-end select,
+  .tc-end select::picker(select) {
+    appearance: base-select;
+  }
+  .tc-end select {
+    display: inline-flex;
+    align-items: center;
+  }
+  .tc-end select::picker-icon {
+    display: none;
+  }
+  .tc-end select::picker(select) {
+    margin-top: 0.35rem;
+    padding: 0.3rem;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--fg);
+    box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+    max-height: 70vh;
+  }
+  .tc-end option {
+    min-height: 40px;
+    padding: 0 0.8rem 0 0.5rem;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    font-weight: 400;
+    color: var(--fg);
+    gap: 0.4rem;
+  }
+  .tc-end option::checkmark {
+    color: var(--accent);
+  }
+  .tc-end option:hover,
+  .tc-end option:focus-visible {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    outline: none;
+  }
+  .tc-end option:checked {
+    font-weight: 600;
+  }
+  /* a dialect with varieties: its name small over them; a rule (hr) between dialects */
+  .tc-end optgroup {
+    padding: 0.35rem 0 0 0.3rem;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .tc-end optgroup option {
+    margin-left: -0.3rem;
+  }
+  .tc-end select hr {
+    margin: 0.2rem 0.3rem;
+    border: 0;
+    border-top: 1px solid var(--line);
   }
 }

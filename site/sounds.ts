@@ -42,8 +42,9 @@ import { variantHanzi } from "./hanzi-years.ts";
 import { BASE, esc, wordHref } from "./html.ts";
 import type { HanziChange } from "./old-hanzi.ts";
 import { pinyinSpan, rhyme, toneHtml, toneValueHtml } from "./pinyin.ts";
-import { sandhiGraphSvg } from "./sandhi-graph.ts";
-import { changedYear, chipGroup, placeClass, placeColumns, placeGroups, placeHeads, selectTab, SEP } from "./ui.ts";
+import { sandhiGraphSvg, toneSvg } from "./sandhi-graph.ts";
+import { bandKinds, toneFlowSvg, type FlowTone } from "./tone-flow.ts";
+import { changedYear, chipGroup, placeClass, placeColumns, placeHeads, selectTab, SEP } from "./ui.ts";
 import { entryBar } from "./share.ts";
 
 /** A column of the tables: a dialect, or one of its places (苗栗 六堆 美濃, 新竹 卓蘭 平鎮). */
@@ -246,19 +247,18 @@ const toneText = (t: Tone) => `${rhyme(t.checked)}${t.mark} ${t.value}`;
 function soundIndex(chars: SiteChars): { places: Place[]; ix: SoundIndex } {
   if (soundIndexCache?.chars === chars) return soundIndexCache;
   const places = placesOf();
-  const at = new Map(places.map((p, i) => [`${p.d}|${p.v}`, i]));
   const ix: SoundIndex = new Map();
-  for (const [c, rs] of Object.entries(chars)) {
-    for (const [d, v, r] of rs) {
-      const pi = at.get(`${d}|${v}`);
-      const s = parseSyllable(r);
-      if (pi === undefined || !s) continue;
-      const ini = initialRow(s);
-      addHanzi(ix, `${pi}|${ini ? `i${ini.no}` : `ix:${s.initial}`}`, c, r);
-      addHanzi(ix, `${pi}|${s.syllabic ? `y${syllabicRow(s.final)!.no}` : `f:${s.final}`}`, c, r);
-      addHanzi(ix, `${pi}|${toneKey(places[pi]!, s)}`, c, r);
-    }
-  }
+  // each place's readings, 美濃 with 六堆's where it has none of its own (placeReadings)
+  for (const [pi, p] of places.entries())
+    for (const [c, rs] of placeReadings(chars, p))
+      for (const [r] of rs) {
+        const s = parseSyllable(r);
+        if (!s) continue;
+        const ini = initialRow(s);
+        addHanzi(ix, `${pi}|${ini ? `i${ini.no}` : `ix:${s.initial}`}`, c, r);
+        addHanzi(ix, `${pi}|${s.syllabic ? `y${syllabicRow(s.final)!.no}` : `f:${s.final}`}`, c, r);
+        addHanzi(ix, `${pi}|${toneKey(p, s)}`, c, r);
+      }
   soundIndexCache = { chars, places, ix };
   return soundIndexCache;
 }
@@ -486,17 +486,23 @@ export const PHONOLOGY_PARTS = [
   { id: "initials", name: "聲母" },
   { id: "finals", name: "韻母" },
   { id: "tones", name: "聲調" },
+  { id: "correspondence", name: "音韻對應" },
 ] as const;
 export type PhonologyPart = (typeof PHONOLOGY_PARTS)[number]["id"];
 
 /** The 音韻 page's part `part` (聲調 has 連讀變調 and 聲調對應 too), under its tabs. */
 export function phonologyHtml(chars: SiteChars, part: PhonologyPart): { html: string; ready: (root: HTMLElement) => void } {
   const { places, ix } = soundIndex(chars);
-  const placePicker = (side: string, label: string) =>
-    `<div class="tc-pick" data-side="${side}"><span class="filter-label">${label}</span>${placeGroups("dialects", label, (d, v = 0) => {
-      const i = places.findIndex((p) => p.d === d && p.v === v);
-      return `<button type="button" data-p="${i}" title="${esc(places[i]!.name)}">${esc(places[i]!.short)}</button>`;
-    })}</div>`;
+  // 從 / 到: a place each, a dropdown of the places (四縣's and 饒平's under their dialect).
+  const placeSelect = (side: string, label: string) => {
+    const option = (i: number) => `<option value="${i}">${esc(places[i]!.name)}</option>`;
+    const groups = idx.dialects.map((x, d) => {
+      const at = places.flatMap((p, i) => (p.d === d ? [i] : []));
+      return at.length > 1 ? `<optgroup label="${esc(x.name)}">${at.map(option).join("")}</optgroup>` : at.map(option).join("");
+    });
+    // a rule between dialects
+    return `<label class="tc-end" data-side="${side}"><span>${label}</span><select data-side="${side}">${groups.filter(Boolean).join("<hr>")}</select></label>`;
+  };
   const tabs = `<nav class="page-tabs" aria-label="音韻">${PHONOLOGY_PARTS.map(
     (p) => `<a href="${phonologyHref(p.id)}"${p.id === part ? ` aria-current="page"` : ""}>${p.name}</a>`,
   ).join("")}</nav>`;
@@ -517,7 +523,19 @@ export function phonologyHtml(chars: SiteChars, part: PhonologyPart): { html: st
         ])}
         ${notesHtml([...FINAL_NOTES, SYLLABIC_NOTE])}
       </section>`
-        : `<section><h2>各腔聲調</h2>
+        : part === "correspondence"
+          ? `<section class="tcorr">
+        <p class="note">兩地讀同一個詞的字，依兩邊讀音的聲調、聲母或韻母計數，數字是字數。比例很低的對應多半是文白異讀、又讀或原表筆誤。點數字在下方列出那些字。地方只算詞表【】中另外標音的字。</p>
+        <div class="tc-pick"><span class="filter-label">比較</span><nav class="dialects places tc-kind" aria-label="比較">${CORR_KINDS.map(
+          (k) => `<button type="button" data-kind="${k.id}">${k.name}</button>`,
+        ).join("")}</nav></div>
+        <p class="note tc-note"></p>
+        <div class="tc-ends"><div class="tc-ends-in">${placeSelect("from", "從")}${placeSelect("to", "到")}<ul class="tf-legend" aria-label="顏色"><li class="k-one"><i></i>一樣</li><li class="k-shift"><i></i>規則變化</li><li class="k-split"><i></i>分裂</li><li class="k-few"><i></i>零星</li></ul></div></div>
+        <div class="tc-flow"></div>
+        <label class="tc-only"><input type="checkbox" checked> 只列有變化的（同一個音不到九成）</label>
+        <div class="tc-table"></div>
+      </section>`
+          : `<section><h2>各腔聲調</h2>
         ${toneTable(places, ix)}
         <p class="note">v 表舒聲韻音節，vd 表入聲韻音節（-b、-d、-g 結尾）；高平調（55）及高促調（5）的調型省略不標。大埔、詔安入聲調值下加底線，表調值之短促。<span class="tnote demo" aria-hidden="true">i</span> 是這個聲調的備註，點選顯示。</p>
         ${toneNotes(places)}
@@ -526,12 +544,6 @@ export function phonologyHtml(chars: SiteChars, part: PhonologyPart): { html: st
         <p class="note">「聲調」選單（搜尋框旁）開啟「變調」後，全站的讀音依這些規則標出前字變調（→ 變調後）。六堆、美濃書中沒有規則，不計算；卓蘭、平鎮書中也沒有，另依教育部《臺灣客語辭典》的文章，只用在詞表【】中另外標音的讀音，兩地讀音相同而變調不同時分別標出。看的是同一個說法裡相連的音節；斜線、標點隔開的不算相連。</p>
         <p class="note">圖中圓圈是前字的聲調，箭頭從本調指向變調後的聲調，線旁的小字是後字的聲調，後字是其中之一才這樣變；聲調寫法同上表（v 舒聲、vd 入聲）。沒有箭頭出去的聲調，和沒有列出的後字，都不變調。虛線圈是這一腔單字調沒有的調值，不是正式的聲調，只寫調值（不加 v、vd 和調型符號）。每個字只依本調變一次，不會沿著箭頭再變下去。</p>
         ${sandhiRules()}
-      </section>
-      <section class="tcorr"><h2>聲調對應</h2>
-        <p class="note">兩地讀同一個詞的字，依兩邊的聲調計數：列是「從」那地的聲調，欄是「對到」那地的聲調，數字是字數，底色越深表示在這一列佔的比例越高。比例很低的對應多半是文白異讀、又讀或原表筆誤。點數字在下方列出那些字。地方只算詞表【】中另外標音的字。</p>
-        ${placePicker("from", "從")}
-        ${placePicker("to", "對到")}
-        <div class="tc-table"></div>
       </section>`;
   const html = `
     <article class="lists phonology">
@@ -549,22 +561,74 @@ export function phonologyHtml(chars: SiteChars, part: PhonologyPart): { html: st
       const article = root.querySelector<HTMLElement>("article.phonology")!;
       let corr: SoundIndex = new Map();
       setupCounts(article, (key) => (key.startsWith("tc|") ? corr : ix).get(key));
-      if (part !== "tones") return;
-      setupTabs(article);
-      // 聲調對應: 四縣 to 海陸 first; picking the place on the other side swaps the two.
+      if (part === "tones") setupTabs(article);
+      if (part !== "correspondence") return;
+      // 四縣 to 海陸, 聲母 first; picking the place on the other side swaps the two.
       const pick = { from: 0, to: places.findIndex((p) => p.d === 1) };
-      const draw = () => {
-        corr = toneCorrespondence(chars, places[pick.from]!, places[pick.to]!);
-        for (const b of article.querySelectorAll<HTMLButtonElement>(".tc-pick button"))
-          b.setAttribute("aria-pressed", String(Number(b.dataset.p) === pick[b.closest<HTMLElement>(".tc-pick")!.dataset.side as "from" | "to"]));
-        article.querySelector(".tc-table")!.innerHTML = toneCorrespondenceTable(places[pick.from]!, places[pick.to]!, corr);
+      let kind: CorrKind = "initial";
+      const flow = article.querySelector<HTMLElement>(".tc-flow")!;
+      const only = article.querySelector<HTMLInputElement>(".tc-only input")!;
+      let drawnWidth = 0;
+      const drawFlow = () => {
+        drawnWidth = flow.clientWidth;
+        const [a, b] = [places[pick.from]!, places[pick.to]!];
+        flow.innerHTML =
+          kind === "final"
+            ? finalFlows(a, b, corr, drawnWidth)
+            : soundFlow(a, b, corr, kind, drawnWidth) ||
+              `<p class="note">${kind === "initial" ? "沒有變化的聲母：每個聲母都有九成以上讀成同一個聲母。" : "沒有對應的字。"}</p>`;
       };
-      article.querySelectorAll<HTMLButtonElement>(".tc-pick button").forEach((b) =>
-        b.addEventListener("click", () => {
-          const side = b.closest<HTMLElement>(".tc-pick")!.dataset.side as "from" | "to";
+      const draw = () => {
+        const [a, b] = [places[pick.from]!, places[pick.to]!];
+        corr = soundCorrespondence(chars, a, b, kind);
+        for (const sel of article.querySelectorAll<HTMLSelectElement>(".tc-end select")) sel.value = String(pick[sel.dataset.side as "from" | "to"]);
+        for (const btn of article.querySelectorAll<HTMLButtonElement>(".tc-kind button")) btn.setAttribute("aria-pressed", String(btn.dataset.kind === kind));
+        article.querySelector(".tc-note")!.textContent = CORR_KINDS.find((k) => k.id === kind)!.note;
+        only.closest("label")!.hidden = kind === "tone";
+        article.querySelector(".tc-table")!.innerHTML =
+          kind === "tone" ? toneCorrespondenceTable(a, b, corr) : soundCorrespondenceList(a, b, corr, kind, only.checked);
+        drawFlow();
+      };
+      // Drawn at its width: again when that changes (a turned phone, a wider window).
+      new ResizeObserver(() => {
+        if (flow.isConnected && Math.abs(flow.clientWidth - drawnWidth) > 1) drawFlow();
+      }).observe(flow);
+      // The pickers stay at the top as it scrolls; the tone table's head stays under them.
+      const ends = article.querySelector<HTMLElement>(".tc-ends")!;
+      new ResizeObserver(() => article.style.setProperty("--tc-ends-h", `${ends.offsetHeight}px`)).observe(ends);
+      only.addEventListener("change", draw);
+      // 「其他 N 種」: the row's rarer sounds, in its place.
+      article.querySelector(".tc-table")!.addEventListener("click", (ev) => {
+        const more = (ev.target as Element).closest<HTMLButtonElement>(".tc-more");
+        if (!more) return;
+        (more.nextElementSibling as HTMLElement).hidden = false;
+        more.remove();
+      });
+      article.querySelectorAll<HTMLButtonElement>(".tc-kind button").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          kind = btn.dataset.kind as CorrKind;
+          draw();
+        }),
+      );
+      // A band of the flow opens its cell of the table, and shows it is open as the cell does.
+      flow.addEventListener("click", (ev) => {
+        const band = (ev.target as Element).closest<SVGElement>("[data-key]");
+        const cell = band && article.querySelector<HTMLButtonElement>(`.tc-table button.cnt[data-key="${CSS.escape(band.dataset.key!)}"]`);
+        if (!cell) return;
+        // a cell folded behind 「其他 N 種」 is unfolded first
+        if (cell.closest(".tc-rest[hidden]")) cell.closest(".tc-rest")!.previousElementSibling?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        cell.click();
+        const on = cell.getAttribute("aria-expanded") === "true";
+        flow.querySelectorAll(".tf-band.on").forEach((x) => x.classList.remove("on"));
+        band.classList.toggle("on", on);
+        if (on) cell.closest("tr")!.nextElementSibling?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      });
+      // Picking for one side the place of the other swaps the two.
+      article.querySelectorAll<HTMLSelectElement>(".tc-end select").forEach((sel) =>
+        sel.addEventListener("change", () => {
+          const side = sel.dataset.side as "from" | "to";
           const other = side === "from" ? "to" : "from";
-          const p = Number(b.dataset.p);
-          if (p === pick[side]) return;
+          const p = Number(sel.value);
           if (p === pick[other]) pick[other] = pick[side];
           pick[side] = p;
           draw();
@@ -577,26 +641,98 @@ export function phonologyHtml(chars: SiteChars, part: PhonologyPart): { html: st
 
 // ------------------------------------------------------------ 聲調對應
 
+/** What 音韻對應 compares: the tones, initials or finals of the two places' readings. */
+type CorrKind = "tone" | "initial" | "final";
+const CORR_LEGEND = "顏色（流向圖和表一致）：灰＝一樣（兩邊互為主要對應、都佔七成以上，寫法也一樣；聲調為同一調類）；橘＝規則變化（主要對應但寫法不同，或只有一邊是主要對應）；綠＝分裂（分成幾路、比例相當：沒有一路到七成的音裡佔兩成以上的）；零星的流向圖畫得很淡，表中不上色。滑過或點選一條帶子，其他帶子會淡掉。";
+const CORR_KINDS: { id: CorrKind; name: string; note: string }[] = [
+  {
+    id: "initial",
+    name: "聲母",
+    note: "流向圖只畫有變化的聲母（同一個聲母不到九成），和佔它 3% 以上的去向；全部見下表。表中每個「從」那地的聲母一列，後面是它在「到」那地讀的聲母，依字數排，虛框是相同的聲母。ø 是零聲母；j、q、x 是 z、c、s 在 i 前的寫法，對到 z、c、s 只是拼法不同。"+CORR_LEGEND,
+  },
+  {
+    id: "final",
+    name: "韻母",
+    note: "流向圖分三張：無尾輔音（含鼻化韻 -nn）、尾輔音 -m -n -ng、尾輔音 -b -d -g，各畫那一組有變化的韻母（同一個韻母不到九成）和佔它 3% 以上的去向；去向在別組的也畫出來，字較淡，但不再畫它自己的去向。表中每個「從」那地的韻母一列（依韻尾分組），後面是它在「到」那地讀的韻母，依字數排，虛框是相同的韻母。"+CORR_LEGEND,
+  },
+  {
+    id: "tone",
+    name: "聲調",
+    note: "流向圖左邊是「從」那地的聲調，右邊是「到」那地的，帶子越寬字越多；點帶子同點表中那一格。表的列是「從」那地的聲調，欄是「到」那地的。"+CORR_LEGEND,
+  },
+];
+/** A sound's correspondence of this share or more to itself counts as no change. */
+const UNCHANGED = 0.9;
+/** The initial flow leaves out bands under this share of their initial. */
+const FLOW_LEAST = 0.03;
+/** A row of the list shows its first few sounds and those of this share or more; the rest behind 「其他 N 種」. */
+const LIST_FIRST = 3;
+const LIST_LEAST = 0.05;
+
+/** A reading's key for `kind`: the tone's (toneKey), the initial as written (ø for none), the final. */
+function corrKey(p: Place, s: Syllable, kind: CorrKind): string {
+  if (kind === "tone") return toneKey(p, s);
+  return kind === "initial" ? s.initial || "ø" : s.final;
+}
+
 /**
- * The hanzi of place `a` and place `b` by the tones of their readings, keys `tc|<tone a>|<tone b>`:
+ * The hanzi of place `a` and place `b` by the tones (initials, finals) of their readings, keys `tc|<sound a>|<sound b>`:
  * a hanzi counts for two readings of it when they read at least one word alike (行 hangˇ goes with
  * the readings of 行路, not of 銀行). Each hanzi's readings: 「hangˇ → hang」.
  */
-function toneCorrespondence(chars: SiteChars, a: Place, b: Place): SoundIndex {
+/**
+ * The readings of each hanzi at place `p`: [reading, word IDs]. A local variety's list gives only the
+ * words it says otherwise; a word it has nothing for reads as its fallback, on to the base variety
+ * (美濃 → 六堆 → 苗栗; 卓蘭, 平鎮 → 新竹), as on the entry pages: the lists describe the variety so.
+ */
+const placeReadingsMemo = new WeakMap<SiteChars, Map<string, Map<string, [string, number[]][]>>>();
+function placeReadings(chars: SiteChars, p: Place): Map<string, [string, number[]][]> {
+  let memo = placeReadingsMemo.get(chars);
+  if (!memo) placeReadingsMemo.set(chars, (memo = new Map()));
+  return getOr(memo, `${p.d}|${p.v}`, () => readingsAt(chars, p));
+}
+function readingsAt(chars: SiteChars, p: Place): Map<string, [string, number[]][]> {
+  const chain: number[] = [];
+  for (let k = p.v; !chain.includes(k); k = idx.varieties[p.d]?.[k]?.fallback ?? 0) {
+    chain.push(k);
+    if (k === 0) break;
+  }
+  const words = chain.map((k) => {
+    const s = new Set<number>();
+    for (const rs of Object.values(chars)) for (const [d, v, , ids] of rs) if (d === p.d && v === k) for (const id of ids) s.add(id);
+    return s;
+  });
+  // the variety each word reads as: the first in the chain that has it
+  const of = (id: number) => words.findIndex((s) => s.has(id));
+  const out = new Map<string, [string, number[]][]>();
+  for (const [c, rs] of Object.entries(chars)) {
+    const mine: [string, number[]][] = [];
+    for (const [d, v, r, ids] of rs) {
+      const at = d === p.d ? chain.indexOf(v) : -1;
+      if (at < 0) continue;
+      const kept = ids.filter((id) => of(id) === at);
+      if (kept.length) mine.push([r, kept]);
+    }
+    if (mine.length) out.set(c, mine);
+  }
+  return out;
+}
+
+function soundCorrespondence(chars: SiteChars, a: Place, b: Place, kind: CorrKind): SoundIndex {
   const ix: SoundIndex = new Map();
   const keyOf = (p: Place, r: string) => {
     const s = parseSyllable(r);
-    return s && toneKey(p, s);
+    return s && corrKey(p, s, kind);
   };
-  for (const [c, rs] of Object.entries(chars)) {
-    const rb = rs.filter(([d, v]) => d === b.d && v === b.v);
-    if (!rb.length) continue;
-    for (const [d, v, ra, ids] of rs) {
-      if (d !== a.d || v !== a.v) continue;
+  const atA = placeReadings(chars, a), atB = placeReadings(chars, b);
+  for (const [c, ras] of atA) {
+    const rb = atB.get(c);
+    if (!rb) continue;
+    for (const [ra, ids] of ras) {
       const ka = keyOf(a, ra);
       if (!ka) continue;
       const words = new Set(ids);
-      for (const [, , r, idsB] of rb) {
+      for (const [r, idsB] of rb) {
         const kb = keyOf(b, r);
         if (kb && idsB.some((id) => words.has(id))) addHanzi(ix, `tc|${ka}|${kb}`, c, `${ra} → ${r}`);
       }
@@ -606,6 +742,13 @@ function toneCorrespondence(chars: SiteChars, a: Place, b: Place): SoundIndex {
 }
 
 /** A place's tones as rows or columns, by mark and 調值 with the 調類 small under them: the book's, then those outside it the lists read. */
+/** Whether tone key x of `a` and y of `b` (t0, t1… by the book's tones; tx:… outside it) are of one 調類. */
+const sameTone = (a: Place, b: Place) => (x: string, y: string) => {
+  const name = (p: Place, k: string) => (k.startsWith("t") && !k.startsWith("tx:") ? p.tones.tones[Number(k.slice(1))]?.name : undefined);
+  const nx = name(a, x);
+  return nx !== undefined && nx === name(b, y);
+};
+
 function toneAxis(p: Place, keys: string[]): { key: string; label: string; html: string }[] {
   const book = p.tones.tones.map((t, i) => ({
     key: `t${i}`,
@@ -618,11 +761,129 @@ function toneAxis(p: Place, keys: string[]): { key: string; label: string; html:
   return [...book, ...outside];
 }
 
+/** A place's tones for the flow: the book's, then those outside it the counts have. */
+function flowTones(p: Place, keys: string[]): FlowTone[] {
+  const book = p.tones.tones.map((t, i): FlowTone => ({ key: `t${i}`, svg: toneSvg(p.tones, t), name: t.name }));
+  const outside = [...new Set(keys.filter((k) => k.startsWith("tx:")))].sort().map((k): FlowTone => ({ key: k, svg: esc(k.slice(3)), name: "表外", outside: true }));
+  return [...book, ...outside];
+}
+
+/** The counts by sound: a's sound → b's sound → hanzi. */
+function bySound(ix: SoundIndex): Map<string, Map<string, number>> {
+  const m = new Map<string, Map<string, number>>();
+  for (const [k, hz] of ix) {
+    const [, x, y] = k.split("|") as [string, string, string];
+    getOr(m, x, () => new Map<string, number>()).set(y, hz.size);
+  }
+  return m;
+}
+const sumOf = (m: Map<string, number>) => [...m.values()].reduce((x, y) => x + y, 0);
+/** Whether a sound reads as itself in under UNCHANGED of its hanzi. */
+const changed = (x: string, to: Map<string, number>) => (to.get(x) ?? 0) / sumOf(to) < UNCHANGED;
+
+/** The initials in the book's order (表一), then any other; finals by finalGroups. */
+const INITIAL_ORDER = [...new Set(INITIALS.map((r) => r.spell || "ø"))];
+const initialAt = (x: string) => (INITIAL_ORDER.indexOf(x) < 0 ? INITIAL_ORDER.length : INITIAL_ORDER.indexOf(x));
+const byInitial = (a: string, b: string) => initialAt(a) - initialAt(b) || a.localeCompare(b);
+
+/** The flow from `a`'s tones (initials: those that change, their bands of FLOW_LEAST or more) to `b`'s, `width` px across (site/tone-flow.ts). */
+function soundFlow(a: Place, b: Place, ix: SoundIndex, kind: CorrKind, width: number): string {
+  const keys = [...ix.keys()].map((k) => k.split("|"));
+  const n = (x: string, y: string) => count(ix, `tc|${x}|${y}`);
+  if (kind === "tone")
+    return toneFlowSvg(a.name, b.name, flowTones(a, keys.map((k) => k[1]!)), flowTones(b, keys.map((k) => k[2]!)), n, width, bandKinds(bySound(ix), sameTone(a, b)));
+  const m = bySound(ix);
+  const from = [...m].filter(([x, to]) => changed(x, to)).map(([x]) => x).sort(byInitial);
+  const kept = (x: string, y: string) => (n(x, y) / sumOf(m.get(x)!) >= FLOW_LEAST ? n(x, y) : 0);
+  const to = [...new Set(from.flatMap((x) => [...m.get(x)!.keys()].filter((y) => kept(x, y))))].sort(byInitial);
+  const tone = (x: string): FlowTone => ({ key: x, svg: esc(x), name: x, sub: "" });
+  return toneFlowSvg(a.name, b.name, from.map(tone), to.map(tone), kept, width, bandKinds(m));
+}
+
+/** The finals' flows, one per group of codas: open (with the nasal vowels), nasal, stop. */
+const FINAL_FLOWS: { title: string; codas: string[] }[] = [
+  { title: "無尾輔音", codas: ["", "nn"] },
+  { title: "尾輔音 -m -n -ng", codas: ["m", "n", "ng"] },
+  { title: "尾輔音 -b -d -g", codas: ["b", "d", "g"] },
+];
+
+/**
+ * The finals of `a` that change, a flow per group of FINAL_FLOWS: each to its finals at `b` of
+ * FLOW_LEAST or more, those in another group drawn too (lighter) but not followed further.
+ */
+function finalFlows(a: Place, b: Place, ix: SoundIndex, width: number): string {
+  const m = bySound(ix);
+  const n = (x: string, y: string) => count(ix, `tc|${x}|${y}`);
+  const kept = (x: string, y: string) => (n(x, y) / sumOf(m.get(x)!) >= FLOW_LEAST ? n(x, y) : 0);
+  const used = new Set([...m.keys(), ...[...m.values()].flatMap((to) => [...to.keys()])]);
+  const coda = new Map<string, string>(), at = new Map<string, number>();
+  for (const g of finalGroups(used)) for (const f of g.finals) (coda.set(f, g.coda), at.set(f, at.size));
+  const order = (x: string, y: string) => (at.get(x) ?? at.size) - (at.get(y) ?? at.size) || x.localeCompare(y);
+  const kinds = bandKinds(m);
+  const flows = FINAL_FLOWS.map(({ title, codas }) => {
+    const mine = (x: string) => codas.includes(coda.get(x) ?? "");
+    const from = [...m].filter(([x, to]) => mine(x) && changed(x, to)).map(([x]) => x).sort(order);
+    const to = [...new Set(from.flatMap((x) => [...m.get(x)!.keys()].filter((y) => kept(x, y))))].sort(order);
+    const tone = (x: string): FlowTone => ({ key: x, svg: esc(x), name: x, sub: "", other: !mine(x) });
+    const svg = from.length ? toneFlowSvg(a.name, b.name, from.map(tone), to.map(tone), kept, width, kinds) : "";
+    return `<figure class="tc-fgroup"><figcaption>${esc(title)}</figcaption>${svg || `<p class="note">這一組沒有變化的韻母。</p>`}</figure>`;
+  });
+  return flows.join("");
+}
+
+/**
+ * 聲母、韻母對應 as a list: a row per sound of `a` (finals in groups by their codas), its sounds at `b`
+ * by hanzi, each a count that opens its hanzi; `only`: the sounds that change, the rest counted under.
+ */
+function soundCorrespondenceList(a: Place, b: Place, ix: SoundIndex, kind: CorrKind, only: boolean): string {
+  const m = bySound(ix);
+  const what = kind === "initial" ? "聲母" : "韻母";
+  const groups: { title: string; sounds: string[] }[] =
+    kind === "initial"
+      ? [{ title: "", sounds: [...m.keys()].sort(byInitial) }]
+      : finalGroups(m.keys()).map((g) => ({ title: g.coda ? `尾輔音 -${g.coda}` : "無尾輔音", sounds: g.finals.filter((f) => m.has(f)) }));
+  let hidden = 0;
+  const kindOf = bandKinds(m);
+  const row = (x: string) => {
+    const to = m.get(x)!;
+    if (only && !changed(x, to)) return (hidden++, "");
+    const total = sumOf(to);
+    const sorted = [...to].sort((p, q) => q[1] - p[1] || p[0].localeCompare(q[0]));
+    const kept = sorted.filter(([, k], i) => i < LIST_FIRST || k / total >= LIST_LEAST);
+    // one left over is shown, not folded behind 「其他 1 種」
+    const shown = sorted.length - kept.length === 1 ? sorted : kept;
+    const chip = ([y, k]: [string, number]) => {
+        const share = k / total;
+        const pct = Math.round(share * 100);
+        return `<button type="button" class="cnt tc-chip k-${kindOf(x, y)}${y === x ? " same" : ""}" data-key="${esc(`tc|${x}|${y}`)}" data-label="${esc(
+          `${a.name} ${x} → ${b.name} ${y}`,
+        )}" aria-expanded="false" title="${esc(`${k} 字，佔 ${pct || "<1"}%，點選列出`)}">${esc(y)}<span class="n">${k}</span></button>`;
+    };
+    const rest = sorted.slice(shown.length);
+    const more = rest.length
+      ? `<button type="button" class="tc-more" aria-expanded="false">其他 ${rest.length} 種（${sumOf(new Map(rest))} 字）</button><span class="tc-rest" hidden>${rest.map(chip).join("")}</span>`
+      : "";
+    return `<tr><th scope="row">${esc(x)}<span class="tcat">${total} 字</span></th><td>${shown.map(chip).join("")}${more}</td></tr>`;
+  };
+  const body = groups
+    .map((g) => {
+      const rows = g.sounds.map(row).join("");
+      return rows ? `${g.title ? `<tr class="group"><th scope="rowgroup" colspan="2">${esc(g.title)}</th></tr>` : ""}${rows}` : "";
+    })
+    .join("");
+  const rest = hidden ? `<p class="note">另有 ${hidden} 個${what}九成以上讀同樣的${what}；取消「只列有變化的」看全部。</p>` : "";
+  if (!body) return rest || `<p class="note">沒有可以比較的字。</p>`;
+  return `<div class="snd-wrap"><table class="matrix tc-list"><thead><tr><th class="corner">${esc(a.name)}</th><th scope="col">${esc(
+    b.name,
+  )}</th></tr></thead><tbody>${body}</tbody></table></div>${rest}`;
+}
+
 /** The 聲調對應 table: a row per tone of `a`, a column per tone of `b`, each cell shaded by its share of the row. */
 function toneCorrespondenceTable(a: Place, b: Place, ix: SoundIndex): string {
   const keys = [...ix.keys()].map((k) => k.split("|"));
   const rows = toneAxis(a, keys.map((k) => k[1]!));
   const cols = toneAxis(b, keys.map((k) => k[2]!));
+  const kind = bandKinds(bySound(ix), sameTone(a, b));
   const body = rows
     .map((r) => {
       const ns = cols.map((c) => count(ix, `tc|${r.key}|${c.key}`));
@@ -633,7 +894,7 @@ function toneCorrespondenceTable(a: Place, b: Place, ix: SoundIndex): string {
         const share = n / total;
         const pct = Math.round(share * 100);
         const label = `${a.name}・${r.label} → ${b.name}・${c.label}`;
-        return `<td style="--s:${share.toFixed(3)}"><button type="button" class="cnt" data-key="${esc(`tc|${r.key}|${c.key}`)}" data-label="${esc(
+        return `<td class="k-${kind(r.key, c.key)}"><button type="button" class="cnt" data-key="${esc(`tc|${r.key}|${c.key}`)}" data-label="${esc(
           label,
         )}" aria-expanded="false" title="${esc(`${n} 字，佔這一列 ${pct || "<1"}%，點選列出`)}">${n}</button></td>`;
       });
