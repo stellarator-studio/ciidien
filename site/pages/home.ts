@@ -1,12 +1,16 @@
 /**
- * The home page: the search page with nothing typed. What the site is and how far to trust it, tips with searches to try,
- * the words seen lately and the words of the day.
+ * The home page: the search page with nothing typed. In 學習模式, first the 今日詞彙 of the place
+ * learnt (site/pages/learn-daily.ts); what the site is and how far to trust it, tips with searches
+ * to try, the words seen lately and the words of the day.
  */
 import type { IndexWord } from "../../src/site-data.ts";
-import { DOWNLOAD_PAGE, hanziOfId, idx, levelsIn, yearRange } from "../data.ts";
+import { dialectId, DOWNLOAD_PAGE, hanziOfId, idx, levelsIn, yearRange } from "../data.ts";
 import { BASE, esc } from "../html.ts";
+import { dailyList, learnMode, placeKey, savedPlace, saveLearnMode } from "../learn-log.ts";
+import { drawDaily } from "./learn-daily.ts";
+import { learnModeSwitch, placeName } from "./learn.ts";
 import { clearRecent, DAILY_COUNTS, dailyCount, recentWords, saveDailyCount } from "../prefs.ts";
-import { searchHref } from "../route.ts";
+import { learnHref, searchHref } from "../route.ts";
 
 /** Searches to try: what is typed, what it shows, and whether in the examples. */
 const TRY: [string, string, boolean][] = [
@@ -86,6 +90,24 @@ function dailyWords(n: number, ds: Set<number>, lv: Set<number>, date = today())
   return out.slice(0, n);
 }
 
+/** 學習模式: the place learnt, its 今日詞彙's section (filled by drawDaily); none when off or no place chosen. */
+function learnSection(): { html: string; d: number; v: number; place: string } | undefined {
+  const saved = savedPlace();
+  if (!learnMode() || !saved || saved[0] >= idx.dialects.length) return undefined;
+  const [d, v] = saved;
+  const place = placeKey(dialectId(d), v);
+  const lv = dailyList(place)?.lv ?? 0;
+  return {
+    d,
+    v,
+    place,
+    html: `<section class="home-learn learn" data-learn-place="${esc(place)}">
+      <h2>今日詞彙<a class="daily-scope" href="${learnHref(d, v, lv)}" title="到學習頁">${esc(placeName(d, v))}</a>${learnModeSwitch()}</h2>
+      <div class="daily-box"></div>
+    </section>`,
+  };
+}
+
 function recentHtml(): string {
   const items = recentWords()
     .map((id) => {
@@ -106,7 +128,8 @@ export function renderHome(box: HTMLElement, ds: Set<number>, lv: Set<number>, s
   const words = dailyWords(n, ds, lv);
   const tries = TRY.map(([q, what, ex]) => `<a href="${searchHref(q, lv, ex)}"><b>${esc(q)}</b><span>${esc(what)}</span></a>`).join("");
   const counts = DAILY_COUNTS.map((c) => `<button type="button" data-n="${c}" aria-pressed="${c === n}">${c}</button>`).join("");
-  box.innerHTML = `
+  const learn = learnSection();
+  box.innerHTML = `${learn?.html ?? ""}
     <section class="home-intro">
       <p>整理客家委員會 ${esc(yearRange())} 年度客語能力認證基本詞彙：四縣、海陸、大埔、饒平、詔安五腔的讀音、詞義、例句對照，客委會的錄音，和歷年詞表的異動。</p>
     </section>
@@ -123,10 +146,26 @@ export function renderHome(box: HTMLElement, ds: Set<number>, lv: Set<number>, s
       <ul>${TIPS.map((t) => `<li>${t}</li>`).join("")}</ul>
     </section>
     ${recentHtml()}
-    <section class="home-daily">
+    ${
+      // 學習模式's 今日詞彙 stands in for the random one
+      learn
+        ? ""
+        : `<section class="home-daily">
       <h2>今日詞彙<span class="daily-scope">${esc(scope)}</span><span class="daily-n" role="group" aria-label="每日詞數">${counts}</span></h2>
       <ol class="results">${words.map(item).join("")}</ol>
-    </section>`;
+    </section>`
+    }`;
+  if (learn) {
+    drawDaily(box.querySelector<HTMLElement>(".home-learn .daily-box")!, learn);
+    // switched off here: only its title and switch left till the next visit, the words back if on again
+    const section = box.querySelector<HTMLElement>(".home-learn")!;
+    section.querySelector<HTMLInputElement>(".learn-mode-input")?.addEventListener("change", (ev) => {
+      const on = (ev.target as HTMLInputElement).checked;
+      saveLearnMode(on);
+      section.classList.toggle("off", !on);
+      section.querySelector<HTMLElement>(".daily-box")!.hidden = !on;
+    });
+  }
   box.querySelectorAll<HTMLButtonElement>(".daily-n button").forEach((b) =>
     b.addEventListener("click", () => {
       saveDailyCount(Number(b.dataset.n));

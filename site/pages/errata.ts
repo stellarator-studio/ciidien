@@ -4,7 +4,7 @@ import { ERRATUM_KINDS, type ErratumKind } from "../../src/errata.ts";
 import type { SiteErratum } from "../../src/site-data.ts";
 import { cached, dialectName, DOWNLOAD_PAGE, editionLabel, fetchData, idx } from "../data.ts";
 import { esc } from "../html.ts";
-import { app, foldCard, loadForPage, subCard, wordLink } from "../ui.ts";
+import { app, foldCard, infoTip, loadForPage, subCard, wordLink } from "../ui.ts";
 import { linesChange, readingChange, swapChange, textChange, wholeChange } from "../textdiff.ts";
 import { showView } from "../views.ts";
 import { unicodeHref } from "../route.ts";
@@ -135,8 +135,7 @@ export async function renderErrata(year?: number) {
   app().innerHTML = `
     <article class="lists errata-page">
       ${listsHead("errata", y)}
-      <p class="status">本站整理 ${editionLabel(y)} 年度原始檔時所做的更正，共 ${fixes.length} 筆${remarks ? `；另有註記 ${remarks} 筆（照原樣收錄）` : ""}。詞目是原始檔的寫法${y === idx.year ? "，點選看詞條" : ""}。</p>
-      <p class="note">以下不逐筆列出的一般整理：全形與半形標點、多餘的空白與換行、零寬字元、歇後語破折號統一為「——」、例句和翻譯其中一句以句號結尾時兩句都補上句號、詞性1 和詞性2 相同時只留一個。原始資料仍以<a href="${DOWNLOAD_PAGE}" rel="noopener">客家委員會公布的檔案</a>為準。造字和相容漢字各年度的對照在<a href="${unicodeHref()}">用字的 Unicode 修正</a>。</p>
+      <p class="status">本站整理 ${editionLabel(y)} 年度原始檔時所做的更正，共 ${fixes.length} 筆${remarks ? `；另有註記 ${remarks} 筆（照原樣收錄）` : ""}。詞目是原始檔的寫法${y === idx.year ? "，點選看詞條" : ""}。${infoTip(`以下不逐筆列出的一般整理：全形與半形標點、多餘的空白與換行、零寬字元、歇後語破折號統一為「——」、例句和翻譯其中一句以句號結尾時兩句都補上句號、詞性1 和詞性2 相同時只留一個。原始資料仍以<a href="${DOWNLOAD_PAGE}" rel="noopener">客家委員會公布的檔案</a>為準。造字和相容漢字各年度的對照在<a href="${unicodeHref()}">用字的 Unicode 修正</a>。`, "一般整理的說明")}</p>
       ${sections}
     </article>`;
   await showView();

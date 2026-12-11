@@ -2,59 +2,79 @@
  * The 學習 page (/learn): the latest year's words of one place, a dialect or one of its local
  * varieties (四縣 苗栗・六堆・美濃, 饒平 新竹・卓蘭・平鎮), chosen once and kept. Two tabs:
  *
- *   單詞  its whole list by level, as the 詞表 page draws it (examples, ▶ reading an entry through,
+ *   詞彙  its whole list by level, as the 詞表 page draws it (examples, ▶ reading an entry through,
  *         with how often it was listened to through), each entry with a ✓ and how often it was checked;
- *         by category in code order, or by how many of the dialect's examples use it (order=uses)
+ *         in 推薦學習順序 (LEARN_UNITS, code order within each), by category in code order (order=code),
+ *         or by how many of the dialect's examples use it (order=uses)
  *   進度  how many entries of each level were listened to or checked, and a heatmap of the days
  *
  * What is done is kept in the browser (site/learn-log.ts), per place; so is the page as last left
  * (its place, level, tab, unfolded categories and scroll), opened again from 學習 in the header.
  */
-import { dialectId, dialectName, idx, LEVEL_SHORT, latestLists, loadUses, publishedLevels, varietyName, type YearListsData } from "../data.ts";
+import { dialectId, dialectName, idx, LEVEL_SHORT, latestLists, loadUses, publishedLevels, varietyName } from "../data.ts";
 import { PLAYED } from "../audio.ts";
 import { esc } from "../html.ts";
-import { clearPlace, countOf, dailyCounts, dayKey, isLearned, learnedCount, loadLog, placeKey, record, savedPlace, savePlace, savedView, saveView, COOLDOWN, type Action, type LearnView } from "../learn-log.ts";
-import { here, learnHref, navigate } from "../route.ts";
-import { app, chip, levelGroup, placeChips } from "../ui.ts";
+import {
+  clearPlace,
+  countOf,
+  dailyCounts,
+  dayKey,
+  learnedCount,
+  learnMode,
+  loadLog,
+  placeKey,
+  record,
+  saveLearnMode,
+  savedPlace,
+  savePlace,
+  savedView,
+  saveView,
+  COOLDOWN,
+  type Action,
+  type LearnView,
+} from "../learn-log.ts";
+import { here, learnHref, navigate, type LearnOrder, type LearnTab } from "../route.ts";
+import { app, chip, infoTip, levelGroup, placeChips } from "../ui.ts";
 import { showView } from "../views.ts";
-import { entryKey, listHeads, listItems, printButton, printNote, showListView } from "./lists.ts";
+import { listItems, printButton, printNote, showListView } from "./lists.ts";
+import { checkButton, drawDaily, keysByLevel, LEARN_UNITS, markLearned } from "./learn-daily.ts";
 
 /** The place shown, its address, and the keys of its entries by level: for redrawing the counts after an action. */
-let shown: { place: string; href: string; keys: Map<number, string[]> } | undefined;
+let shown: { place: string; href: string; keys: Map<number, string[]>; level: number } | undefined;
 /** The view last left, to show again (renderLearn without a place). */
 let resume: LearnView | undefined;
 
 /** A place's name: 「四縣（六堆）」, 「海陸」. */
 export const placeName = (d: number, v: number) => `${dialectName(d)}${idx.varieties[d] ? `（${varietyName(d, v)}）` : ""}`;
 
-/** The keys of the entries on the list of (d, v), by level (listHeads). */
-function keysByLevel(p: YearListsData, d: number, v: number): Map<number, string[]> {
-  const out = new Map<number, string[]>(publishedLevels(p.year).map((l) => [l, []]));
-  p.concepts.forEach(([l, code], ci) => {
-    if (listHeads(p, ci, d, v).length) out.get(l)?.push(entryKey(p.year, l, code));
-  });
-  return out;
-}
-
-const CHECK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7"/></svg>`;
-
-/** Under an entry's ▶: its ✓ with how often it was checked. */
-function checkButton(place: string, key: string): string {
-  const n = countOf(loadLog(), place, key, "check");
-  return `<button type="button" class="check${n ? " on" : ""}" title="打勾（${n} 次）" aria-label="打勾，已打 ${n} 次">${CHECK}<span class="n">${n || ""}</span></button>`;
-}
-
 /** COOLDOWN in words: 「3 小時」. */
 const cooldownText = () => (COOLDOWN % 3600000 ? `${COOLDOWN / 60000} 分鐘` : `${COOLDOWN / 3600000} 小時`);
 
-const percent = (n: number, of: number) => (of ? Math.floor((n / of) * 100) : 0);
+/** n of `of` in per cent to two places, rounded down (not 100.00 till all). */
+const percent = (n: number, of: number) => (of ? Math.floor((n / of) * 10000) / 100 : 0).toFixed(2);
 const bar = (n: number, of: number, label: string) =>
   `<div class="lbar" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="${of}" aria-valuenow="${n}"><span style="width:${(of ? (n / of) * 100 : 0).toFixed(2)}%"></span></div>`;
 
-/** The progress of the place over all its entries: bar and numbers. */
-function summaryHtml(place: string, keys: string[]): string {
-  const learned = learnedCount(loadLog(), place, keys);
-  return `${bar(learned, keys.length, "學過的詞條")}<p><b>${learned}</b> / ${keys.length} 個詞條學過（${percent(learned, keys.length)}%）</p>`;
+/**
+ * The progress of the place: at `level`, a bar and its numbers; over all its levels, a bar of a part
+ * for each level (as long as its entries, filled as far as learned), the numbers of all and of each other level.
+ */
+function summaryHtml(place: string, keys: Map<number, string[]>, level: number): string {
+  const log = loadLog();
+  const per = [...keys].map(([l, ks]) => [l, learnedCount(log, place, ks), ks.length] as const);
+  const [, n, of] = per.find(([l]) => l === level) ?? [level, 0, 0];
+  const all = per.reduce((s, [, a]) => s + a, 0);
+  const total = per.reduce((s, [, , b]) => s + b, 0);
+  const lvName = (l: number) => esc(idx.levels[l] ?? "");
+  const parts = per
+    .map(([l, a, b]) => `<span class="lseg${l === level ? " cur" : ""}" style="flex:${b}" title="${lvName(l)} ${a} / ${b}"><i style="width:${(b ? (a / b) * 100 : 0).toFixed(2)}%"></i></span>`)
+    .join("");
+  const others = per
+    .filter(([l]) => l !== level)
+    .map(([l, a, b]) => `<span>${lvName(l)} ${a} / ${b}</span>`)
+    .join("・");
+  return `<div class="lsum-row">${bar(n, of, `${idx.levels[level] ?? ""}學過的詞條`)}<p>${lvName(level)}：<b>${n}</b> / ${of} 個詞條學過（${percent(n, of)}%）</p></div>
+    <div class="lsum-row all"><div class="lbar lsegs" role="progressbar" aria-label="全部學過的詞條" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${all}">${parts}</div><p>全部：<b>${all}</b> / ${total} 個詞條學過（${percent(all, total)}%）${others ? `<span class="lsum-others">・${others}</span>` : ""}</p></div>`;
 }
 
 /** How many weeks the heatmap shows: half a year, narrow enough for a phone. */
@@ -107,18 +127,16 @@ function heatmapHtml(place: string): string {
 }
 
 /** The 進度 tab: each level's progress, the heatmap, and forgetting the place's records. */
-function progressHtml(d: number, v: number, place: string, keys: Map<number, string[]>, byUses: boolean): string {
+function progressHtml(d: number, v: number, place: string, keys: Map<number, string[]>, order: LearnOrder): string {
   const log = loadLog();
   const rows = [...keys].map(([l, ks]) => {
     const learned = learnedCount(log, place, ks);
-    return `<tr><th scope="row"><a href="${learnHref(d, v, l, false, byUses)}">${esc(idx.levels[l] ?? "")}</a></th><td>${bar(learned, ks.length, `${idx.levels[l]}學過的詞條`)}</td><td class="num">${learned} / ${ks.length}</td></tr>`;
+    return `<tr><th scope="row"><a href="${learnHref(d, v, l, "words", order)}">${esc(idx.levels[l] ?? "")}</a></th><td>${bar(learned, ks.length, `${idx.levels[l]}學過的詞條`)}</td><td class="num">${learned} / ${ks.length}</td></tr>`;
   });
-  return `<h2>各級</h2>
+  return `<h2>各級${infoTip("學過：聽完過（按詞條的 ▶ 播到最後）或打過勾的詞條。", "學過的說明")}</h2>
     <table class="lvprog"><tbody>${rows.join("")}</tbody></table>
-    <p class="note">學過：聽完過（按詞條的 ▶ 播到最後）或打過勾的詞條。</p>
-    <h2>每天</h2>
+    <h2>每天${infoTip(`紀錄只存在這個瀏覽器，各地方分開記；聽完一次算一次，同一個詞條 ${cooldownText()}內重複打勾只算一次。`, "紀錄的說明")}</h2>
     ${heatmapHtml(place)}
-    <p class="note">紀錄只存在這個瀏覽器，各地方分開記；聽完一次算一次，同一個詞條 ${cooldownText()}內重複打勾只算一次。</p>
     <p><button type="button" class="clear-log">清除${esc(placeName(d, v))}的學習紀錄</button></p>`;
 }
 
@@ -140,22 +158,40 @@ function orderPicker(orders: [string, string, string, boolean][]): string {
     </div>`;
 }
 
+const BOOK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19.5V4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3" /><path d="M10 3v7l2-1.6 2 1.6V3" /></svg>`;
+
+/** The button by the title opening and closing the place and level panel; 學習模式 kept as ticked. */
+function wirePanel() {
+  const b = app().querySelector<HTMLButtonElement>(".learn-set");
+  const panel = app().querySelector<HTMLElement>(".learn-panel");
+  if (!b || !panel) return;
+  b.addEventListener("click", () => {
+    panel.hidden = !panel.hidden;
+    b.setAttribute("aria-expanded", String(!panel.hidden));
+  });
+}
+
+/** 學習模式 as a switch: on, the home page starts with this place's 今日詞彙 (site/pages/home.ts). */
+export const learnModeSwitch = () =>
+  `<label class="learn-mode" title="開著時，首頁最上面列出正在學的地方的今日詞彙"><input type="checkbox" role="switch" class="learn-mode-input"${learnMode() ? " checked" : ""}><span>學習模式</span></label>`;
+
 /** Choosing a place, the first time. */
 function pickerHtml(): string {
   return `<article class="lists learn">
-      <h1>學習</h1>
+      <h1>學習${infoTip("學習紀錄只存在這個瀏覽器，各地方分開記。", "學習紀錄的說明")}</h1>
       <p>選一個腔調或地方，學習 ${idx.year} 年度的認證詞彙：依級別列出整份詞表，聽詞條的讀音和例句，打勾標記學過的詞，並看學習進度。</p>
       ${placeChips(learnHref, () => false)}
-      <p class="note">學習紀錄只存在這個瀏覽器，各地方分開記。</p>
     </article>`;
 }
 
 /**
- * The 學習 page of place (d, v) at `level` of its words (`byUses`: by examples using them), or its
+ * The 學習 page of place (d, v) at `level` of its words in `order` (LearnOrder), or its
  * progress; no place: the page as last left (its categories unfolded and scroll too), else the place
  * last chosen, else a choice.
  */
-export async function renderLearn(d: number | undefined, v: number, level: number, progress: boolean, byUses = false) {
+export async function renderLearn(d: number | undefined, v: number, level: number, tab: LearnTab = "daily", order: LearnOrder = "units") {
+  const byUses = order === "uses";
+  const progress = tab === "progress";
   if (d === undefined) {
     const view = savedView();
     if (view) {
@@ -177,16 +213,21 @@ export async function renderLearn(d: number | undefined, v: number, level: numbe
   const p = latestLists();
   const place = placeKey(dialectId(d), v);
   const keys = keysByLevel(p, d, v);
-  shown = { place, href: here(), keys };
+  shown = { place, href: here(), keys, level };
   const name = placeName(d, v);
   document.title = `學習・${name}｜植碘 ciidien`;
   const places = placeChips(
-    (i, k) => learnHref(i, k, level, progress, byUses),
+    (i, k) => learnHref(i, k, level, tab, order),
     (i, k) => i === d && k === v,
   );
-  const tabs = `<nav class="page-tabs" aria-label="學習">${chip(learnHref(d, v, level, false, byUses), "單詞", !progress)}${chip(learnHref(d, v, level, true, byUses), "進度", progress)}</nav>`;
+  const tabs = `<nav class="page-tabs" aria-label="學習">${chip(learnHref(d, v, level, "daily", order), "今日詞彙", tab === "daily")}${chip(
+    learnHref(d, v, level, "words", order),
+    "詞彙",
+    tab === "words",
+  )}${chip(learnHref(d, v, level, "progress", order), "進度", progress)}</nav>`;
   let body: string;
-  if (progress) body = progressHtml(d, v, place, keys, byUses);
+  if (progress) body = progressHtml(d, v, place, keys, order);
+  else if (tab === "daily") body = `<div class="daily-box"></div>`;
   else {
     const log = loadLog();
     // Without uses.json (offline, not downloaded): in code order, said so.
@@ -195,35 +236,46 @@ export async function renderLearn(d: number | undefined, v: number, level: numbe
       extra: (key) => `<span class="lrn">${checkButton(place, key)}</span>`,
       heard: (key) => countOf(log, place, key, "listen"),
       uses,
+      categoryOrder: order === "units" ? LEARN_UNITS : undefined,
     });
     const done = learnedCount(log, place, keys.get(level) ?? []);
-    const order = orderPicker([
-      [learnHref(d, v, level), "依編號", "依詞表的分類和編號", !byUses],
-      [learnHref(d, v, level, false, true), "依例句次數", `依${dialectName(d)}的例句用到幾句，常用的在前`, byUses],
+    const picker = orderPicker([
+      [learnHref(d, v, level, "words"), "推薦學習順序", "依推薦的單元順序（代詞、社會關係、數詞量詞…），單元內依編號", order === "units"],
+      [learnHref(d, v, level, "words", "code"), "依編號", "依詞表的分類和編號", order === "code"],
+      [learnHref(d, v, level, "words", "uses"), "依例句次數", `依${dialectName(d)}的例句用到幾句，常用的在前`, byUses],
     ]);
     const orderNote = byUses
       ? uses
-        ? `<p class="note">依 ${idx.year} 年度${esc(dialectName(d))}的例句裡用到幾句排列（例句斷詞後連到這個詞條的句數，含它自己的例句），句數相同的依編號。</p>`
-        : `<p class="note">例句次數的資料載入失敗，依編號排列。</p>`
+        ? infoTip(`依 ${idx.year} 年度${esc(dialectName(d))}的例句裡用到幾句排列（例句斷詞後連到這個詞條的句數，含它自己的例句），句數相同的依編號。`, "排列的說明")
+        : infoTip("例句次數的資料載入失敗，依推薦學習順序排列。", "排列的說明")
       : "";
-    const print = sections.length ? printButton(d, `${idx.year} 年度 ${idx.levels[level] ?? ""}・${name}詞表${uses ? "（依例句次數）" : ""}`) : "";
+    const print = sections.length ? printButton(d, `${idx.year} 年度 ${idx.levels[level] ?? ""}・${name}詞表${uses ? "（依例句次數）" : ""}`, level) : "";
     body = `<div class="lv-bar">
-        <nav class="chips small lv-row" aria-label="級別">${levelGroup(levels.map((l) => chip(learnHref(d, v, l, false, byUses), LEVEL_SHORT[l]!, l === level, idx.levels[l])))}</nav>
-        <div class="bar-tools">${order}${print}</div>
+        <div class="bar-tools">${picker}${print}</div>
       </div>
-      <p class="status">${idx.year} 年度${esc(idx.levels[level] ?? "")}・${n} 個詞條<span class="lv-learned">・學過 <span class="lv-done">${done}</span></span></p>
-      ${orderNote}
+      <p class="status">${idx.year} 年度${esc(idx.levels[level] ?? "")}・${n} 個詞條<span class="lv-learned">・學過 <span class="lv-done">${done}</span></span>${orderNote}</p>
       ${printNote()}
       ${sections.join("") || `<p class="status">沒有這份詞表。</p>`}`;
   }
-  app().innerHTML = `<article class="lists learn${progress ? " progress" : ""}" data-place="${esc(place)}" data-lv="${level}">
-      <h1>學習・${esc(name)}</h1>
-      ${places}
-      <section class="lsum" aria-label="學習進度">${summaryHtml(place, [...keys.values()].flat())}</section>
+  // Where and which level, seldom changed: behind a button by the title, with 學習模式.
+  const levelChips = progress
+    ? ""
+    : `<p class="filter-label">級別${tab === "daily" ? "（今日詞彙的新詞從這一級挑）" : ""}</p><nav class="chips small lv-row" aria-label="級別">${levelGroup(
+        levels.map((l) => chip(learnHref(d, v, l, tab, order), LEVEL_SHORT[l]!, l === level, idx.levels[l])),
+      )}</nav>`;
+  const panel = `<div class="learn-panel" id="learn-panel" hidden>
+      <p class="filter-label">腔調、地方</p>${places}
+      ${levelChips}
+    </div>`;
+  app().innerHTML = `<article class="lists learn${progress ? " progress" : tab === "daily" ? " daily" : ""}" data-place="${esc(place)}" data-learn-place="${esc(place)}" data-lv="${level}">
+      <div class="learn-title"><h1><span class="ln">${esc(idx.levels[level] ?? "")}${esc(name)}</span></h1><div class="learn-tools">${learnModeSwitch()}<button type="button" class="learn-set" aria-expanded="false" aria-controls="learn-panel" title="換腔調、地方、級別" aria-label="換腔調、地方、級別">${BOOK}</button></div></div>
+      ${panel}
+      <section class="lsum" aria-label="學習進度">${summaryHtml(place, keys, level)}</section>
       ${tabs}
       ${body}
     </article>`;
-  markLearned();
+  markLearned(app());
+  wirePanel();
   // Opened from 學習 in the header: as it was left.
   if (resume?.href === here()) history.replaceState({ ...(history.state as object | null), view: { y: resume.y, open: resume.open } }, "");
   resume = undefined;
@@ -233,8 +285,13 @@ export async function renderLearn(d: number | undefined, v: number, level: numbe
       ?.addEventListener("click", () => {
         if (!confirm(`清除${name}的所有學習紀錄？`)) return;
         clearPlace(place);
-        navigate(learnHref(d, v, level, true, byUses), true);
+        navigate(learnHref(d, v, level, "progress", order), true);
       });
+    await showView();
+    return keepView();
+  }
+  if (tab === "daily") {
+    drawDaily(app().querySelector<HTMLElement>(".daily-box")!, { d, v, place, level }, undefined, keepSoon);
     await showView();
     return keepView();
   }
@@ -249,23 +306,18 @@ function keepView() {
   saveView({ href: shown.href, open, y: Math.round(window.scrollY) });
 }
 
-/** Entries listened to or liked marked as such. */
-function markLearned(root: ParentNode = app()) {
-  if (!shown) return;
-  const log = loadLog()[shown.place] ?? {};
-  root.querySelectorAll<HTMLElement>(".learn li[data-k]").forEach((li) => {
-    li.classList.toggle("learned", isLearned(log[li.dataset.k!]));
-  });
-}
+/** The place of the list entry `li` is on (data-learn-place: the 學習 page, the home page's 今日詞彙). */
+const placeOf = (li: HTMLElement) => li.closest<HTMLElement>("[data-learn-place]")?.dataset.learnPlace;
 
-/** After an action on entry `li`: its counts, the summary and the level's count redrawn. */
+/** After an action on entry `li`: its counts, and on the 學習 page the summary and the level's count, redrawn. */
 function redraw(li: HTMLElement) {
-  if (!shown) return;
+  const place = placeOf(li);
+  if (!place) return;
   const key = li.dataset.k!;
   const slot = li.querySelector<HTMLElement>(".lrn");
-  if (slot) slot.innerHTML = checkButton(shown.place, key);
+  if (slot) slot.innerHTML = checkButton(place, key);
   // How often it was listened to, in its ▶.
-  const heard = countOf(loadLog(), shown.place, key, "listen");
+  const heard = countOf(loadLog(), place, key, "listen");
   li.dataset.heard = String(heard);
   const play = li.querySelector<HTMLElement>(".lplay button.play");
   if (play && heard) {
@@ -275,8 +327,9 @@ function redraw(li: HTMLElement) {
     n.textContent = String(heard);
   }
   markLearned(li.parentElement ?? app());
+  if (!shown || shown.place !== place) return;
   const sum = app().querySelector<HTMLElement>(".lsum");
-  if (sum) sum.innerHTML = summaryHtml(shown.place, [...shown.keys.values()].flat());
+  if (sum) sum.innerHTML = summaryHtml(shown.place, shown.keys, shown.level);
   const lv = Number(app().querySelector<HTMLElement>("article.learn")?.dataset.lv);
   const done = app().querySelector<HTMLElement>(".lv-done");
   if (done) done.textContent = String(learnedCount(loadLog(), shown.place, shown.keys.get(lv) ?? []));
@@ -284,8 +337,9 @@ function redraw(li: HTMLElement) {
 
 /** Action `a` on the entry of `li`: counted unless a check just done (COOLDOWN), else its button says so a moment. */
 function act(li: HTMLElement, a: Action, button?: HTMLElement) {
-  if (!shown) return;
-  if (record(shown.place, li.dataset.k!, a)) return redraw(li);
+  const place = placeOf(li);
+  if (!place) return;
+  if (record(place, li.dataset.k!, a)) return redraw(li);
   if (!button) return;
   button.classList.add("cool");
   button.title = `${cooldownText()}內已打過勾，不重複計算`;
@@ -307,13 +361,20 @@ export function setupLearn() {
     const t = ev.target as Element;
     // Before a link leaves the page.
     if (t.closest?.("a[href]")) keepView();
-    const li = t.closest<HTMLElement>("article.learn li[data-k]");
+    const li = t.closest<HTMLElement>("[data-learn-place] li[data-k]");
     const check = li && t.closest<HTMLElement>("button.check");
     if (li && check) act(li, "check", check);
   }, true);
+  // 學習模式's switch (learnModeSwitch), wherever it is
+  document.addEventListener("change", (ev) => {
+    const t = ev.target as HTMLInputElement;
+    if (t.classList?.contains("learn-mode-input")) saveLearnMode(t.checked);
+  });
   document.addEventListener(PLAYED, (ev) => {
-    const li = (ev.target as Element).closest<HTMLElement>("article.learn li[data-k]");
-    if (li && (ev.target as Element).closest(".lplay")) act(li, "listen");
+    const t = ev.target as Element;
+    const li = t.closest<HTMLElement>("[data-learn-place] li[data-k]");
+    // the word's own ▶, or 今日詞彙's 全部播放 come to it (site/audio.ts plays its words' ▶ one by one)
+    if (li && t.closest(".lplay")) act(li, "listen");
   });
   // 排列's dropdown: opened and closed from its button, closed on Escape or a click elsewhere.
   const menuOpen = (open: boolean) => {

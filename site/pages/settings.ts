@@ -26,9 +26,9 @@ import {
   type PlayPrefs,
 } from "../prefs.ts";
 import { learnHref } from "../route.ts";
-import { app, placeButtons, placeOfButton } from "../ui.ts";
+import { app, infoTip, placeButtons, placeOfButton } from "../ui.ts";
 import { showView } from "../views.ts";
-import { placeName } from "./learn.ts";
+import { learnModeSwitch, placeName } from "./learn.ts";
 
 /** The places with a 學習 record: [key, name, entries learned], in the order of the places. */
 function learnedPlaces(): [string, string, number][] {
@@ -60,7 +60,8 @@ function learnHtml(): string {
         .map(([key, name, n]) => `<li><span>${esc(name)}</span><span class="n">學過 ${n} 個詞條</span><button type="button" class="clear-place" data-place="${esc(key)}" data-name="${esc(name)}">清除</button></li>`)
         .join("")}</ul>`
     : `<p class="note">還沒有學習紀錄。</p>`;
-  return `<p>${at ? `正在學：<a href="${learnHref(saved![0], saved![1])}">${esc(at)}</a>，在<a href="${learnHref(saved![0], saved![1])}">學習頁</a>上方換地方。` : `還沒有選地方，到<a href="${learnHref()}">學習頁</a>選一個。`}</p>
+  return `<p>${at ? `正在學：<a href="${learnHref(saved![0], saved![1])}">${esc(at)}</a>，在<a href="${learnHref(saved![0], saved![1])}">學習頁</a>標題右側的按鈕換地方。` : `還沒有選地方，到<a href="${learnHref()}">學習頁</a>選一個。`}</p>
+    <div class="set-mode">${learnModeSwitch()}<span class="desc">開著時，首頁最上面列出${at ? esc(at) : "正在學的地方"}的今日詞彙</span></div>
     ${rows}`;
 }
 
@@ -91,8 +92,7 @@ export function renderSettings() {
   const n = dailyCount();
   app().innerHTML = `
     <article class="settings">
-      <h1>設定</h1>
-      <p class="note">這些設定只存在這個瀏覽器。</p>
+      <h1>設定${infoTip("這些設定只存在這個瀏覽器。", "設定的說明")}</h1>
       <section>
         <h2>讀音標示</h2>
         <p class="desc">拼音的聲調用調型符號或調值數字標示，以及是否標出連讀變調。各頁讀音旁的「聲調」選單也能切換。</p>

@@ -654,14 +654,15 @@ button[aria-selected="true"],
   white-space: nowrap;
 }
 
-.badge.lv0 { background: #e6f2fb; color: #1b4f72; }
-.badge.lv1 { background: #e8f5e9; color: #1e5e2a; }
-.badge.lv2 { background: #fff6dc; color: #6b4e00; }
-.badge.lv3 { background: #fdebdc; color: #7a3a0c; }
-.badge.lv4 { background: #f6e3ef; color: #6d1f4d; }
+/* the levels' colours: their badges, and 今日詞彙's 新詞 tag (site/pages/learn-daily.ts) */
+:is(.badge, .dtag).lv0 { background: #e6f2fb; color: #1b4f72; }
+:is(.badge, .dtag).lv1 { background: #e8f5e9; color: #1e5e2a; }
+:is(.badge, .dtag).lv2 { background: #fff6dc; color: #6b4e00; }
+:is(.badge, .dtag).lv3 { background: #fdebdc; color: #7a3a0c; }
+:is(.badge, .dtag).lv4 { background: #f6e3ef; color: #6d1f4d; }
 
 @media (prefers-color-scheme: dark) {
-  .badge[class*="lv"] { filter: brightness(0.8) saturate(1.2); }
+  :is(.badge, .dtag)[class*="lv"] { filter: brightness(0.8) saturate(1.2); }
 }
 
 /* ---------------------------------------------------------------- entry */
@@ -725,7 +726,6 @@ button[aria-selected="true"],
 .other-list .ex-src {
   margin-top: 0.1rem;
 }
-.other-ex .note,
 .ex-sec > p.note {
   margin: 0;
   font-size: 0.85rem;
@@ -2490,11 +2490,6 @@ a.fh {
 .wordtip .hw {
   font-size: 1.15rem;
 }
-/* A note (the ⓘ of the tone table): what it is on, then the text. */
-.wordtip .nt {
-  font-size: 0.8rem;
-  color: var(--muted);
-}
 /* Shown by a tap: it stays, with a link to the word's page. With a ▶, the pointer can go onto it too. */
 .wordtip.touch,
 .wordtip:has(button.play) {
@@ -3199,7 +3194,8 @@ sup.sd:not(.num) {
   color: var(--bg);
 }
 /* What the lists read where the book gives the dialect no such sound. */
-button.cnt.outside {
+button.cnt.outside,
+.cnt.outside.demo {
   border: 1px dashed var(--del);
   color: var(--del);
 }
@@ -3292,35 +3288,31 @@ button.cnt.outside {
   margin-left: 0.25rem;
   font-variant-numeric: tabular-nums;
 }
-/* ⓘ: a tone's note, on the card of site/wordtip.ts; easier to tap than it looks (::after). */
-.tnote {
+/* a tone's note: a small ⓘ by the value (on phones too, where the value goes under the mark),
+   easier to tap than it looks (::after) */
+.tonetab .tip {
+  margin-left: 0.15rem;
+}
+.tonetab .tip-btn {
   position: relative;
-  display: inline-block;
   width: 1.05rem;
   height: 1.05rem;
-  margin: 0 0 0 0.25rem;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: none;
-  color: var(--accent);
-  font: italic 600 0.7rem/0.95rem Georgia, serif;
-  text-align: center;
-  vertical-align: 0.1em;
-  cursor: help;
+  margin: 0;
 }
-button.tnote::after {
+.tonetab .tip-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.tonetab .tip-btn::after {
   content: "";
   position: absolute;
   inset: -0.45rem;
 }
-.tnote:hover,
-.tnote[aria-describedby] {
-  border-color: var(--accent);
-}
-.tnote.demo {
-  margin-left: 0;
-  cursor: default;
+/* a tone's note (an ⓘ, site/ui.ts infoTip): what it is on, then the note */
+.tip-body .tip-title {
+  display: block;
+  margin-bottom: 0.15rem;
+  font-weight: 600;
 }
 /* The counts of 表四: small pills under the tones. */
 .matrix.tonetab button.cnt {
@@ -3360,8 +3352,31 @@ button.tnote::after {
   white-space: normal;
   vertical-align: bottom;
 }
-.matrix.tcorr-tab td {
-  background: color-mix(in srgb, var(--accent) calc(var(--s, 0) * 55%), transparent);
+/* the few: a faint band in the flow, no colour in the tables */
+.matrix.tcorr-tab td,
+.matrix.tc-list button.tc-chip {
+  background: none;
+}
+.matrix.tcorr-tab td.k-one,
+.matrix.tc-list button.tc-chip.k-one {
+  background: var(--k-one);
+}
+.matrix.tcorr-tab td.k-split,
+.matrix.tc-list button.tc-chip.k-split {
+  background: var(--k-split);
+}
+.matrix.tcorr-tab td.k-shift,
+.matrix.tc-list button.tc-chip.k-shift {
+  background: var(--k-shift);
+}
+.matrix.tcorr-tab td.k-split:not(.none) button.cnt,
+.matrix.tc-list button.tc-chip.k-split {
+  color: var(--k-split-text);
+}
+/* the count in a coloured chip in the chip's ink, a little lighter */
+.matrix.tc-list button.tc-chip:is(.k-split, .k-shift) .n {
+  color: inherit;
+  opacity: 0.75;
 }
 .matrix.tcorr-tab td.none {
   background: none;
@@ -3393,10 +3408,7 @@ button.tnote::after {
   display: block;
   font-size: 0.75em;
 }
-.note .tone {
-  color: var(--fg);
-}
-/* The corner: 從 (rows) below, 對到 (columns) above. */
+/* The corner: 從 (rows) below, 到 (columns) above. */
 .tcorr-tab .corner {
   vertical-align: bottom;
   white-space: normal;
@@ -3432,9 +3444,15 @@ button.tnote::after {
 .snd-wrap .matrix thead th {
   background: var(--bg);
 }
-.phonology ol.note {
-  padding-left: 1.4rem;
-  margin: 0.4rem 0;
+.tip-body p,
+.tip-body ol {
+  margin: 0 0 0.4rem;
+}
+.tip-body > :last-child {
+  margin-bottom: 0;
+}
+.tip-body ol {
+  padding-left: 1.3rem;
 }
 .phonology h3 {
   font-size: 0.8rem;
@@ -3871,11 +3889,44 @@ button.play.before {
   background: var(--line);
   overflow: hidden;
 }
-.lbar span {
+.lbar > span {
   display: block;
   height: 100%;
   border-radius: inherit;
   background: var(--accent);
+}
+.learn .lsum-row + .lsum-row {
+  margin-top: 0.6rem;
+}
+/* all levels: a part each, a hairline between them; the level shown (the bar above) lighter */
+.lbar.lsegs {
+  display: flex;
+  gap: 2px;
+  height: 0.35rem;
+  background: none;
+}
+.lbar.lsegs > .lseg {
+  display: block;
+  flex-basis: 0;
+  min-width: 2px;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.lseg i {
+  display: block;
+  height: 100%;
+  background: color-mix(in srgb, var(--accent) 70%, var(--muted));
+}
+.lseg.cur i {
+  background: color-mix(in srgb, var(--accent) 40%, var(--card));
+}
+.lsum-others {
+  font-size: 0.8rem;
+}
+.lsum-others span {
+  white-space: nowrap;
 }
 /* Under an entry's ▶: its ✓ and how often it was checked. */
 .learn .wordlist .lrn {
@@ -3918,10 +3969,18 @@ button.check.on {
 button.check.cool {
   background: var(--accent-soft);
 }
-/* An entry listened to or checked: its code in the accent colour. */
+/* An entry listened to or checked: its code in the accent colour, lighter the longer ago it was
+   learned (--fresh, learn-daily.ts markLearned), and a bar of the same at its left. */
 .learn .wordlist li.learned > .code {
-  color: var(--accent);
+  color: color-mix(in srgb, var(--accent) calc(var(--fresh, 1) * 100%), var(--muted));
   font-weight: 600;
+}
+.learn .wordlist > li {
+  padding-left: 0.45rem;
+  border-left: 3px solid transparent;
+}
+.learn .wordlist > li.learned {
+  border-left-color: color-mix(in srgb, var(--accent) calc(var(--fresh, 1) * 100%), transparent);
 }
 /* 進度: each level's bar. */
 .lvprog {
@@ -4172,8 +4231,10 @@ button.check.cool {
     border-bottom: 0.6pt solid #b9d3c4;
   }
   @top-right {
-    /* The logo before the name: a copy of logo.svg 12px square, as content has no size of its own. */
-    content: url("/logo-print.svg") "\2009植碘 ciidien";
+    /* The logo before the name: a copy of logo.svg 12px square, as content has no size of its own.
+       Inlined by the build (a data: URL, under Vite's 4 KB): an image only the sheets use is fetched
+       once printing has begun, and Chrome prints without waiting for it. */
+    content: url("./logo-print.svg") "\2009植碘 ciidien";
     font-family: "Noto Sans TC", "Noto Sans CJK TC", "Source Han Sans TC", sans-serif;
     font-size: 8pt;
     color: #5d6b63;
@@ -4206,6 +4267,10 @@ button.check.cool {
     --accent-soft: #e4efe8;
     --hit: #fdeba8;
     --del: #c0392b;
+    /* a word's band, the line by its examples, the dashes between them */
+    --p-band: #eef4ef;
+    --p-rule: #9cc2ad;
+    --p-dash: #c9d8cf;
     color-scheme: light;
   }
   html {
@@ -4225,7 +4290,8 @@ button.check.cool {
   .lv-learned,
   .page-tabs,
   .other-ex,
-  .learn .note {
+  .learn-tools,
+  .learn-mode {
     display: none !important;
   }
   body {
@@ -4239,7 +4305,12 @@ button.check.cool {
     text-decoration: none;
   }
   /* The title block: a tinted band with a bar at its left; the count and the source note under it. */
+  .learn-title {
+    display: block;
+  }
   .lists h1 {
+    box-sizing: border-box;
+    width: 100%;
     margin: 0;
     padding: 3.5mm 5mm;
     border-left: 2.2mm solid var(--accent);
@@ -4262,6 +4333,15 @@ button.check.cool {
     border: 0;
     border-radius: 0;
     box-shadow: none;
+  }
+  /* A category of a word list (8 entries or more) starts a new page after another such; the first,
+     the short ones, and those after a short one follow on where there is room, the short ones not
+     split over two pages. */
+  .fold-card:has(> ol.wordlist > li:nth-child(8)) + .fold-card:has(> ol.wordlist > li:nth-child(8)) {
+    break-before: page;
+  }
+  .fold-card:has(> ol.wordlist):not(:has(> ol.wordlist > li:nth-child(8))) {
+    break-inside: avoid;
   }
   /* A category: a band in the accent colour, its count at the right. */
   .fold-card > summary,
@@ -4319,7 +4399,7 @@ button.check.cool {
     grid-column: 1 / -1;
     z-index: -1;
     border-radius: 1.2mm;
-    background: #eef4ef;
+    background: var(--p-band);
   }
   .wordlist li > .code,
   .wordlist li:has(> .lex) > .code,
@@ -4375,7 +4455,7 @@ button.check.cool {
     margin: 1.2mm 0 0;
     padding: 0 0 0 2.5mm;
     list-style: none;
-    border-left: 0.8pt solid #9cc2ad;
+    border-left: 0.8pt solid var(--p-rule);
     font-size: 8.5pt;
   }
   .wordlist .list-ex li {
@@ -4389,7 +4469,7 @@ button.check.cool {
   .wordlist .list-ex li + li {
     margin-top: 0.8mm;
     padding-top: 0.8mm;
-    border-top: 0.5pt dashed #c9d8cf;
+    border-top: 0.5pt dashed var(--p-dash);
   }
   .ex a.w {
     border-bottom: 0;
@@ -4457,4 +4537,741 @@ button.check.cool {
     color: var(--accent);
     font-weight: 600;
   }
+}
+/* 音韻對應 as a flow (site/tone-flow.ts): drawn at the width of its box, px for px. */
+.tc-flow {
+  margin: 0.6rem 0 0.2rem;
+}
+.tone-flow {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.tone-flow text {
+  fill: var(--fg);
+  font-size: 12px;
+}
+.tone-flow .start text,
+.tone-flow text.start {
+  text-anchor: start;
+}
+.tone-flow .end text,
+.tone-flow text.end {
+  text-anchor: end;
+}
+.tone-flow .tf-tone {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.tone-flow .tf-name {
+  font-size: 9px;
+  fill: var(--muted);
+}
+.tf-bar {
+  fill: var(--fg);
+}
+.tf-bar.out {
+  fill: var(--bg);
+  stroke: var(--fg);
+  stroke-width: 0.8;
+  stroke-dasharray: 2 1.5;
+}
+.tf-bar.other {
+  fill: var(--muted);
+}
+.tone-flow .tf-label.other .tf-tone {
+  fill: var(--muted);
+  font-weight: 400;
+}
+/* 韻母: a flow per group of codas, each under its name. */
+.tc-fgroup {
+  margin: 0.9rem 0 0;
+}
+.tc-fgroup + .tc-fgroup {
+  margin-top: 1.4rem;
+}
+.tc-fgroup figcaption {
+  margin: 0 0 0.3rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+/* 音韻對應 colours, the flow's bands and the tables' cells alike (tone-flow.ts bandKinds): grey the
+   same; warm a regular change; green a split; faint the few. Checked apart (OKLab ΔE ≥ 15, also under
+   protan/deutan) on both surfaces. */
+:root {
+  --k-warm: #c2622d;
+  --k-one: color-mix(in srgb, var(--muted) 22%, transparent);
+  --k-shift: color-mix(in srgb, var(--k-warm) 60%, transparent);
+  --k-split: color-mix(in srgb, var(--accent) 75%, transparent);
+  --k-few: color-mix(in srgb, var(--muted) 8%, transparent);
+  /* text on a split cell */
+  --k-split-text: var(--fg);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --k-warm: #e08a55;
+    --k-split-text: var(--bg);
+  }
+}
+.tf-band {
+  fill: var(--k-few);
+  cursor: pointer;
+  transition: opacity 0.12s;
+}
+.tf-band.k-one {
+  fill: var(--k-one);
+}
+.tf-band.k-shift {
+  fill: var(--k-shift);
+}
+.tf-band.k-split {
+  fill: var(--k-split);
+}
+/* one band pointed at or opened: the others fade, it keeps its colour and gets an edge */
+.tone-flow:has(.tf-band:hover) .tf-band:not(:hover),
+.tone-flow:has(.tf-band.on):not(:has(.tf-band:hover)) .tf-band:not(.on) {
+  opacity: 0.18;
+}
+.tf-band:hover,
+.tf-band.on {
+  stroke: var(--fg);
+  stroke-width: 0.8;
+  stroke-opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tf-band {
+    transition: none;
+  }
+}
+/* the colours' key, over the flow */
+.tf-legend {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.tf-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.tf-legend i {
+  width: 1.1rem;
+  height: 0.7rem;
+  border-radius: 2px;
+  background: var(--k-few);
+}
+.tf-legend .k-one i {
+  background: var(--k-one);
+}
+.tf-legend .k-shift i {
+  background: var(--k-shift);
+}
+.tf-legend .k-split i {
+  background: var(--k-split);
+}
+.tf-legend :is(.k-one, .k-few) i {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+/* 聲母、韻母對應: a row per sound, its sounds at the other place as counts, shaded by share. */
+.tc-only {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  min-height: 44px;
+}
+.tc-only[hidden] {
+  display: none;
+}
+.matrix.tc-list {
+  width: 100%;
+  table-layout: fixed;
+}
+.matrix.tc-list thead th:first-child,
+.matrix.tc-list th[scope="row"] {
+  text-align: left;
+  white-space: nowrap;
+  width: 6.5em;
+}
+.matrix.tc-list thead th + th {
+  text-align: left;
+}
+.matrix.tc-list td {
+  text-align: left;
+  white-space: normal;
+}
+.matrix.tc-list button.tc-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  margin: 0.15rem 0.3rem 0.15rem 0;
+  padding: 0 0.45rem;
+  min-height: 2rem;
+  border-radius: 6px;
+  color: var(--fg);
+}
+.matrix.tc-list button.tc-chip.same {
+  border: 1px dashed var(--muted);
+}
+.matrix.tc-list button.tc-chip .n {
+  font-size: 0.75em;
+  color: var(--muted);
+}
+.matrix.tc-list button.tc-chip[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--bg);
+}
+.matrix.tc-list button.tc-chip[aria-expanded="true"] .n {
+  color: inherit;
+}
+.matrix.tc-list button.tc-more {
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  padding: 0 0.3rem;
+  min-height: 2rem;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.matrix.tc-list th[scope="row"] .tcat {
+  margin-left: 0.35em;
+  font-size: 0.8em;
+}
+/* 音韻對應: 從 over the flow's left, 到 over its right, a dropdown each. */
+/* They stay under the page header while the flow and the table scroll by; a line under them then
+   (browsers with scroll-state queries). */
+.tc-ends {
+  position: sticky;
+  top: var(--header-h, 0px);
+  z-index: 4;
+  margin-top: 0.3rem;
+  background: var(--bg);
+  container-type: scroll-state;
+}
+.tc-ends-in {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+}
+@container scroll-state(stuck: top) {
+  .tc-ends-in {
+    box-shadow: 0 1px var(--line);
+  }
+}
+/* the tone table's head goes under them, not under the header */
+.tcorr .snd-wrap .matrix thead {
+  top: calc(var(--header-h, 0px) + var(--tc-ends-h, 0px));
+}
+/* 從／到 inside the pill, as a prefix; the chevron drawn by the pill (a mask in the muted colour),
+   so it is the same with or without a picker of the browser's own. */
+.tc-end {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding-left: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: 0.85rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tc-end:hover {
+  border-color: var(--muted);
+}
+.tc-end:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.tc-end::after {
+  content: "";
+  position: absolute;
+  right: 0.85rem;
+  top: 50%;
+  width: 10px;
+  height: 6px;
+  margin-top: -3px;
+  background: var(--muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  pointer-events: none;
+}
+.tc-end select {
+  appearance: none;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--fg);
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  min-height: 38px;
+  padding: 0 2.1rem 0 0.4rem;
+  cursor: pointer;
+}
+.tc-end select:focus-visible {
+  outline: none;
+}
+/* Where the browser lets the open list be styled too (Chromium's customizable select). */
+@supports (appearance: base-select) {
+  .tc-end select,
+  .tc-end select::picker(select) {
+    appearance: base-select;
+  }
+  .tc-end select {
+    display: inline-flex;
+    align-items: center;
+  }
+  .tc-end select::picker-icon {
+    display: none;
+  }
+  .tc-end select::picker(select) {
+    margin-top: 0.35rem;
+    padding: 0.3rem;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--fg);
+    box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+    max-height: 70vh;
+  }
+  .tc-end option {
+    min-height: 40px;
+    padding: 0 0.8rem 0 0.5rem;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    font-weight: 400;
+    color: var(--fg);
+    gap: 0.4rem;
+  }
+  .tc-end option::checkmark {
+    color: var(--accent);
+  }
+  .tc-end option:hover,
+  .tc-end option:focus-visible {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    outline: none;
+  }
+  .tc-end option:checked {
+    font-weight: 600;
+  }
+  /* a dialect with varieties: its name small over them; a rule (hr) between dialects */
+  .tc-end optgroup {
+    padding: 0.35rem 0 0 0.3rem;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .tc-end optgroup option {
+    margin-left: -0.3rem;
+  }
+  .tc-end select hr {
+    margin: 0.2rem 0.3rem;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
+/* 學習: where and which level behind a button by the title (site/pages/learn.ts wirePanel). */
+.learn-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.learn-title h1 {
+  margin: 0;
+}
+.learn-title .ln {
+  white-space: nowrap;
+}
+@media (max-width: 30rem) {
+  .learn-title h1 {
+    font-size: 1.3rem;
+  }
+}
+.learn-set {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--fg);
+  cursor: pointer;
+}
+.learn-set svg {
+  width: 22px;
+  height: 22px;
+  fill: var(--card);
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.learn-set[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.learn-panel {
+  margin-top: 0.6rem;
+  padding: 0.6rem 0.8rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.learn-panel[hidden] {
+  display: none;
+}
+.learn-panel .filter-label {
+  margin: 0.4rem 0 0.25rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.learn-panel .lv-row {
+  margin: 0;
+}
+/* by the title: 學習模式 as a switch, then the panel's button */
+.learn-tools {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+/* 學習模式's switch (learnModeSwitch): by the 學習 page's title, in the home page's box, in 設定 */
+.learn-mode {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.learn-mode:has(input:checked) {
+  color: var(--accent);
+}
+input[role="switch"] {
+  appearance: none;
+  position: relative;
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 1.3rem;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 25%, var(--card));
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+input[role="switch"]::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0.15rem;
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  transform: translateY(-50%);
+  transition: transform 0.15s;
+}
+input[role="switch"]:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+input[role="switch"]:checked::before {
+  transform: translate(0.95rem, -50%);
+}
+input[role="switch"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* infoTip (site/ui.ts): a note behind an ⓘ, in a bubble placed by setupTips (fixed, inside the window). */
+.tip {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 0.3rem;
+  line-height: 0;
+}
+.tip-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tip-btn svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+.tip-btn:hover,
+.tip.open .tip-btn {
+  color: var(--accent);
+}
+/* a label as the button (labelTip): as the text around it, a dotted line under it */
+.tip.tip-lab {
+  margin: 0;
+  line-height: inherit;
+}
+.tip-lab .tip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0.15rem 0;
+  border-radius: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--muted);
+}
+.tip-btn:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.tip-body {
+  display: none;
+  position: fixed;
+  z-index: 30;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+  color: var(--fg);
+  font-size: 0.85rem;
+  font-weight: 400;
+  line-height: 1.6;
+  text-align: left;
+  white-space: normal;
+}
+.tip.open .tip-body {
+  display: block;
+}
+/* Phones: a sheet up from the bottom of the screen, as the word card (.wordtip) */
+@media (max-width: 40rem) {
+  .tip-body {
+    left: 0 !important;
+    right: 0;
+    top: auto !important;
+    bottom: 0;
+    width: auto !important;
+    max-height: calc(100dvh - var(--header-h, 0px) - 1rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem 1.1rem calc(var(--bottom-bar, 0px) + 1.5rem + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 1rem 1rem 0 0;
+    box-shadow: 0 -6px 24px rgb(0 0 0 / 0.16);
+    font-size: 0.95rem;
+    animation: sheet-up 0.22s ease-out;
+  }
+  body.bar-away .tip-body {
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tip-body {
+      animation: none;
+    }
+  }
+}
+@media (hover: hover) {
+  .tip:hover .tip-body {
+    display: block;
+  }
+  /* the gap from the button to the bubble still the tip's, for the pointer on its way */
+  .tip-body::before {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+    z-index: -1;
+  }
+}
+@media print {
+  .tip {
+    display: none;
+  }
+}
+
+/* 今日詞彙 (site/pages/learn-daily.ts): the count and page size, the pager with the ▶ of the page, the
+   words as on the 詞彙 tab, each tagged new, due or learned. */
+.daily-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem 0.6rem;
+  margin-top: 0.6rem;
+}
+.daily-head .status {
+  margin: 0;
+}
+.daily-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.daily-size select {
+  font: inherit;
+  color: var(--fg);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  min-height: 36px;
+  padding: 0 0.6rem;
+}
+/* the pager and 全部播放 stay under the page header while the words scroll by; a line under them then */
+.daily-bar {
+  position: sticky;
+  top: var(--header-h, 0px);
+  z-index: 4;
+  margin-top: 0.5rem;
+  background: var(--bg);
+  container-type: scroll-state;
+}
+.daily-bar-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0;
+}
+@container scroll-state(stuck: top) {
+  .daily-bar-in {
+    box-shadow: 0 1px var(--line);
+  }
+}
+.daily-all-slot {
+  margin-left: auto;
+}
+.dpager {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.dpager {
+  white-space: nowrap;
+}
+.dpager button {
+  font: inherit;
+  min-height: 40px;
+  padding: 0 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--fg);
+  cursor: pointer;
+}
+.dpager button:disabled {
+  color: var(--muted);
+  opacity: 0.5;
+  cursor: default;
+}
+.daily-list {
+  margin-top: 0.5rem;
+}
+.dtag {
+  display: inline-block;
+  margin-right: 0.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  vertical-align: 0.1em;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
+}
+/* 新詞 without a level: the accent (with one, the level's colour above wins) */
+:where(.dtag.t0) {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.dtag.t1 {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+/* 學習模式's 今日詞彙 on the home page: in a box, 學習模式's switch at its top right */
+.home-learn {
+  margin: 0.8rem 0;
+  padding: 0.2rem 0.9rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.home-learn .daily-bar {
+  background: var(--card);
+}
+.home-learn.off {
+  padding-bottom: 0.2rem;
+}
+.home-learn.off h2 {
+  border-bottom: 0;
+}
+.home-learn h2 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.6rem;
+}
+.home-learn h2 .daily-scope {
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.home-learn h2 .learn-mode {
+  margin-left: auto;
+  align-self: center;
+  font-weight: 400;
+}
+/* 設定: the switch, what it does after it */
+.set-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.8rem;
+  min-height: 44px;
+}
+.set-mode .desc {
+  margin: 0;
 }

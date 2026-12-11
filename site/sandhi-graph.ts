@@ -76,7 +76,7 @@ const LINE = 12;
 const SIDE = 6;
 
 /** 「vˊ 24」 in the diagram, the 調值 underlined where the book does (toneValueHtml); one no tone of the system has, the number alone. */
-const toneSvg = (sys: ToneSystem, { value, checked }: { value: string; checked: boolean }) =>
+export const toneSvg = (sys: ToneSystem, { value, checked }: { value: string; checked: boolean }) =>
   `${isTone(sys, value, checked) ? `${rhyme(checked)}${esc(markOf(sys, value, checked))}` : ""}<tspan dx="${isTone(sys, value, checked) ? 1.5 : 0}"${sys.underline && checked ? ` text-decoration="underline"` : ""}>${value}</tspan>`;
 
 /** The lines of an arrow's label: the tones after, 「任何」, or the one tone it is not (「vˇ 11」「以外」). */

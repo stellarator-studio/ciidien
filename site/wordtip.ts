@@ -6,8 +6,7 @@
  * second tap on the word opens the page, a tap elsewhere closes it. Where places read the example
  * otherwise (`.pd[data-said]`), the card says what each reads there, also for text no word covers.
  * A word with a recording has a ▶ before each reading on its card (filled in once the word's entries
- * are loaded); with a mouse the card stays while the pointer moves onto it, to press it. A note's button (`button[data-note]`, the ⓘ of the tone table) shows its note on the same card; a
- * second tap closes it. On phones the card is a sheet up from the bottom of the screen, under the
+ * are loaded); with a mouse the card stays while the pointer moves onto it, to press it. On phones the card is a sheet up from the bottom of the screen, under the
  * floating search box.
  */
 import { playButton, wordClips } from "./audio.ts";
@@ -66,9 +65,6 @@ function saidHtml(el: HTMLElement): string {
     .join("")}</div>`;
 }
 
-/** The card's content for a note's button. */
-const noteHtml = (b: HTMLElement) => `<div class="cand"><span class="nt">${esc(b.dataset.title ?? "")}</span><p>${esc(b.dataset.note!)}</p></div>`;
-
 /** Phones: the card is a sheet up from the bottom of the screen (style.css). */
 const PHONE = matchMedia("(max-width: 40rem)");
 
@@ -96,9 +92,7 @@ export function setupWordTips() {
   };
   const show = (a: HTMLElement, touch = false) => {
     const ds = new Set(a.dataset.ds ? a.dataset.ds.split(",").map(Number) : []);
-    tip.innerHTML = a.dataset.note
-      ? noteHtml(a)
-      : a.dataset.w
+    tip.innerHTML = a.dataset.w
         ? tipHtml(Number(a.dataset.w), ds, touch ? (a.getAttribute("href") ?? undefined) : undefined) + saidHtml(a)
         : saidHtml(a);
     if (!tip.innerHTML) return;
@@ -134,14 +128,14 @@ export function setupWordTips() {
   };
   // A word, else a part places read otherwise that no word covers.
   const wordOf = (t: EventTarget | null) =>
-    t instanceof Element ? (t.closest<HTMLElement>("a.w[data-w], button[data-note]") ?? t.closest<HTMLElement>(".pd[data-said]")) : null;
+    t instanceof Element ? (t.closest<HTMLElement>("a.w[data-w]") ?? t.closest<HTMLElement>(".pd[data-said]")) : null;
   const showSoon = (a: HTMLElement) => {
     if (a === at) return;
     hide();
     timer = window.setTimeout(() => show(a), SHOW_DELAY);
   };
 
-  // Mouse: over the word or the note's button.
+  // Mouse: over the word.
   document.addEventListener("pointerover", (ev) => {
     const a = wordOf(ev.target);
     if (a && ev.pointerType === "mouse") showSoon(a);
@@ -166,19 +160,12 @@ export function setupWordTips() {
   });
   document.addEventListener("click", (ev) => {
     const a = wordOf(ev.target);
-    if (performance.now() - touchAt > TAP_FOCUS) {
-      // A click on a note's button (mouse, Enter) shows it at once.
-      if (a?.dataset.note && a !== at) {
-        hide();
-        show(a);
-      }
-      return;
-    }
+    if (performance.now() - touchAt > TAP_FOCUS) return;
     if (a && a !== at) {
       ev.preventDefault();
       hide();
       show(a, true);
-    } else if (a?.dataset.note || (!a && !tip.contains(ev.target as Node))) hide();
+    } else if (!a && !tip.contains(ev.target as Node)) hide();
   });
   // Keyboard: while the word has the focus (not the focus a tap gives).
   document.addEventListener("focusin", (ev) => {

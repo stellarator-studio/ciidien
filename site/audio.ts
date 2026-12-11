@@ -88,6 +88,14 @@ export const playButton = (clips: Clip[], label: string, cls = "", text = "") =>
     ? `<button type="button" class="play${cls ? ` ${cls}` : ""}${text ? " lab" : ""}" data-clips="${esc(JSON.stringify(clips.map((c) => c.url)))}" title="${esc(label)}" aria-label="${esc(label)}">${ICON}${text ? `<span>${esc(text)}</span>` : ""}</button>`
     : "";
 
+/**
+ * A ▶ that plays other ▶ buttons one after another, as if each were clicked when the one before had
+ * finished: those matching `selector` inside its closest `[data-seq-root]`. Each is marked playing and
+ * sends PLAYED in its turn; 播放 counts for each, and 重複到按停 goes round them all.
+ */
+export const playAllButton = (selector: string, label: string, cls: string, text: string) =>
+  `<button type="button" class="play lab ${cls}" data-seq="${esc(selector)}" title="${esc(label)}" aria-label="${esc(label)}">${ICON}<span>${esc(text)}</span></button>`;
+
 /** Sent on a ▶ button (bubbling) when its clips have all played through, not stopped. */
 export const PLAYED = "ciidien:played";
 
@@ -100,13 +108,53 @@ let prefs: PlayPrefs = playPrefs();
 /** Times through still to start after this one (Infinity: until stopped). */
 let again = 0;
 let pauseTimer: number | undefined;
+/** A 全部播放 playing (playAllButton): it, and the ▶ buttons after `current` still to play. */
+let seqButton: HTMLButtonElement | undefined;
+let seqAll: HTMLButtonElement[] = [];
+let seqLeft: HTMLButtonElement[] = [];
+
+/** A 全部播放's words: 「停止播放」 while it plays, its own again after. */
+function seqLabel(b: HTMLButtonElement, playing: boolean) {
+  const span = b.querySelector("span");
+  if (!span) return;
+  b.dataset.text ??= span.textContent ?? "";
+  b.dataset.label ??= b.ariaLabel ?? "";
+  span.textContent = playing ? "停止播放" : b.dataset.text;
+  b.title = b.ariaLabel = playing ? "停止播放" : b.dataset.label;
+}
 
 function stop() {
   clearTimeout(pauseTimer);
   player?.pause();
   current?.classList.remove("playing");
-  current = undefined;
+  if (seqButton) {
+    seqButton.classList.remove("playing");
+    seqLabel(seqButton, false);
+  }
+  current = seqButton = undefined;
+  seqAll = seqLeft = [];
   queue = [];
+}
+
+/** `b`'s clips from the first, as many times through as 播放 says (once each round of a 全部播放 played until stopped). */
+function start(b: HTMLButtonElement) {
+  current = b;
+  b.classList.add("playing");
+  again = prefs.times ? prefs.times - 1 : seqButton ? 0 : Infinity;
+  clips = JSON.parse(b.dataset.clips ?? "[]") as string[];
+  queue = [...clips];
+}
+
+/** A 全部播放's next ▶ (round again when played until stopped), true; or false at the end. */
+function seqNext(): boolean {
+  if (!seqButton) return false;
+  if (!seqLeft.length && !prefs.times) seqLeft = [...seqAll];
+  const b = seqLeft.shift();
+  if (!b || !b.isConnected) return false;
+  current?.classList.remove("playing");
+  start(b);
+  b.closest("li")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  return true;
 }
 
 function next() {
@@ -123,20 +171,26 @@ function next() {
 
 /** Longest pause after a clip for 跟讀 (s). */
 const MAX_PAUSE = 10;
+/** The silence between two words of a 全部播放 (s), or the 跟讀 pause if longer. */
+const WORD_GAP = 1.2;
 
 /**
  * A clip played through: the next one, after a pause as long as it when 跟讀 is on; at the end of the
  * clips, PLAYED, and the clips again while times through are left.
  */
 function ended() {
+  let gap = 0;
   if (!queue.length) {
     current?.dispatchEvent(new Event(PLAYED, { bubbles: true }));
-    if (again-- <= 0 || !current) return stop();
-    queue = [...clips];
+    if (!current) return stop();
+    if (again-- > 0) queue = [...clips];
+    else if (seqNext()) gap = WORD_GAP;
+    else return stop();
   }
-  if (!prefs.pause) return next();
-  const seconds = Number.isFinite(player!.duration) ? player!.duration / prefs.rate : 1;
-  pauseTimer = window.setTimeout(next, Math.min(seconds, MAX_PAUSE) * 1000);
+  const pause = prefs.pause ? Math.min(Number.isFinite(player!.duration) ? player!.duration / prefs.rate : 1, MAX_PAUSE) : 0;
+  const wait = Math.max(gap, pause);
+  if (!wait) return next();
+  pauseTimer = window.setTimeout(next, wait * 1000);
 }
 
 /** The button's clip did not load (no network, or not on the audio site). */
@@ -155,7 +209,7 @@ export function setupAudio() {
     const b = (ev.target as Element).closest<HTMLButtonElement>("button.play");
     if (!b) return;
     ev.preventDefault();
-    const same = b === current;
+    const same = b === current || b === seqButton;
     stop();
     if (same) return;
     if (!player) {
@@ -164,12 +218,18 @@ export function setupAudio() {
       player.addEventListener("ended", ended);
       player.addEventListener("error", failed);
     }
-    current = b;
-    b.classList.add("playing");
     prefs = playPrefs();
-    again = prefs.times ? prefs.times - 1 : Infinity;
-    clips = JSON.parse(b.dataset.clips ?? "[]") as string[];
-    queue = [...clips];
+    if (b.dataset.seq !== undefined) {
+      const root = b.closest("[data-seq-root]") ?? document;
+      seqAll = [...root.querySelectorAll<HTMLButtonElement>(b.dataset.seq)].filter((x) => x !== b && !x.disabled);
+      if (!seqAll.length) return;
+      seqButton = b;
+      b.classList.add("playing");
+      seqLabel(b, true);
+      seqLeft = seqAll.slice(1);
+      start(seqAll[0]!);
+      seqAll[0]!.closest("li")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    } else start(b);
     next();
   });
 }

@@ -14,7 +14,7 @@ import { dialectChip, esc } from "../html.ts";
 import { pinyinSpan } from "../pinyin.ts";
 import { hanziHref, provisionalHref, unicodeHref, variantsHref } from "../route.ts";
 import { charHref } from "../sounds.ts";
-import { app, chip, levelBadge, loadForPage, wordLink } from "../ui.ts";
+import { app, chip, infoTip, levelBadge, loadForPage, wordLink } from "../ui.ts";
 import { showView } from "../views.ts";
 import { codeHtml } from "./changes.ts";
 import { FIELD_NAME } from "./errata.ts";
@@ -149,17 +149,13 @@ export async function renderUnicode() {
         <li><span class="cnt by-site">12</span><span><b>本站修正</b>：那一年度的原檔還是這個字元，本站換成漢字</span></li>
         <li><span class="cnt">12</span><span><b>原檔改正</b>：前一版還是這個字元，那一年度的原檔自己改好了</span></li>
       </ul>
-      <h2>造字</h2>
-      <p class="note">造字用的是 Unicode 的私用區，碼位代表什麼字由各人電腦裡的字型決定，沒有那套字型就顯示成空白或別的字。本站對照其他年度、其他腔的同一詞條，改成 Unicode 已經收錄的漢字；「刪除」是詞目或例句多出的造字。</p>
+      <h2>造字${infoTip(`造字用的是 Unicode 的私用區，碼位代表什麼字由各人電腦裡的字型決定，沒有那套字型就顯示成空白或別的字。本站對照其他年度、其他腔的同一詞條，改成 Unicode 已經收錄的漢字；「刪除」是詞目或例句多出的造字。`, "造字的說明")}</h2>
       ${table(0, "造字")}
-      <h2>相容漢字</h2>
-      <p class="note">相容漢字是為了和舊編碼互相轉換而重複收錄的字，字形和一般的漢字相同，碼位不同，不改會搜尋不到。</p>
+      <h2>相容漢字${infoTip("相容漢字是為了和舊編碼互相轉換而重複收錄的字，字形和一般的漢字相同，碼位不同，不改會搜尋不到。", "相容漢字的說明")}</h2>
       ${table(1, "相容漢字")}
-      <h2>注音符號</h2>
-      <p class="note">該寫漢字的地方，原始檔用了字形相近的注音符號，本站改成漢字。</p>
+      <h2>注音符號${infoTip("該寫漢字的地方，原始檔用了字形相近的注音符號，本站改成漢字。", "注音符號的說明")}</h2>
       ${table(BOPOMOFO, "注音符號")}
-      <h2>形近字</h2>
-      <p class="note">字形幾乎相同、其實是兩個字，原始檔選錯了碼位。除了勘誤表列出的，這一類本站照原檔保留：虛線框是那一年度的原檔還沒改的字數。</p>
+      <h2>形近字${infoTip("字形幾乎相同、其實是兩個字，原始檔選錯了碼位。除了勘誤表列出的，這一類本站照原檔保留：虛線框是那一年度的原檔還沒改的字數。", "形近字的說明")}</h2>
       ${table(LOOKALIKE, "形近字")}
       ${cardHtml("修正的詞條")}
     </article>`;

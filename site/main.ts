@@ -21,7 +21,7 @@ import { setupToneControls } from "./pinyin.ts";
 import { oldAddress, onRender, parseRoute, render, setupNavigation } from "./route.ts";
 import { setupOffline } from "./offline.ts";
 import { setupShare } from "./share.ts";
-import { $, loadFailed, showStatus } from "./ui.ts";
+import { $, loadFailed, setupTips, showStatus } from "./ui.ts";
 import { setupWordTips } from "./wordtip.ts";
 import { setupViews } from "./views.ts";
 import { setupAudio } from "./audio.ts";
@@ -36,7 +36,7 @@ async function renderPage() {
   if (r.page === "settings") return renderSettings();
   if (r.page === "lists") return renderLists(r.year ?? idx.year);
   if (r.page === "list") return renderList(r.year ?? idx.year, r.level!, r.dialect!, r.variety ?? 0);
-  if (r.page === "learn") return renderLearn(r.dialect, r.variety ?? 0, r.level ?? 0, r.tab === "progress", !!r.byUses);
+  if (r.page === "learn") return renderLearn(r.dialect, r.variety ?? 0, r.level ?? 0, r.tab === "progress" || r.tab === "words" ? r.tab : "daily", r.order ?? "units");
   if (r.page === "analyze") return renderAnalyze();
   if (r.page === "errata") return renderErrata(r.year);
   if (r.page === "changes") return renderChanges(r.year, r.level ?? -1, r.dialect ?? -1);
@@ -161,6 +161,7 @@ async function boot() {
   setupFilters();
   setupToneControls();
   setupWordTips();
+  setupTips();
   setupAudio();
   // After setupAudio: a ▶ is marked playing by the time a click reaches it.
   setupLearn();

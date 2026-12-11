@@ -129,7 +129,7 @@ export const levelGroup = (items: string[]) => `<div class="chip-group lv-group"
  * named under it (苗栗 六堆 美濃 / 四縣); `item(d)` for a dialect without, `item(d, v)` for each
  * variety.
  */
-export function placeGroups(cls: string, label: string, item: (d: number, v?: number) => string): string {
+function placeGroups(cls: string, label: string, item: (d: number, v?: number) => string): string {
   return `<nav class="${cls} places" aria-label="${esc(label)}">${idx.dialects
     .map((x, d) => {
       const vs = idx.varieties[d];
@@ -264,3 +264,63 @@ export const readingsHtml = (w: IndexWord, ds: Set<number>, vm?: Map<number, Set
         .join("");
     })
     .join("");
+
+/**
+ * A note as an ⓘ button: its text in a bubble on hover (devices that hover), or on a tap or Enter
+ * until tapped again, a tap elsewhere or Escape. `html` is markup. setupTips places the bubble.
+ */
+export const infoTip = (html: string, label = "說明") =>
+  `<span class="tip"><button type="button" class="tip-btn" aria-label="${esc(label)}" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 11v6" /><circle cx="12" cy="7.6" r="0.6" /></svg></button><span class="tip-body" role="tooltip">${html}</span></span>`;
+
+/** A label that is itself the tip's button (a legend's item): `labelHtml` shown, `html` in the bubble. */
+export const labelTip = (labelHtml: string, html: string, label: string) =>
+  `<span class="tip tip-lab"><button type="button" class="tip-btn" aria-label="${esc(label)}" aria-expanded="false">${labelHtml}</button><span class="tip-body" role="tooltip">${html}</span></span>`;
+
+/** A note with nothing to sit by (no heading or status line): 「說明」 and its ⓘ, on a line of their own. */
+export const tipLine = (html: string, label = "說明") => `<p class="tip-line">說明${infoTip(html, label)}</p>`;
+
+/** Phones: the bubble is a sheet up from the bottom of the screen (site/style.css), as the word card. */
+const PHONE = matchMedia("(max-width: 40rem)");
+
+/** The bubble of tip `t` under its button (over it near the bottom), kept inside the window; on phones, a sheet. */
+function placeTip(t: HTMLElement) {
+  const b = t.querySelector<HTMLElement>(".tip-btn")!.getBoundingClientRect();
+  const body = t.querySelector<HTMLElement>(".tip-body")!;
+  if (PHONE.matches) return body.removeAttribute("style");
+  const w = Math.min(352, window.innerWidth - 16);
+  body.style.width = `${w}px`;
+  body.style.left = `${Math.min(Math.max(8, b.left + b.width / 2 - w / 2), window.innerWidth - w - 8)}px`;
+  const h = body.offsetHeight;
+  body.style.top = `${b.bottom + 6 + h > window.innerHeight && b.top - 6 - h > 0 ? b.top - 6 - h : b.bottom + 6}px`;
+}
+
+/** infoTip's bubbles: placed when shown, opened and closed by taps. Once, at start-up. */
+export function setupTips() {
+  const close = (except?: Element) =>
+    document.querySelectorAll<HTMLElement>(".tip.open").forEach((t) => {
+      if (t === except) return;
+      t.classList.remove("open");
+      t.querySelector(".tip-btn")?.setAttribute("aria-expanded", "false");
+    });
+  document.addEventListener("pointerover", (ev) => {
+    const t = (ev.target as Element).closest?.<HTMLElement>(".tip");
+    if (t && !t.classList.contains("open")) placeTip(t);
+  });
+  document.addEventListener("click", (ev) => {
+    const b = (ev.target as Element).closest?.<HTMLElement>(".tip-btn");
+    const t = b?.closest<HTMLElement>(".tip");
+    if ((ev.target as Element).closest?.(".tip-body")) return;
+    close(t ?? undefined);
+    if (!b || !t) return;
+    // not a <summary>'s toggle too
+    ev.preventDefault();
+    const open = !t.classList.contains("open");
+    t.classList.toggle("open", open);
+    b.setAttribute("aria-expanded", String(open));
+    if (open) placeTip(t);
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") close();
+  });
+  window.addEventListener("scroll", () => close(), { passive: true });
+}
