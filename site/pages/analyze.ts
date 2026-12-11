@@ -183,9 +183,15 @@ function summaryHtml(tokens: Token[]): string {
 
 export function renderAnalyze() {
   document.title = "文章分析｜植碘 ciidien";
-  const legend = levelOrder()
-    .map((l) => `<button type="button" data-focus="${l}" title="${esc(l === UNLEVELED ? UNLEVELED_TITLE : l === SUPPLEMENT ? `${SUPPLEMENT_TITLE}；詞義說明裡提到的${RELATED_NAME}也用這個顏色` : idx.levels[l]!)}"><span class="swatch ${levelClass(l)}"></span>${levelShort(l)}</button>`)
-    .join("");
+  const legendButton = (l: number) =>
+    `<button type="button" data-focus="${l}" title="${esc(l === UNLEVELED ? UNLEVELED_TITLE : l === SUPPLEMENT ? `${SUPPLEMENT_TITLE}；詞義說明裡提到的${RELATED_NAME}也用這個顏色` : idx.levels[l]!)}"><span class="swatch ${levelClass(l)}"></span>${levelShort(l)}</button>`;
+  // 基礎 to 高級 joined as one group (as the level rows elsewhere), 未分級 and 本站補充 beside it
+  const levels = levelOrder();
+  const certified = levels.filter((l) => l >= 0);
+  const legend = `<div class="chip-group" role="group" aria-label="級別"><div class="cg-btns">${certified.map(legendButton).join("")}</div></div>${levels
+    .filter((l) => l < 0)
+    .map(legendButton)
+    .join("")}`;
   app().innerHTML = `
     <article class="analyze">
       <h1>文章分析</h1>

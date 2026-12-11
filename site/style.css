@@ -1900,6 +1900,10 @@ a.fh {
   font-size: 0.82rem;
   padding: 0.1rem 0.5rem;
 }
+/* 基礎 to 高級 joined (analyze.ts), as wide as its buttons */
+.legend > .chip-group {
+  flex: 0 0 auto;
+}
 
 /* Not the solid accent of other pressed buttons: the see-through level swatches would vanish on it. */
 .legend button[aria-pressed="true"] {
