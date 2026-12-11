@@ -305,7 +305,7 @@ function listPageHtml(year: number, level: number, d: number, v: number, n: numb
       ${places}
       <div class="lv-bar">
         <nav class="chips small lv-row" aria-label="級別">${levelGroup(publishedLevels(year).map((l) => chip(listHref(l, d, v, year), LEVEL_SHORT[l]!, l === level, idx.levels[l])))}${latest ? chip(listHref(UNLEVELED, d), UNLEVELED_NAME, level === UNLEVELED, UNLEVELED_TITLE) : ""}</nav>
-        ${sections.length ? `<div class="bar-tools">${printButton(d, `${level === UNLEVELED ? year : listYear(year, level)} 年度 ${title}詞表`)}</div>` : ""}
+        ${sections.length ? `<div class="bar-tools">${printButton(d, `${level === UNLEVELED ? year : listYear(year, level)} 年度 ${title}詞表`, level)}</div>` : ""}
       </div>
       <p class="status">${level === UNLEVELED ? year : listYear(year, level)} 年度・${n} ${level === UNLEVELED ? "個詞" : v ? `個${esc(differsFrom(d, v))}的詞條` : "個詞條"}${
         v && latest ? `；${esc(varietyName(d, v))}的完整詞表在<a href="${learnHref(d, v, level, "words")}">學習</a>頁` : ""
@@ -530,9 +530,9 @@ function rubyHtml(hanzi: string, pinyin: string, d: number, place: string): stri
   return chars.map((c, i) => (c === "…" ? "…" : `<ruby>${esc(c)}<rt>${rubySyllable(syllables[i]!, dialectId(d) as DialectId, place)}</rt></ruby>`)).join("");
 }
 
-/** 列印: an icon button printing the list on the page, of dialect `d`, whole (setupPrint), `title` atop each sheet. */
-export const printButton = (d: number, title: string) =>
-  `<button type="button" class="print-list" data-d="${d}" data-print-title="${esc(title)}" title="列印這份詞表（或存成 PDF）：按下後才載入例句、排成列印的版面，請稍候" aria-label="列印這份詞表">${PRINTER}</button>`;
+/** 列印: an icon button printing the list on the page, of dialect `d`, whole (setupPrint), `title` atop each sheet, in level `lv`'s colour. */
+export const printButton = (d: number, title: string, lv?: number) =>
+  `<button type="button" class="print-list" data-d="${d}"${lv === undefined ? "" : ` data-lv="${lv}"`} data-print-title="${esc(title)}" title="列印這份詞表（或存成 PDF）：按下後才載入例句、排成列印的版面，請稍候" aria-label="列印這份詞表">${PRINTER}</button>`;
 
 /** On paper only, under a list page's count: where it is from, the site's version, when it was printed, the address. */
 export const printNote = () =>
@@ -541,11 +541,29 @@ export const printNote = () =>
 /** The page's title on paper: its 列印 button's (year, level, place: 「115 年度 基礎級・四縣（苗栗）詞表」), else the document's. */
 const printTitle = () => app().querySelector<HTMLElement>("[data-print-title]")?.dataset.printTitle ?? document.title.replace(/｜植碘 ciidien$/, "");
 
-/** The style giving each printed sheet the page's title (site/style.css @page has the rest). */
+/**
+ * A level's sheets in its colour, as its badge (.badge.lv0…4 in site/style.css): the ink (headings,
+ * bands, the title and number in the margins), its soft ground, a word's band, the lines in the
+ * margins and by the examples, the dashes between examples. Others in the site's green (site/style.css @media print).
+ */
+const PAPER: Record<string, [ink: string, soft: string, band: string, rule: string, dash: string]> = {
+  "0": ["#1b4f72", "#e6f2fb", "#eef5fb", "#9dbfd9", "#c9dbe8"],
+  "1": ["#1e5e2a", "#e8f5e9", "#eef6ef", "#9fc9a6", "#c9dfcc"],
+  "2": ["#6b4e00", "#fff6dc", "#fdf7e6", "#d9c27f", "#e8dcb5"],
+  "3": ["#7a3a0c", "#fdebdc", "#fdf1e8", "#ddb08e", "#ecd2bf"],
+  "4": ["#6d1f4d", "#f6e3ef", "#f9eef5", "#d3a3c1", "#e8cddd"],
+};
+
+/** The style giving each printed sheet the page's title, and a level's list its colour (site/style.css @page has the rest). */
 function sheetTitle() {
   let style = document.getElementById("print-title");
   if (!style) document.head.append((style = Object.assign(document.createElement("style"), { id: "print-title" })));
-  style.textContent = `@page { @top-left { content: ${JSON.stringify(printTitle())}; } }`;
+  const paper = PAPER[app().querySelector<HTMLElement>(".print-list")?.dataset.lv ?? ""];
+  const colour = paper
+    ? `@media print { :root { --accent: ${paper[0]}; --accent-soft: ${paper[1]}; --p-band: ${paper[2]}; --p-rule: ${paper[3]}; --p-dash: ${paper[4]}; } }
+      @page { @top-left { color: ${paper[0]}; border-bottom-color: ${paper[3]}; } @top-center { border-bottom-color: ${paper[3]}; } @top-right { border-bottom-color: ${paper[3]}; } @bottom-center { color: ${paper[0]}; } }`
+    : "";
+  style.textContent = `@page { @top-left { content: ${JSON.stringify(printTitle())}; } }${colour}`;
 }
 
 /**
