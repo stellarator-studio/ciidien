@@ -508,8 +508,9 @@ export function phonologyHtml(chars: SiteChars, part: PhonologyPart): { html: st
       const at = places.flatMap((p, i) => (p.d === d ? [i] : []));
       return at.length > 1 ? `<optgroup label="${esc(x.name)}">${at.map(option).join("")}</optgroup>` : at.map(option).join("");
     });
-    // a rule between dialects
-    return `<label class="tc-end" data-side="${side}"><span>${label}</span><select data-side="${side}">${groups.filter(Boolean).join("<hr>")}</select></label>`;
+    // a rule between dialects, but not over a dialect's group: its name sets it off
+    const options = groups.filter(Boolean).map((g, i) => (i && !g.startsWith("<optgroup") ? "<hr>" : "") + g);
+    return `<label class="tc-end" data-side="${side}"><span>${label}</span><select data-side="${side}">${options.join("")}</select></label>`;
   };
   const tabs = `<nav class="page-tabs" aria-label="音韻">${PHONOLOGY_PARTS.map(
     (p) => `<a href="${phonologyHref(p.id)}"${p.id === part ? ` aria-current="page"` : ""}>${p.name}</a>`,
