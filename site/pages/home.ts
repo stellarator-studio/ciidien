@@ -6,9 +6,9 @@
 import type { IndexWord } from "../../src/site-data.ts";
 import { dialectId, DOWNLOAD_PAGE, hanziOfId, idx, levelsIn, yearRange } from "../data.ts";
 import { BASE, esc } from "../html.ts";
-import { dailyList, learnMode, placeKey, savedPlace } from "../learn-log.ts";
+import { dailyList, learnMode, placeKey, savedPlace, saveLearnMode } from "../learn-log.ts";
 import { drawDaily } from "./learn-daily.ts";
-import { placeName } from "./learn.ts";
+import { learnModeSwitch, placeName } from "./learn.ts";
 import { clearRecent, DAILY_COUNTS, dailyCount, recentWords, saveDailyCount } from "../prefs.ts";
 import { learnHref, searchHref } from "../route.ts";
 
@@ -102,7 +102,7 @@ function learnSection(): { html: string; d: number; v: number; place: string } |
     v,
     place,
     html: `<section class="home-learn learn" data-learn-place="${esc(place)}">
-      <h2>今日詞彙<span class="daily-scope">${esc(placeName(d, v))}</span><a href="${learnHref(d, v, lv)}">到學習頁</a></h2>
+      <h2>今日詞彙<a class="daily-scope" href="${learnHref(d, v, lv)}" title="到學習頁">${esc(placeName(d, v))}</a>${learnModeSwitch()}</h2>
       <div class="daily-box"></div>
     </section>`,
   };
@@ -155,7 +155,17 @@ export function renderHome(box: HTMLElement, ds: Set<number>, lv: Set<number>, s
       <ol class="results">${words.map(item).join("")}</ol>
     </section>`
     }`;
-  if (learn) drawDaily(box.querySelector<HTMLElement>(".home-learn .daily-box")!, learn);
+  if (learn) {
+    drawDaily(box.querySelector<HTMLElement>(".home-learn .daily-box")!, learn);
+    // switched off here: only its title and switch left till the next visit, the words back if on again
+    const section = box.querySelector<HTMLElement>(".home-learn")!;
+    section.querySelector<HTMLInputElement>(".learn-mode-input")?.addEventListener("change", (ev) => {
+      const on = (ev.target as HTMLInputElement).checked;
+      saveLearnMode(on);
+      section.classList.toggle("off", !on);
+      section.querySelector<HTMLElement>(".daily-box")!.hidden = !on;
+    });
+  }
   box.querySelectorAll<HTMLButtonElement>(".daily-n button").forEach((b) =>
     b.addEventListener("click", () => {
       saveDailyCount(Number(b.dataset.n));

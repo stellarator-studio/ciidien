@@ -654,14 +654,15 @@ button[aria-selected="true"],
   white-space: nowrap;
 }
 
-.badge.lv0 { background: #e6f2fb; color: #1b4f72; }
-.badge.lv1 { background: #e8f5e9; color: #1e5e2a; }
-.badge.lv2 { background: #fff6dc; color: #6b4e00; }
-.badge.lv3 { background: #fdebdc; color: #7a3a0c; }
-.badge.lv4 { background: #f6e3ef; color: #6d1f4d; }
+/* the levels' colours: their badges, and 今日詞彙's 新詞 tag (site/pages/learn-daily.ts) */
+:is(.badge, .dtag).lv0 { background: #e6f2fb; color: #1b4f72; }
+:is(.badge, .dtag).lv1 { background: #e8f5e9; color: #1e5e2a; }
+:is(.badge, .dtag).lv2 { background: #fff6dc; color: #6b4e00; }
+:is(.badge, .dtag).lv3 { background: #fdebdc; color: #7a3a0c; }
+:is(.badge, .dtag).lv4 { background: #f6e3ef; color: #6d1f4d; }
 
 @media (prefers-color-scheme: dark) {
-  .badge[class*="lv"] { filter: brightness(0.8) saturate(1.2); }
+  :is(.badge, .dtag)[class*="lv"] { filter: brightness(0.8) saturate(1.2); }
 }
 
 /* ---------------------------------------------------------------- entry */
@@ -3888,11 +3889,44 @@ button.play.before {
   background: var(--line);
   overflow: hidden;
 }
-.lbar span {
+.lbar > span {
   display: block;
   height: 100%;
   border-radius: inherit;
   background: var(--accent);
+}
+.learn .lsum-row + .lsum-row {
+  margin-top: 0.6rem;
+}
+/* all levels: a part each, a hairline between them; the level shown (the bar above) lighter */
+.lbar.lsegs {
+  display: flex;
+  gap: 2px;
+  height: 0.35rem;
+  background: none;
+}
+.lbar.lsegs > .lseg {
+  display: block;
+  flex-basis: 0;
+  min-width: 2px;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.lseg i {
+  display: block;
+  height: 100%;
+  background: color-mix(in srgb, var(--accent) 70%, var(--muted));
+}
+.lseg.cur i {
+  background: color-mix(in srgb, var(--accent) 40%, var(--card));
+}
+.lsum-others {
+  font-size: 0.8rem;
+}
+.lsum-others span {
+  white-space: nowrap;
 }
 /* Under an entry's ▶: its ✓ and how often it was checked. */
 .learn .wordlist .lrn {
@@ -4256,7 +4290,8 @@ button.check.cool {
   .lv-learned,
   .page-tabs,
   .other-ex,
-  .learn .note {
+  .learn-tools,
+  .learn-mode {
     display: none !important;
   }
   body {
@@ -4865,11 +4900,13 @@ button.check.cool {
 .learn-title h1 {
   margin: 0;
 }
-.learn-lv {
-  margin-left: 0.5rem;
-  font-size: 0.6em;
-  font-weight: 500;
-  color: var(--muted);
+.learn-title .ln {
+  white-space: nowrap;
+}
+@media (max-width: 30rem) {
+  .learn-title h1 {
+    font-size: 1.3rem;
+  }
 }
 .learn-set {
   flex: 0 0 auto;
@@ -4890,6 +4927,7 @@ button.check.cool {
   stroke: currentColor;
   stroke-width: 1.8;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .learn-set[aria-expanded="true"] {
   border-color: var(--accent);
@@ -4913,13 +4951,63 @@ button.check.cool {
 .learn-panel .lv-row {
   margin: 0;
 }
-.learn-mode {
+/* by the title: 學習模式 as a switch, then the panel's button */
+.learn-tools {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  min-height: 44px;
-  margin-top: 0.4rem;
-  font-size: 0.9rem;
+  gap: 0.6rem;
+}
+/* 學習模式's switch (learnModeSwitch): by the 學習 page's title, in the home page's box, in 設定 */
+.learn-mode {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.learn-mode:has(input:checked) {
+  color: var(--accent);
+}
+input[role="switch"] {
+  appearance: none;
+  position: relative;
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 1.3rem;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 25%, var(--card));
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+input[role="switch"]::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0.15rem;
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  transform: translateY(-50%);
+  transition: transform 0.15s;
+}
+input[role="switch"]:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+input[role="switch"]:checked::before {
+  transform: translate(0.95rem, -50%);
+}
+input[role="switch"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* infoTip (site/ui.ts): a note behind an ⓘ, in a bubble placed by setupTips (fixed, inside the window). */
@@ -5041,7 +5129,7 @@ button.check.cool {
   }
 }
 
-/* 每日詞彙 (site/pages/learn-daily.ts): the count and page size, the pager with the ▶ of the page, the
+/* 今日詞彙 (site/pages/learn-daily.ts): the count and page size, the pager with the ▶ of the page, the
    words as on the 詞彙 tab, each tagged new, due or learned. */
 .daily-head {
   display: flex;
@@ -5070,12 +5158,27 @@ button.check.cool {
   min-height: 36px;
   padding: 0 0.6rem;
 }
+/* the pager and 全部播放 stay under the page header while the words scroll by; a line under them then */
 .daily-bar {
+  position: sticky;
+  top: var(--header-h, 0px);
+  z-index: 4;
+  margin-top: 0.5rem;
+  background: var(--bg);
+  container-type: scroll-state;
+}
+.daily-bar-in {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  margin-top: 0.5rem;
+  padding: 0.4rem 0;
+}
+@container scroll-state(stuck: top) {
+  .daily-bar-in {
+    box-shadow: 0 1px var(--line);
+  }
 }
 .daily-all-slot {
   margin-left: auto;
@@ -5087,14 +5190,13 @@ button.check.cool {
   font-size: 0.9rem;
   color: var(--muted);
 }
-.dpager.bottom {
-  justify-content: center;
-  margin: 0.8rem 0;
+.dpager {
+  white-space: nowrap;
 }
 .dpager button {
   font: inherit;
   min-height: 40px;
-  padding: 0 0.9rem;
+  padding: 0 0.8rem;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--card);
@@ -5120,7 +5222,8 @@ button.check.cool {
   color: var(--muted);
   background: color-mix(in srgb, var(--muted) 14%, transparent);
 }
-.dtag.t0 {
+/* 新詞 without a level: the accent (with one, the level's colour above wins) */
+:where(.dtag.t0) {
   color: var(--accent);
   background: var(--accent-soft);
 }
@@ -5128,7 +5231,23 @@ button.check.cool {
   color: var(--fg);
   background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
-/* the home page's 每日詞彙 (學習模式) */
+/* 學習模式's 今日詞彙 on the home page: in a box, 學習模式's switch at its top right */
+.home-learn {
+  margin: 0.8rem 0;
+  padding: 0.2rem 0.9rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.home-learn .daily-bar {
+  background: var(--card);
+}
+.home-learn.off {
+  padding-bottom: 0.2rem;
+}
+.home-learn.off h2 {
+  border-bottom: 0;
+}
 .home-learn h2 {
   display: flex;
   align-items: baseline;
@@ -5136,12 +5255,23 @@ button.check.cool {
   gap: 0.2rem 0.6rem;
 }
 .home-learn h2 .daily-scope {
-  font-size: 0.8rem;
-  font-weight: 400;
-  color: var(--muted);
-}
-.home-learn h2 a {
-  margin-left: auto;
   font-size: 0.85rem;
   font-weight: 400;
+}
+
+.home-learn h2 .learn-mode {
+  margin-left: auto;
+  align-self: center;
+  font-weight: 400;
+}
+/* 設定: the switch, what it does after it */
+.set-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.8rem;
+  min-height: 44px;
+}
+.set-mode .desc {
+  margin: 0;
 }

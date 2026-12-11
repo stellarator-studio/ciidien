@@ -111,9 +111,6 @@ export function overdue(e: EntryLog | undefined, now: number): number | undefine
   return daysBetween(Math.max(...(e!.l ?? []), ...(e!.k ?? [])), now) / wait;
 }
 
-/** Whether entry `e` had an action on the day of `now`. */
-export const doneOn = (e: EntryLog | undefined, now: number) => [...(e?.l ?? []), ...(e?.k ?? [])].some((t) => dayKey(t) === dayKey(now));
-
 /** A word of the daily list: its key, and why it is there: 1 due for review, 0 new, 2 learned and not due yet. */
 export type DailyItem = [string, 0 | 1 | 2];
 
@@ -137,7 +134,7 @@ export function dailyOrder(log: Record<string, EntryLog>, all: string[], fresh: 
 
 /** How many words a page of the daily list has: 5 to 50. */
 export const DAILY_SIZES = [5, 10, 15, 20, 25, 30, 40, 50];
-export const DAILY_SIZE = 10;
+const DAILY_SIZE = 10;
 
 /** The daily list as made on a day: the day, the level its new entries come from, its words, the page last shown. */
 export interface DailyList {

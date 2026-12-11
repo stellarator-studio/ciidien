@@ -7,6 +7,7 @@
 import { idx, latestLists, publishedLevels, type YearListsData } from "../data.ts";
 import { playAllButton } from "../audio.ts";
 import { esc } from "../html.ts";
+import { infoTip } from "../ui.ts";
 import { categoryName } from "../../src/model.ts";
 import {
   countOf,
@@ -122,7 +123,7 @@ export function todayList(x: DailyPlace): DailyList {
 
 const TAG = ["新詞", "複習", "已學"];
 
-/** One page (`pg`, from 0) of today's list at `x`: its count and pager, its words as on the 詞彙 tab (each tagged), a pager again. */
+/** One page (`pg`, from 0) of today's list at `x`: its counts, the bar of pager and 全部播放 (kept in view), its words as on the 詞彙 tab (each tagged). */
 function pageHtml(x: DailyPlace, list: DailyList, pg: number): string {
   const size = dailySize();
   const pages = Math.max(1, Math.ceil(list.items.length / size));
@@ -141,25 +142,25 @@ function pageHtml(x: DailyPlace, list: DailyList, pg: number): string {
   }
   const list_ = items
     .filter(([k]) => rows.has(k))
-    .map(([k, why]) => rows.get(k)!.replace(`<span class="gl">`, `<span class="gl"><span class="dtag t${why}">${TAG[why]}</span>`))
+    // 新詞 in its level's colour (as its badge)
+    .map(([k, why]) => rows.get(k)!.replace(`<span class="gl">`, `<span class="gl"><span class="dtag t${why}${why ? "" : ` lv${k.split(":")[1]}`}">${TAG[why]}</span>`))
     .join("");
   const due = list.items.filter(([, w]) => w === 1).length;
   const fresh = list.items.filter(([, w]) => w === 0).length;
-  const pager = (where: string) =>
+  const pager = () =>
     pages > 1
-      ? `<nav class="dpager ${where}" aria-label="分頁"><button type="button" data-pg="${at - 1}"${at ? "" : " disabled"}>上一頁</button><span>第 ${at + 1} / ${pages} 頁</span><button type="button" data-pg="${at + 1}"${at < pages - 1 ? "" : " disabled"}>下一頁</button></nav>`
+      ? `<nav class="dpager" aria-label="分頁"><button type="button" data-pg="${at - 1}"${at ? "" : " disabled"}>上一頁</button><span>第 ${at + 1} / ${pages} 頁</span><button type="button" data-pg="${at + 1}"${at < pages - 1 ? "" : " disabled"}>下一頁</button></nav>`
       : "";
   return `<div class="daily-head">
-      <p class="status">到期複習 ${due}・${esc(idx.levels[list.lv] ?? "")}新詞 ${fresh}${list.items.length > due + fresh ? `・還不到複習的 ${list.items.length - due - fresh}` : ""}</p>
+      <p class="status">到期複習 ${due}・${esc(idx.levels[list.lv] ?? "")}新詞 ${fresh}${list.items.length > due + fresh ? `・還不到複習的 ${list.items.length - due - fresh}` : ""}${infoTip(esc(DAILY_NOTE), "今日詞彙的說明")}</p>
       <label class="daily-size">每頁 <select>${DAILY_SIZES.map((n) => `<option${n === size ? " selected" : ""}>${n}</option>`).join("")}</select> 個</label>
     </div>
-    <div class="daily-bar">${pager("top")}<span class="daily-all-slot"></span></div>
-    ${list_ ? `<ol class="wordlist daily-list">${list_}</ol>` : `<p class="status">沒有詞。</p>`}
-    ${pager("bottom")}`;
+    <div class="daily-bar"><div class="daily-bar-in">${pager()}<span class="daily-all-slot"></span></div></div>
+    ${list_ ? `<ol class="wordlist daily-list">${list_}</ol>` : `<p class="status">沒有詞。</p>`}`;
 }
 
-/** The note under the list: how it is made. */
-export const DAILY_NOTE = `每天排一次：先排到期要複習的詞（過期越久越前面），再排選定那一級還沒學過的詞（推薦學習順序），最後是學過、還沒到期的詞。複習的間隔依學過的天數：第一次學過後隔 ${INTERVALS[0]} 天，之後 ${INTERVALS.slice(1).join("、")} 天；打過勾的日子算一次，只聽完的算半次。當天的順序固定，換級別時重排。「全部播放」依序播這一頁每個詞的讀音和例句，等於一個一個按 ▶，每個詞播完都算聽完一次。學過的詞，編號的顏色越淡，表示越久沒學。`;
+/** How the list is made (an ⓘ by its counts). */
+const DAILY_NOTE = `每天排一次：先排到期要複習的詞（過期越久越前面），再排選定那一級還沒學過的詞（推薦學習順序），最後是學過、還沒到期的詞。複習的間隔依學過的天數：第一次學過後隔 ${INTERVALS[0]} 天，之後 ${INTERVALS.slice(1).join("、")} 天；打過勾的日子算一次，只聽完的算半次。當天的順序固定，換級別時重排。「全部播放」依序播這一頁每個詞的讀音和例句，等於一個一個按 ▶，每個詞播完都算聽完一次。學過的詞，編號的顏色越淡，表示越久沒學。`;
 
 /**
  * Today's list at `x` drawn into `box` at page `pg` (undefined: the page last shown today): its
@@ -175,7 +176,10 @@ export function drawDaily(box: HTMLElement, x: DailyPlace, pg?: number, turned?:
   box.querySelectorAll<HTMLButtonElement>(".dpager button").forEach((b) =>
     b.addEventListener("click", () => {
       drawDaily(box, x, Number(b.dataset.pg), turned);
-      box.scrollIntoView({ block: "start", behavior: "smooth" });
+      // the list's top just under the bar
+      const bar = box.querySelector<HTMLElement>(".daily-bar")!;
+      const ol = box.querySelector<HTMLElement>(".daily-list");
+      if (ol) window.scrollTo({ top: window.scrollY + ol.getBoundingClientRect().top - bar.offsetHeight - parseFloat(getComputedStyle(bar).top || "0"), behavior: "smooth" });
       turned?.();
     }),
   );

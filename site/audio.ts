@@ -113,11 +113,24 @@ let seqButton: HTMLButtonElement | undefined;
 let seqAll: HTMLButtonElement[] = [];
 let seqLeft: HTMLButtonElement[] = [];
 
+/** A 全部播放's words: 「停止播放」 while it plays, its own again after. */
+function seqLabel(b: HTMLButtonElement, playing: boolean) {
+  const span = b.querySelector("span");
+  if (!span) return;
+  b.dataset.text ??= span.textContent ?? "";
+  b.dataset.label ??= b.ariaLabel ?? "";
+  span.textContent = playing ? "停止播放" : b.dataset.text;
+  b.title = b.ariaLabel = playing ? "停止播放" : b.dataset.label;
+}
+
 function stop() {
   clearTimeout(pauseTimer);
   player?.pause();
   current?.classList.remove("playing");
-  seqButton?.classList.remove("playing");
+  if (seqButton) {
+    seqButton.classList.remove("playing");
+    seqLabel(seqButton, false);
+  }
   current = seqButton = undefined;
   seqAll = seqLeft = [];
   queue = [];
@@ -158,21 +171,26 @@ function next() {
 
 /** Longest pause after a clip for 跟讀 (s). */
 const MAX_PAUSE = 10;
+/** The silence between two words of a 全部播放 (s), or the 跟讀 pause if longer. */
+const WORD_GAP = 1.2;
 
 /**
  * A clip played through: the next one, after a pause as long as it when 跟讀 is on; at the end of the
  * clips, PLAYED, and the clips again while times through are left.
  */
 function ended() {
+  let gap = 0;
   if (!queue.length) {
     current?.dispatchEvent(new Event(PLAYED, { bubbles: true }));
     if (!current) return stop();
     if (again-- > 0) queue = [...clips];
-    else if (!seqNext()) return stop();
+    else if (seqNext()) gap = WORD_GAP;
+    else return stop();
   }
-  if (!prefs.pause) return next();
-  const seconds = Number.isFinite(player!.duration) ? player!.duration / prefs.rate : 1;
-  pauseTimer = window.setTimeout(next, Math.min(seconds, MAX_PAUSE) * 1000);
+  const pause = prefs.pause ? Math.min(Number.isFinite(player!.duration) ? player!.duration / prefs.rate : 1, MAX_PAUSE) : 0;
+  const wait = Math.max(gap, pause);
+  if (!wait) return next();
+  pauseTimer = window.setTimeout(next, wait * 1000);
 }
 
 /** The button's clip did not load (no network, or not on the audio site). */
@@ -207,6 +225,7 @@ export function setupAudio() {
       if (!seqAll.length) return;
       seqButton = b;
       b.classList.add("playing");
+      seqLabel(b, true);
       seqLeft = seqAll.slice(1);
       start(seqAll[0]!);
       seqAll[0]!.closest("li")?.scrollIntoView({ block: "nearest", behavior: "smooth" });

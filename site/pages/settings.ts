@@ -5,7 +5,7 @@
  */
 import { dialectId, idx } from "../data.ts";
 import { BASE, esc } from "../html.ts";
-import { clearPlace, learnedCount, learnMode, loadLog, placeKey, savedPlace, saveLearnMode } from "../learn-log.ts";
+import { clearPlace, learnedCount, loadLog, placeKey, savedPlace } from "../learn-log.ts";
 import { renderOffline } from "../offline.ts";
 import { syncControls, TONE_CHOICES } from "../pinyin.ts";
 import {
@@ -26,9 +26,9 @@ import {
   type PlayPrefs,
 } from "../prefs.ts";
 import { learnHref } from "../route.ts";
-import { app, placeButtons, placeOfButton } from "../ui.ts";
+import { app, infoTip, placeButtons, placeOfButton } from "../ui.ts";
 import { showView } from "../views.ts";
-import { placeName } from "./learn.ts";
+import { learnModeSwitch, placeName } from "./learn.ts";
 
 /** The places with a 學習 record: [key, name, entries learned], in the order of the places. */
 function learnedPlaces(): [string, string, number][] {
@@ -61,7 +61,7 @@ function learnHtml(): string {
         .join("")}</ul>`
     : `<p class="note">還沒有學習紀錄。</p>`;
   return `<p>${at ? `正在學：<a href="${learnHref(saved![0], saved![1])}">${esc(at)}</a>，在<a href="${learnHref(saved![0], saved![1])}">學習頁</a>標題右側的按鈕換地方。` : `還沒有選地方，到<a href="${learnHref()}">學習頁</a>選一個。`}</p>
-    <label class="learn-mode"><input type="checkbox" class="set-learn-mode"${learnMode() ? " checked" : ""}> 學習模式：首頁最上面列出${at ? esc(at) : "正在學的地方"}的今日詞彙</label>
+    <div class="set-mode">${learnModeSwitch()}<span class="desc">開著時，首頁最上面列出${at ? esc(at) : "正在學的地方"}的今日詞彙</span></div>
     ${rows}`;
 }
 
@@ -92,8 +92,7 @@ export function renderSettings() {
   const n = dailyCount();
   app().innerHTML = `
     <article class="settings">
-      <h1>設定</h1>
-      <p class="note">這些設定只存在這個瀏覽器。</p>
+      <h1>設定${infoTip("這些設定只存在這個瀏覽器。", "設定的說明")}</h1>
       <section>
         <h2>讀音標示</h2>
         <p class="desc">拼音的聲調用調型符號或調值數字標示，以及是否標出連讀變調。各頁讀音旁的「聲調」選單也能切換。</p>
@@ -149,10 +148,6 @@ export function renderSettings() {
       clearPlace(b.dataset.place!);
       page.querySelector(".set-learn")!.innerHTML = learnHtml();
     }
-  });
-  page.addEventListener("change", (ev) => {
-    const t = ev.target as HTMLInputElement;
-    if (t.classList.contains("set-learn-mode")) saveLearnMode(t.checked);
   });
   void renderOffline(page.querySelector<HTMLElement>("#offline")!);
   void showView();
