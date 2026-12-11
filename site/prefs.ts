@@ -152,15 +152,19 @@ export interface PlayPrefs {
   /** after each clip, a pause as long as it, to say it after it (跟讀) */
   pause: boolean;
 }
-export const PLAY_RATES = [1, 0.85, 0.7, 0.55];
+/** Not slower than 0.65: below it the browsers' stretching (pitch kept) makes voices warble. */
+export const PLAY_RATES = [1, 0.85, 0.75, 0.65];
 export const PLAY_TIMES = [1, 2, 3, 0];
 const PLAY_DEFAULT: PlayPrefs = { rate: 1, times: 1, pause: false };
+
+/** A rate kept from before the choices changed (0.7, 0.55) as the nearest one now, the faster of two as near. */
+const nearestRate = (r: number) => PLAY_RATES.reduce((a, b) => (Math.abs(b - r) < Math.abs(a - r) - 1e-9 ? b : a));
 
 export function playPrefs(): PlayPrefs {
   try {
     const v = JSON.parse(localStorage.getItem(PLAY_STORE) ?? "{}") as Partial<PlayPrefs>;
     return {
-      rate: PLAY_RATES.includes(v.rate as number) ? v.rate! : PLAY_DEFAULT.rate,
+      rate: typeof v.rate === "number" && v.rate > 0 ? nearestRate(v.rate) : PLAY_DEFAULT.rate,
       times: PLAY_TIMES.includes(v.times as number) ? v.times! : PLAY_DEFAULT.times,
       pause: typeof v.pause === "boolean" ? v.pause : PLAY_DEFAULT.pause,
     };
