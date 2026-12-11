@@ -376,19 +376,16 @@ function finalRows(ix: SoundIndex) {
   }));
 }
 
-/** A tone's note as an ⓘ: what it is on, then the note. */
-const noteButton = (title: string, note: string) => infoTip(`<span class="tip-title">${esc(title)}</span>${esc(note)}`, `${title} 的備註`);
+/** A tone's notes as an ⓘ: what they are on, then the notes. */
+const noteButton = (title: string, notes: string[]) => infoTip(`<span class="tip-title">${esc(title)}</span>${notes.map((n) => `<p>${esc(n)}</p>`).join("")}`, `${title} 的說明`);
 
 /** 表四, a row per place: each tone's mark and value (over two columns where they are one), its hanzi. */
 function toneTable(places: Place[], ix: SoundIndex): string {
   const outside = places.map((_, pi) => [...ix.keys()].filter((k) => k.startsWith(`${pi}|tx:`)));
   const anyOutside = outside.some((ks) => ks.length);
   const toneCell = (p: Place, pi: number, t: Tone) => {
-    const name = t.name !== TONE_COLUMNS[t.column - 1] && t.name !== "去聲" ? t.name : "";
-    // What sets the tone apart (超陰平, 上去合併 …), behind an ⓘ.
-    const note = [name && `${TONE_COLUMNS[t.column - 1]}之外另有${name}`, t.note].filter(Boolean).join("，");
     const label = `${p.name}・${t.name} ${toneText(t)}`;
-    return `<div class="tn"><span class="tl"><span class="tm">${rhyme(t.checked)}${esc(t.mark)}</span><span class="tvl">${toneValueHtml(p.tones, t.value, t.checked)}${note ? noteButton(label, note) : ""}</span></span>${countButton(ix, `${pi}|t${p.tones.tones.indexOf(t)}`, label)}</div>`;
+    return `<div class="tn"><span class="tl"><span class="tm">${rhyme(t.checked)}${esc(t.mark)}</span><span class="tvl">${toneValueHtml(p.tones, t.value, t.checked)}${t.notes.length ? noteButton(label, t.notes) : ""}</span></span>${countButton(ix, `${pi}|t${p.tones.tones.indexOf(t)}`, label)}</div>`;
   };
   const rows = places.map((p, pi) => {
     const cells: string[] = [];
@@ -415,9 +412,6 @@ function toneTable(places: Place[], ix: SoundIndex): string {
   }</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 }
 
-/** Notes as a list, for an ⓘ's bubble (site/ui.ts infoTip). */
-const notesHtml = (ns: string[]) => (ns.length ? `<ol>${ns.map((n) => `<li>${esc(n)}</li>`).join("")}</ol>` : "");
-
 /** The book's notes under its tables of initials and finals, each by the rows it is about (spellings as the rows', ø for none; bb is 詔安's v). */
 const INITIAL_ROW_NOTES = new Map([
   ["v", INITIAL_NOTES[0]!],
@@ -441,18 +435,6 @@ function finalRowNotes(finals: string[]): Map<string, string> {
   // 鼻化韻: every final in -nn
   for (const f of finals) if (f.endsWith("nn") && nasal) out.set(f, nasal);
   return out;
-}
-
-/** The tone notes of each system shown, after its name. */
-function toneNotes(places: Place[]): string {
-  const seen = new Set<string>();
-  const items: string[] = [];
-  for (const p of places) {
-    if (seen.has(p.tones.id)) continue;
-    seen.add(p.tones.id);
-    for (const n of p.tones.notes) items.push(`${p.tones.name}：${n}`);
-  }
-  return notesHtml(items);
 }
 
 /**
@@ -567,7 +549,7 @@ export function phonologyHtml(chars: SiteChars, part: PhonologyPart): { html: st
         <div class="tc-table"></div>
       </section>`
           : `<section><h2>各腔聲調${infoTip(
-            `<p>v 表舒聲韻音節，vd 表入聲韻音節（-b、-d、-g 結尾）；高平調（55）及高促調（5）的調型省略不標。大埔、詔安入聲調值下加底線，表調值之短促。ⓘ 是這個聲調的備註，點選顯示。</p>${toneNotes(places)}`,
+            `<p>v 表舒聲韻音節，vd 表入聲韻音節（-b、-d、-g 結尾）；高平調（55）及高促調（5）的調型省略不標。大埔、詔安入聲調值下加底線，表調值之短促。聲調旁的 ⓘ 是書中對這個聲調的說明，點選顯示。</p>`,
             "聲調表的說明",
           )}</h2>
         ${toneTable(places, ix)}
