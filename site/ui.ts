@@ -274,9 +274,12 @@ export const readingsHtml = (w: IndexWord, ds: Set<number>, vm?: Map<number, Set
 export const infoTip = (html: string, label = "說明") =>
   `<span class="tip"><button type="button" class="tip-btn" aria-label="${esc(label)}" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 11v6" /><circle cx="12" cy="7.6" r="0.6" /></svg></button><span class="tip-body" role="tooltip">${html}</span></span>`;
 
-/** A label that is itself the tip's button (a legend's item): `labelHtml` shown, `html` in the bubble. */
-export const labelTip = (labelHtml: string, html: string, label: string) =>
-  `<span class="tip tip-lab"><button type="button" class="tip-btn" aria-label="${esc(label)}" aria-expanded="false">${labelHtml}</button><span class="tip-body" role="tooltip">${html}</span></span>`;
+/**
+ * A label that is itself the tip's button (a legend's item, a heatmap's day): `labelHtml` shown, `html`
+ * in the bubble; `fit`: the bubble as narrow as its text (a line or two), not a note's width.
+ */
+export const labelTip = (labelHtml: string, html: string, label: string, fit = false) =>
+  `<span class="tip tip-lab${fit ? " tip-fit" : ""}"><button type="button" class="tip-btn" aria-label="${esc(label)}" aria-expanded="false">${labelHtml}</button><span class="tip-body" role="tooltip">${html}</span></span>`;
 
 /** A note with nothing to sit by (no heading or status line): 「說明」 and its ⓘ, on a line of their own. */
 export const tipLine = (html: string, label = "說明") => `<p class="tip-line">說明${infoTip(html, label)}</p>`;
@@ -289,7 +292,12 @@ function placeTip(t: HTMLElement) {
   const b = t.querySelector<HTMLElement>(".tip-btn")!.getBoundingClientRect();
   const body = t.querySelector<HTMLElement>(".tip-body")!;
   if (PHONE.matches) return body.removeAttribute("style");
-  const w = Math.min(352, window.innerWidth - 16);
+  let w = Math.min(352, window.innerWidth - 16);
+  if (t.classList.contains("tip-fit")) {
+    body.style.width = "max-content";
+    const fit = Math.ceil(body.getBoundingClientRect().width);
+    if (fit) w = Math.min(w, fit);
+  }
   body.style.width = `${w}px`;
   body.style.left = `${Math.min(Math.max(8, b.left + b.width / 2 - w / 2), window.innerWidth - w - 8)}px`;
   const h = body.offsetHeight;

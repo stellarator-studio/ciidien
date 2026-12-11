@@ -12,7 +12,7 @@ import { hanziLength, pinyinAlternatives } from "../src/notation.ts";
 import type { DetailEntry, IndexWord } from "../src/site-data.ts";
 import { conceptDetail, conceptsOf, dialectId, idx, readingIn } from "./data.ts";
 import { esc } from "./html.ts";
-import { playPrefs, type PlayPrefs } from "./prefs.ts";
+import { PLAY_RATES, PLAY_TIMES, playPrefs, savePlayPrefs, type PlayPrefs } from "./prefs.ts";
 
 /** A clip's address. */
 export interface Clip {
@@ -231,5 +231,70 @@ export function setupAudio() {
       seqAll[0]!.closest("li")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     } else start(b);
     next();
+  });
+}
+
+const rateName = (r: number) => (r === 1 ? "原速" : `${r} 倍`);
+const timesName = (n: number) => (n ? `${n} 遍` : "重複到按停");
+
+/** How the recordings play (設定's 錄音, the 學習 page's panel): speed, times through, 跟讀 pause; a row of buttons each, the one in force pressed. Inside a `.set-plays`. */
+export function playChoicesHtml(): string {
+  const p = playPrefs();
+  const row = <K extends keyof PlayPrefs>(key: K, label: string, values: PlayPrefs[K][], name: (v: PlayPrefs[K]) => string) =>
+    `<nav class="levels set-play" aria-label="${esc(label)}"><span class="set-label">${esc(label)}</span>${values
+      .map((v) => `<button type="button" data-key="${key}" data-v="${String(v)}" aria-pressed="${p[key] === v}">${esc(name(v))}</button>`)
+      .join("")}</nav>`;
+  return [
+    row("rate", "速度", PLAY_RATES, rateName),
+    row("times", "播放", PLAY_TIMES, timesName),
+    row("pause", "跟讀", [false, true], (v) => (v ? "每段後停頓" : "不停頓")),
+  ].join("");
+}
+
+/**
+ * Button `b` clicked: one of playChoicesHtml's? Then its choice saved, every `.set-plays` on the page
+ * redrawn, and what is playing goes on so: the speed at once, 播放 and 跟讀 from the next ▶.
+ */
+export function pickPlayChoice(b: HTMLButtonElement): boolean {
+  if (!b.closest(".set-play")) return false;
+  const v = b.dataset.v!;
+  savePlayPrefs({ [b.dataset.key!]: v === "true" ? true : v === "false" ? false : Number(v) });
+  document.querySelectorAll(".set-plays").forEach((x) => (x.innerHTML = playChoicesHtml()));
+  prefs = playPrefs();
+  if (player) player.defaultPlaybackRate = player.playbackRate = prefs.rate;
+  return true;
+}
+
+const SLIDERS = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none" /><circle cx="15" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" /><circle cx="9" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" /></svg>`;
+
+/** A button by a 全部播放 opening how the recordings play (playChoicesHtml) in a dropdown under it; setupPlayChoices opens and closes it. */
+export const playChoicesButton = () =>
+  `<span class="play-set"><button type="button" class="play-set-btn" aria-expanded="false" aria-label="錄音設定" title="錄音設定：速度、播放遍數、跟讀停頓">${SLIDERS}</button><span class="play-pop" hidden><span class="play-pop-title">錄音</span><span class="set-plays">${playChoicesHtml()}</span></span></span>`;
+
+/** playChoicesButton's dropdowns: opened and closed by their button, closed by a click elsewhere or Escape; their choices picked. Once, at start-up. */
+export function setupPlayChoices() {
+  const close = (except?: Element) =>
+    document.querySelectorAll<HTMLElement>(".play-set").forEach((s) => {
+      if (s === except) return;
+      s.querySelector<HTMLElement>(".play-pop")!.hidden = true;
+      s.querySelector(".play-set-btn")!.setAttribute("aria-expanded", "false");
+    });
+  document.addEventListener("click", (ev) => {
+    const t = ev.target as Element;
+    const set = t.closest?.<HTMLElement>(".play-set");
+    if (set && t.closest(".play-pop")) {
+      const choice = t.closest<HTMLButtonElement>(".set-play button");
+      if (choice) pickPlayChoice(choice);
+      return;
+    }
+    close(set ?? undefined);
+    const b = t.closest?.<HTMLButtonElement>(".play-set-btn");
+    if (!b || !set) return;
+    const pop = set.querySelector<HTMLElement>(".play-pop")!;
+    pop.hidden = !pop.hidden;
+    b.setAttribute("aria-expanded", String(!pop.hidden));
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") close();
   });
 }

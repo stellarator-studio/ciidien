@@ -14,19 +14,15 @@ import {
   dailyCount,
   dialectScope,
   placePressed,
-  PLAY_RATES,
-  PLAY_TIMES,
-  playPrefs,
   recentWords,
   saveDailyCount,
-  savePlayPrefs,
   saveTipsShown,
   selectedDialects,
   selectedVarieties,
   tipsShown,
   togglePlace,
-  type PlayPrefs,
 } from "../prefs.ts";
+import { playChoicesHtml, pickPlayChoice } from "../audio.ts";
 import { learnHref } from "../route.ts";
 import { app, infoTip, placeButtons, placeOfButton } from "../ui.ts";
 import { showView } from "../views.ts";
@@ -67,23 +63,6 @@ function learnHtml(): string {
     ${rows}`;
 }
 
-const rateName = (r: number) => (r === 1 ? "原速" : `${r} 倍`);
-const timesName = (n: number) => (n ? `${n} 遍` : "重複到按停");
-
-/** 錄音: speed, times through, 跟讀 pause; each a row of buttons, the one in force pressed. */
-function playHtml(): string {
-  const p = playPrefs();
-  const row = <K extends keyof PlayPrefs>(key: K, label: string, values: PlayPrefs[K][], name: (v: PlayPrefs[K]) => string) =>
-    `<nav class="levels set-play" aria-label="${esc(label)}"><span class="set-label">${esc(label)}</span>${values
-      .map((v) => `<button type="button" data-key="${key}" data-v="${String(v)}" aria-pressed="${p[key] === v}">${esc(name(v))}</button>`)
-      .join("")}</nav>`;
-  return [
-    row("rate", "速度", PLAY_RATES, rateName),
-    row("times", "播放", PLAY_TIMES, timesName),
-    row("pause", "跟讀", [false, true], (v) => (v ? "每段後停頓" : "不停頓")),
-  ].join("");
-}
-
 function recentHtml(): string {
   const n = recentWords().length;
   return n ? `<p>首頁列出最近看過的 ${n} 個詞條。<button type="button" class="clear-recent">清除</button></p>` : `<p class="note">沒有最近看過的詞條。</p>`;
@@ -104,7 +83,7 @@ export function renderSettings() {
       <section>
         <h2>錄音</h2>
         <p class="desc">各頁的 ▶ 播放錄音的方式：放慢速度（音高不變）、播幾遍，以及跟讀時每段錄音之後停頓一段和錄音一樣長的時間，留時間跟著念。再按一次 ▶ 就停。</p>
-        <div class="set-plays">${playHtml()}</div>
+        <div class="set-plays">${playChoicesHtml()}</div>
       </section>
       <section>
         <h2>搜尋範圍</h2>
@@ -136,10 +115,8 @@ export function renderSettings() {
     if (b.closest(".set-scope") && b.dataset.d !== undefined) {
       togglePlace(...placeOfButton(b));
       page.querySelector(".set-scope")!.innerHTML = scopeHtml();
-    } else if (b.closest(".set-play")) {
-      const v = b.dataset.v!;
-      savePlayPrefs({ [b.dataset.key!]: v === "true" ? true : v === "false" ? false : Number(v) });
-      page.querySelector(".set-plays")!.innerHTML = playHtml();
+    } else if (pickPlayChoice(b)) {
+      // saved and redrawn
     } else if (b.closest(".set-daily")) {
       saveDailyCount(Number(b.dataset.n));
       page.querySelectorAll<HTMLButtonElement>(".set-daily button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));

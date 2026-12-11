@@ -2385,7 +2385,8 @@ a.fh {
     background: var(--line);
   }
 }
-.fold-card > ol.wordlist > li:last-child {
+/* no line after the last entry: a category's, 今日詞彙's */
+:is(.fold-card > ol.wordlist, ol.daily-list) > li:last-child {
   border-bottom: 0;
 }
 .cg-subs {
@@ -4039,25 +4040,37 @@ button.check.cool {
   font-variant-numeric: tabular-nums;
   font-size: 0.9rem;
 }
-/* The heatmap: a column per week, Sunday on top; the months over it, every other weekday beside it. */
+/* The heatmap: a column per week of the year, Sunday on top; the months over it, every other weekday
+   beside it. A day not under 0.6rem: where the page is narrower (phones) it scrolls sideways, the
+   weekdays staying (learn.ts scrolls it to today). */
 .heat-wrap {
   display: grid;
   grid-template-columns: auto 1fr;
   grid-template-areas: ". months" "days heat";
   gap: 0.2rem 0.3rem;
-  max-width: 34rem;
   margin-top: 0.5rem;
+  padding-bottom: 0.3rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 .heat-months {
   grid-area: months;
   display: grid;
-  grid-template-columns: repeat(var(--weeks), 1fr);
+  grid-template-columns: repeat(var(--weeks), minmax(0.6rem, 1fr));
+  column-gap: 2px;
+  /* the last month's name not past the last week: no sideways scroll for it alone */
+  overflow: clip;
   font-size: 0.65rem;
   color: var(--muted);
   white-space: nowrap;
 }
 .heat-days {
   grid-area: days;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding-right: 0.2rem;
+  background: var(--bg);
   display: grid;
   grid-template-rows: repeat(7, 1fr);
   font-size: 0.6rem;
@@ -4068,35 +4081,64 @@ button.check.cool {
 .heat {
   grid-area: heat;
   display: grid;
-  grid-template-columns: repeat(var(--weeks), 1fr);
+  grid-template-columns: repeat(var(--weeks), minmax(0.6rem, 1fr));
   grid-template-rows: repeat(7, auto);
   grid-auto-flow: column;
   gap: 2px;
 }
-.heat span,
+/* A day: a square (its tip's button, site/ui.ts labelTip), shaded by how much was done; its counts in a
+   bubble on a hover or a tap, a sheet on phones. Days to come blank. */
+.heat > * {
+  aspect-ratio: 1;
+}
+.heat > .tip {
+  display: block;
+  margin: 0;
+  line-height: 0;
+}
+.heat .tip-lab .tip-btn {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  text-decoration: none;
+}
+.heat .tip-lab .tip-btn:is(:hover, :focus-visible),
+.heat .tip.open .tip-btn {
+  outline: 1.5px solid var(--fg);
+  outline-offset: 0;
+  border-radius: 2px;
+}
+.heat i,
 .heat-legend span {
+  display: block;
   aspect-ratio: 1;
   border-radius: 2px;
   background: var(--line);
 }
-.heat span.future {
-  background: none;
+.heat i {
+  width: 100%;
+  height: 100%;
 }
-.heat span[data-n="1"],
+.heat [data-n="1"],
 .heat-legend span[data-n="1"] {
   background: color-mix(in srgb, var(--accent) 30%, var(--card));
 }
-.heat span[data-n="2"],
+.heat [data-n="2"],
 .heat-legend span[data-n="2"] {
   background: color-mix(in srgb, var(--accent) 55%, var(--card));
 }
-.heat span[data-n="3"],
+.heat [data-n="3"],
 .heat-legend span[data-n="3"] {
   background: color-mix(in srgb, var(--accent) 80%, var(--card));
 }
-.heat span[data-n="4"],
+.heat [data-n="4"],
 .heat-legend span[data-n="4"] {
   background: var(--accent);
+}
+.heat .tip-body {
+  line-height: 1.5;
+  white-space: nowrap;
 }
 .heat-legend {
   display: flex;
@@ -4989,6 +5031,25 @@ button.check.cool {
 .learn-panel .lv-row {
   margin: 0;
 }
+/* 錄音 in the panel: apart from where and which level by a line over it; as 設定's (a label before
+   each row), the buttons as the panel's level chips */
+.learn-panel .filter-label.lp-play {
+  margin-top: 0.8rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+.learn-panel .set-play,
+.play-pop .set-play {
+  margin-top: 0.3rem;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.learn-panel .set-play button,
+.play-pop .set-play button {
+  flex: 0 0 auto;
+  font-size: 0.8rem;
+  padding: 0.2rem 0.65rem;
+}
 /* by the title: 學習模式 as a switch, then the panel's button */
 .learn-tools {
   flex: 0 0 auto;
@@ -5220,8 +5281,60 @@ input[role="switch"]:focus-visible {
     box-shadow: 0 1px var(--line);
   }
 }
-.daily-all-slot {
+/* 全部播放 and its 錄音設定 together at the bar's right (on a row of their own when the pager leaves no room) */
+.daily-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   margin-left: auto;
+}
+/* 錄音設定 by 全部播放 (audio.ts playChoicesButton): a round button, as tall as 全部播放's; the
+   choices in a card under it at the bar's right, as the learn panel's */
+.play-set {
+  position: relative;
+  display: inline-flex;
+}
+.play-set-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin: -0.2rem 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--accent);
+  cursor: pointer;
+}
+.play-set-btn[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.play-pop {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: 0.6rem 0.8rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.16);
+}
+.play-pop[hidden] {
+  display: none;
+}
+.play-pop-title {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.play-pop .set-plays {
+  display: block;
 }
 .dpager {
   display: flex;
