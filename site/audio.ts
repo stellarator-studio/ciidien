@@ -88,6 +88,14 @@ export const playButton = (clips: Clip[], label: string, cls = "", text = "") =>
     ? `<button type="button" class="play${cls ? ` ${cls}` : ""}${text ? " lab" : ""}" data-clips="${esc(JSON.stringify(clips.map((c) => c.url)))}" title="${esc(label)}" aria-label="${esc(label)}">${ICON}${text ? `<span>${esc(text)}</span>` : ""}</button>`
     : "";
 
+/**
+ * A ▶ that plays other ▶ buttons one after another, as if each were clicked when the one before had
+ * finished: those matching `selector` inside its closest `[data-seq-root]`. Each is marked playing and
+ * sends PLAYED in its turn; 播放 counts for each, and 重複到按停 goes round them all.
+ */
+export const playAllButton = (selector: string, label: string, cls: string, text: string) =>
+  `<button type="button" class="play lab ${cls}" data-seq="${esc(selector)}" title="${esc(label)}" aria-label="${esc(label)}">${ICON}<span>${esc(text)}</span></button>`;
+
 /** Sent on a ▶ button (bubbling) when its clips have all played through, not stopped. */
 export const PLAYED = "ciidien:played";
 
@@ -100,13 +108,40 @@ let prefs: PlayPrefs = playPrefs();
 /** Times through still to start after this one (Infinity: until stopped). */
 let again = 0;
 let pauseTimer: number | undefined;
+/** A 全部播放 playing (playAllButton): it, and the ▶ buttons after `current` still to play. */
+let seqButton: HTMLButtonElement | undefined;
+let seqAll: HTMLButtonElement[] = [];
+let seqLeft: HTMLButtonElement[] = [];
 
 function stop() {
   clearTimeout(pauseTimer);
   player?.pause();
   current?.classList.remove("playing");
-  current = undefined;
+  seqButton?.classList.remove("playing");
+  current = seqButton = undefined;
+  seqAll = seqLeft = [];
   queue = [];
+}
+
+/** `b`'s clips from the first, as many times through as 播放 says (once each round of a 全部播放 played until stopped). */
+function start(b: HTMLButtonElement) {
+  current = b;
+  b.classList.add("playing");
+  again = prefs.times ? prefs.times - 1 : seqButton ? 0 : Infinity;
+  clips = JSON.parse(b.dataset.clips ?? "[]") as string[];
+  queue = [...clips];
+}
+
+/** A 全部播放's next ▶ (round again when played until stopped), true; or false at the end. */
+function seqNext(): boolean {
+  if (!seqButton) return false;
+  if (!seqLeft.length && !prefs.times) seqLeft = [...seqAll];
+  const b = seqLeft.shift();
+  if (!b || !b.isConnected) return false;
+  current?.classList.remove("playing");
+  start(b);
+  b.closest("li")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  return true;
 }
 
 function next() {
@@ -131,8 +166,9 @@ const MAX_PAUSE = 10;
 function ended() {
   if (!queue.length) {
     current?.dispatchEvent(new Event(PLAYED, { bubbles: true }));
-    if (again-- <= 0 || !current) return stop();
-    queue = [...clips];
+    if (!current) return stop();
+    if (again-- > 0) queue = [...clips];
+    else if (!seqNext()) return stop();
   }
   if (!prefs.pause) return next();
   const seconds = Number.isFinite(player!.duration) ? player!.duration / prefs.rate : 1;
@@ -155,7 +191,7 @@ export function setupAudio() {
     const b = (ev.target as Element).closest<HTMLButtonElement>("button.play");
     if (!b) return;
     ev.preventDefault();
-    const same = b === current;
+    const same = b === current || b === seqButton;
     stop();
     if (same) return;
     if (!player) {
@@ -164,12 +200,17 @@ export function setupAudio() {
       player.addEventListener("ended", ended);
       player.addEventListener("error", failed);
     }
-    current = b;
-    b.classList.add("playing");
     prefs = playPrefs();
-    again = prefs.times ? prefs.times - 1 : Infinity;
-    clips = JSON.parse(b.dataset.clips ?? "[]") as string[];
-    queue = [...clips];
+    if (b.dataset.seq !== undefined) {
+      const root = b.closest("[data-seq-root]") ?? document;
+      seqAll = [...root.querySelectorAll<HTMLButtonElement>(b.dataset.seq)].filter((x) => x !== b && !x.disabled);
+      if (!seqAll.length) return;
+      seqButton = b;
+      b.classList.add("playing");
+      seqLeft = seqAll.slice(1);
+      start(seqAll[0]!);
+      seqAll[0]!.closest("li")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    } else start(b);
     next();
   });
 }

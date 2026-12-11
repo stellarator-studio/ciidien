@@ -307,7 +307,7 @@ function listPageHtml(year: number, level: number, d: number, v: number, n: numb
         ${sections.length ? `<div class="bar-tools">${printButton(d, `${level === UNLEVELED ? year : listYear(year, level)} 年度 ${title}詞表`)}</div>` : ""}
       </div>
       <p class="status">${level === UNLEVELED ? year : listYear(year, level)} 年度・${n} ${level === UNLEVELED ? "個詞" : v ? `個${esc(differsFrom(d, v))}的詞條` : "個詞條"}${
-        v && latest ? `；${esc(varietyName(d, v))}的完整詞表在<a href="${learnHref(d, v, level)}">學習</a>頁` : ""
+        v && latest ? `；${esc(varietyName(d, v))}的完整詞表在<a href="${learnHref(d, v, level, "words")}">學習</a>頁` : ""
       }${latest ? "" : `。詞連到 ${idx.year} 年度的詞條頁；沒有連結的詞 ${idx.year} 年度已不在詞表上`}</p>
       ${printNote()}
       ${sections.join("") || `<p class="status">${v && level !== UNLEVELED ? `沒有${esc(differsFrom(d, v))}的詞條。` : "沒有這份詞表。"}</p>`}
@@ -408,6 +408,8 @@ interface ListOptions {
   uses?: Map<number, number>;
   /** the categories (categoryName) in this order, those not in it after; code order within each (the 學習 page) */
   categoryOrder?: readonly string[];
+  /** only these entries (entryKey), as rows (`items`) rather than folded categories (the 學習 page's 今日詞彙) */
+  pick?: Set<string>;
 }
 
 /** The bands of the entries by examples using them: [fewest examples, heading]. */
@@ -427,15 +429,16 @@ const useBand = (n: number) => USE_BANDS.find(([min]) => n >= min)![1];
  * a local variety's (`v` > 0) with its own wordings and readings where 【】 gives them. Each row
  * carries its key (data-k: entryKey).
  */
-export function listItems(p: YearListsData, level: number, d: number, v: number, { only = false, extra, heard, uses, categoryOrder }: ListOptions = {}): { sections: string[]; n: number } {
+export function listItems(p: YearListsData, level: number, d: number, v: number, { only = false, extra, heard, uses, categoryOrder, pick }: ListOptions = {},
+): { sections: string[]; n: number; items: { key: string; html: string }[] } {
   const year = p.year;
   const latest = year === idx.year;
   const out = categorySections();
-  /** [heading, row, examples using it] of each entry, in code order */
-  const rows: [string, string, number][] = [];
+  /** [heading, row, examples using it, key] of each entry, in code order */
+  const rows: [string, string, number, string][] = [];
   let n = 0;
   p.concepts.forEach(([l, code, cat, gloss], ci) => {
-    if (l !== level || (only && !placeOwn(p, ci, d, v))) return;
+    if (l !== level || (only && !placeOwn(p, ci, d, v)) || (pick && !pick.has(entryKey(year, l, code)))) return;
     const base = listBase(p, ci, d);
     const local = v ? listWordings(p, ci, d, v) : undefined;
     const heads = listHeads(p, ci, d, v);
@@ -495,9 +498,11 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
       uses ? "" : categoryName(p.categories[cat] ?? "") || "未分類",
       `<li data-k="${esc(key)}"${heard ? ` data-heard="${heard(key)}"` : ""}><span class="code">${esc(code)}${latest ? `<span class="lplay"></span>` : ""}${extra?.(key) ?? ""}</span><div class="hwline">${hw}${others}</div><span class="gl">${usedHtml}${relatedHtml ? `<span class="gt">${esc(gloss)}</span>${relatedHtml}` : esc(gloss)}</span>${notesHtml}${ex}</li>`,
       used,
+      key,
     ]);
     n++;
   });
+  if (pick) return { sections: [], n, items: rows.map(([, html, , key]) => ({ key, html })) };
   // By examples using them, most first (code order among the same), in bands.
   if (uses) rows.sort((a, b) => b[2] - a[2]);
   else if (categoryOrder) {
@@ -505,7 +510,7 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
     rows.sort((a, b) => at(a[0]) - at(b[0]));
   }
   for (const [heading, row, used] of rows) out.add(uses ? useBand(used) : heading, row);
-  return { sections: out.done(), n };
+  return { sections: out.done(), n, items: [] };
 }
 
 const PRINTER = `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M7 9V3.5h10V9M7 17.5H4.5V9h15v8.5H17M7 14h10v6.5H7z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" /></svg>`;
@@ -699,7 +704,7 @@ function entryPlay(ci: number, e: DetailEntry, wordings: [string, string][], pla
  * The examples (with translations) of dialect d's entries in an unfolded category of a list, split into words;
  * `plain`, for paper, without links (examplesHtml), the slots marked data-plain.
  */
-async function fillExamples(root: HTMLElement, d: number, plain = false) {
+export async function fillExamples(root: HTMLElement, d: number, plain = false) {
   const slots = [...root.querySelectorAll<HTMLElement>(".lex[data-ci]:not([data-done])")];
   if (!slots.length) return;
   slots.forEach((x) => {

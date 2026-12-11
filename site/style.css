@@ -3941,10 +3941,18 @@ button.check.on {
 button.check.cool {
   background: var(--accent-soft);
 }
-/* An entry listened to or checked: its code in the accent colour. */
+/* An entry listened to or checked: its code in the accent colour, lighter the longer ago it was
+   learned (--fresh, learn-daily.ts markLearned), and a bar of the same at its left. */
 .learn .wordlist li.learned > .code {
-  color: var(--accent);
+  color: color-mix(in srgb, var(--accent) calc(var(--fresh, 1) * 100%), var(--muted));
   font-weight: 600;
+}
+.learn .wordlist > li {
+  padding-left: 0.45rem;
+  border-left: 3px solid transparent;
+}
+.learn .wordlist > li.learned {
+  border-left-color: color-mix(in srgb, var(--accent) calc(var(--fresh, 1) * 100%), transparent);
 }
 /* 進度: each level's bar. */
 .lvprog {
@@ -4841,4 +4849,176 @@ button.check.cool {
     border: 0;
     border-top: 1px solid var(--line);
   }
+}
+
+/* 學習: where and which level behind a button by the title (site/pages/learn.ts wirePanel). */
+.learn-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.learn-title h1 {
+  margin: 0;
+}
+.learn-lv {
+  margin-left: 0.5rem;
+  font-size: 0.6em;
+  font-weight: 500;
+  color: var(--muted);
+}
+.learn-set {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--fg);
+  cursor: pointer;
+}
+.learn-set svg {
+  width: 22px;
+  height: 22px;
+  fill: var(--card);
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.learn-set[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.learn-panel {
+  margin-top: 0.6rem;
+  padding: 0.6rem 0.8rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.learn-panel[hidden] {
+  display: none;
+}
+.learn-panel .filter-label {
+  margin: 0.4rem 0 0.25rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.learn-panel .lv-row {
+  margin: 0;
+}
+.learn-mode {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  margin-top: 0.4rem;
+  font-size: 0.9rem;
+}
+
+/* 每日詞彙 (site/pages/learn-daily.ts): the count and page size, the pager with the ▶ of the page, the
+   words as on the 詞彙 tab, each tagged new, due or learned. */
+.daily-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem 0.6rem;
+  margin-top: 0.6rem;
+}
+.daily-head .status {
+  margin: 0;
+}
+.daily-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.daily-size select {
+  font: inherit;
+  color: var(--fg);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  min-height: 36px;
+  padding: 0 0.6rem;
+}
+.daily-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.daily-all-slot {
+  margin-left: auto;
+}
+.dpager {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.dpager.bottom {
+  justify-content: center;
+  margin: 0.8rem 0;
+}
+.dpager button {
+  font: inherit;
+  min-height: 40px;
+  padding: 0 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--fg);
+  cursor: pointer;
+}
+.dpager button:disabled {
+  color: var(--muted);
+  opacity: 0.5;
+  cursor: default;
+}
+.daily-list {
+  margin-top: 0.5rem;
+}
+.dtag {
+  display: inline-block;
+  margin-right: 0.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  vertical-align: 0.1em;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
+}
+.dtag.t0 {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.dtag.t1 {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+/* the home page's 每日詞彙 (學習模式) */
+.home-learn h2 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.6rem;
+}
+.home-learn h2 .daily-scope {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.home-learn h2 a {
+  margin-left: auto;
+  font-size: 0.85rem;
+  font-weight: 400;
 }

@@ -5,7 +5,7 @@
  */
 import { dialectId, idx } from "../data.ts";
 import { BASE, esc } from "../html.ts";
-import { clearPlace, learnedCount, loadLog, placeKey, savedPlace } from "../learn-log.ts";
+import { clearPlace, learnedCount, learnMode, loadLog, placeKey, savedPlace, saveLearnMode } from "../learn-log.ts";
 import { renderOffline } from "../offline.ts";
 import { syncControls, TONE_CHOICES } from "../pinyin.ts";
 import {
@@ -60,7 +60,8 @@ function learnHtml(): string {
         .map(([key, name, n]) => `<li><span>${esc(name)}</span><span class="n">學過 ${n} 個詞條</span><button type="button" class="clear-place" data-place="${esc(key)}" data-name="${esc(name)}">清除</button></li>`)
         .join("")}</ul>`
     : `<p class="note">還沒有學習紀錄。</p>`;
-  return `<p>${at ? `正在學：<a href="${learnHref(saved![0], saved![1])}">${esc(at)}</a>，在<a href="${learnHref(saved![0], saved![1])}">學習頁</a>上方換地方。` : `還沒有選地方，到<a href="${learnHref()}">學習頁</a>選一個。`}</p>
+  return `<p>${at ? `正在學：<a href="${learnHref(saved![0], saved![1])}">${esc(at)}</a>，在<a href="${learnHref(saved![0], saved![1])}">學習頁</a>標題右側的按鈕換地方。` : `還沒有選地方，到<a href="${learnHref()}">學習頁</a>選一個。`}</p>
+    <label class="learn-mode"><input type="checkbox" class="set-learn-mode"${learnMode() ? " checked" : ""}> 學習模式：首頁最上面列出${at ? esc(at) : "正在學的地方"}的今日詞彙</label>
     ${rows}`;
 }
 
@@ -148,6 +149,10 @@ export function renderSettings() {
       clearPlace(b.dataset.place!);
       page.querySelector(".set-learn")!.innerHTML = learnHtml();
     }
+  });
+  page.addEventListener("change", (ev) => {
+    const t = ev.target as HTMLInputElement;
+    if (t.classList.contains("set-learn-mode")) saveLearnMode(t.checked);
   });
   void renderOffline(page.querySelector<HTMLElement>("#offline")!);
   void showView();
