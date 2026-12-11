@@ -3451,6 +3451,11 @@ button.cnt.outside,
 .tip-body > :last-child {
   margin-bottom: 0;
 }
+/* the details of a note, grey and small (今日詞彙's) */
+.tip-body .tip-sub {
+  color: var(--muted);
+  font-size: 0.88em;
+}
 .tip-body ol {
   padding-left: 1.3rem;
 }
