@@ -20,8 +20,10 @@ import {
   recentWords,
   saveDailyCount,
   savePlayPrefs,
+  saveTipsShown,
   selectedDialects,
   selectedVarieties,
+  tipsShown,
   togglePlace,
   type PlayPrefs,
 } from "../prefs.ts";
@@ -95,7 +97,7 @@ export function renderSettings() {
       <h1>設定${infoTip("這些設定只存在這個瀏覽器。", "設定的說明")}</h1>
       <section>
         <h2>讀音標示</h2>
-        <p class="desc">拼音的聲調用調型符號或調值數字標示，以及是否標出連讀變調。各頁讀音旁的「聲調」選單也能切換。</p>
+        <p class="desc">拼音的聲調用調型符號或調值數字標示，以及是否標出連讀變調。頁首寫著「調型」或「調值」的按鈕（手機在底部搜尋框右邊的圓鈕裡）也能切換。</p>
         <div class="set-tones">${TONE_CHOICES}</div>
         <p class="note"><a href="${BASE}phonology/tones">各腔聲調與變調規則</a></p>
       </section>
@@ -113,6 +115,7 @@ export function renderSettings() {
         <h2>首頁</h2>
         <p class="desc">今日詞彙每天列幾個詞：</p>
         <nav class="levels set-daily" aria-label="每日詞數">${DAILY_COUNTS.map((c) => `<button type="button" data-n="${c}" aria-pressed="${c === n}">${c}</button>`).join("")}</nav>
+        <div class="set-mode"><label class="learn-mode"><input type="checkbox" role="switch" class="tips-input"${tipsShown() ? " checked" : ""}><span>小技巧</span></label><span class="desc">首頁列出小技巧；首頁「小技巧」旁的「隱藏」「顯示」也能切換</span></div>
         <div class="set-recent">${recentHtml()}</div>
       </section>
       <section>
@@ -149,6 +152,7 @@ export function renderSettings() {
       page.querySelector(".set-learn")!.innerHTML = learnHtml();
     }
   });
+  page.querySelector<HTMLInputElement>(".tips-input")!.addEventListener("change", (ev) => saveTipsShown((ev.target as HTMLInputElement).checked));
   void renderOffline(page.querySelector<HTMLElement>("#offline")!);
   void showView();
 }

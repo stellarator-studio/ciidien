@@ -284,7 +284,8 @@ export interface Tone {
   column: number;
   /** columns it covers from `column` on: 2 where 去聲 is not split (四縣 去聲) or 陰去 merged into 上聲 */
   span: number;
-  note?: string;
+  /** the book's notes under 表四 that are about this tone */
+  notes: string[];
 }
 
 /** The columns of 表四. */
@@ -297,52 +298,61 @@ export interface ToneSystem {
   tones: Tone[];
   /** the dialect's 入聲 values are underlined (大埔, 詔安: 調值之短促) */
   underline: boolean;
-  notes: string[];
 }
 
-const t = (name: ToneName, column: number, mark: string, value: string, checked = false, note?: string, span = 1): Tone => ({ name, column, span, mark, value, checked, note });
+const t = (name: ToneName, column: number, mark: string, value: string, checked = false, notes: string[] = [], span = 1): Tone => ({ name, column, span, mark, value, checked, notes });
 /** A tone over two columns of 表四. */
-const t2 = (name: ToneName, column: number, mark: string, value: string, note?: string): Tone => t(name, column, mark, value, false, note, 2);
+const t2 = (name: ToneName, column: number, mark: string, value: string, notes: string[] = []): Tone => t(name, column, mark, value, false, notes, 2);
 
-const SIXIAN_TONES = [t("陰平", 1, "ˊ", "24"), t("陽平", 2, "ˇ", "11"), t("上聲", 3, "ˋ", "31"), t2("去聲", 4, "", "55"), t("陰入", 6, "ˋ", "2", true), t("陽入", 7, "", "5", true)];
-const ZHUOLAN_TONES = [t("陰平", 1, "ˇ", "11"), t("陽平", 2, "ˋ", "53"), t2("上聲", 3, "^", "31", "上去合併"), t("陽去", 5, "", "55"), t("陰入", 6, "ˋ", "2", true), t("陽入", 7, "", "5", true)];
+// The book's notes under 表四, each on the tones it is about.
+const NOT_SPLIT = "上聲及去聲不分陰陽。";
+const MERGED = "陰去聲併入上聲。";
+const ZHUOLAN_SOME = "有些地區的陽平、上聲及去聲，分別為 53、31、55。";
+
+const SIXIAN_TONES = [
+  t("陰平", 1, "ˊ", "24"),
+  t("陽平", 2, "ˇ", "11"),
+  t("上聲", 3, "ˋ", "31", false, ["上聲 31 為唯一下降調，故採用「ˋ」表示，但實際調值 31 與海陸等 53 調之調值不同。", NOT_SPLIT]),
+  t2("去聲", 4, "", "55", [NOT_SPLIT]),
+  t("陰入", 6, "ˋ", "2", true),
+  t("陽入", 7, "", "5", true),
+];
+const ZHUOLAN_TONES = [
+  t("陰平", 1, "ˇ", "11"),
+  t("陽平", 2, "ˋ", "53", false, [ZHUOLAN_SOME]),
+  t2("上聲", 3, "^", "31", [MERGED, ZHUOLAN_SOME]),
+  t("陽去", 5, "", "55", false, [ZHUOLAN_SOME]),
+  t("陰入", 6, "ˋ", "2", true),
+  t("陽入", 7, "", "5", true),
+];
 
 const TONE_SYSTEMS: Record<string, ToneSystem> = {
-  sixian: {
-    id: "sixian",
-    name: "四縣",
-    tones: SIXIAN_TONES,
-    underline: false,
-    notes: ["上聲 31 為唯一下降調，故採用「ˋ」表示，但實際調值 31 與海陸等 53 調之調值不同。", "上聲及去聲不分陰陽。"],
-  },
+  sixian: { id: "sixian", name: "四縣", tones: SIXIAN_TONES, underline: false },
   south: {
     id: "south",
     name: "南四縣（六堆）",
-    tones: [t("陰平", 1, "ˊ", "24"), t("陰平", 1, "+", "33", false, "部分地區（如美濃）"), ...SIXIAN_TONES.slice(1)],
+    tones: [t("陰平", 1, "ˊ", "24"), t("陰平", 1, "+", "33", false, ["部分地區之陰平調（如美濃），調值為 33，以「+」表示。"]), ...SIXIAN_TONES.slice(1)],
     underline: false,
-    notes: ["部分地區之陰平調（如美濃），調值為 33，以「+」表示。"],
   },
   hailu: {
     id: "hailu",
     name: "海陸",
     tones: [t("陰平", 1, "ˋ", "53"), t("陽平", 2, "", "55"), t("上聲", 3, "ˊ", "24"), t("陰去", 4, "ˇ", "11"), t("陽去", 5, "+", "33"), t("陰入", 6, "", "5", true), t("陽入", 7, "ˋ", "2", true)],
     underline: false,
-    notes: [],
   },
   dabu: {
     id: "dabu",
     name: "大埔",
     tones: [
       t("陰平", 1, "+", "33"),
-      t("超陰平", 1, "ˊ", "35", false, "單字調"),
+      t("超陰平", 1, "ˊ", "35", false, ["陰平聲單字調另有超陰平調，調值為 35，以「ˊ」表示。"]),
       t("陽平", 2, "ˇ", "113"),
-      t("上聲", 3, "^", "31"),
-      t2("去聲", 4, "ˋ", "53"),
+      t("上聲", 3, "^", "31", false, [NOT_SPLIT]),
+      t2("去聲", 4, "ˋ", "53", [NOT_SPLIT]),
       t("陰入", 6, "^", "21", true),
       t("陽入", 7, "ˋ", "54", true),
     ],
     underline: true,
-    notes: ["陰平聲單字調另有超陰平調，調值為 35，以「ˊ」表示。", "上聲及去聲不分陰陽。"],
   },
   raoping: {
     id: "raoping",
@@ -350,36 +360,28 @@ const TONE_SYSTEMS: Record<string, ToneSystem> = {
     tones: [
       t("陰平", 1, "ˇ", "11"),
       t("陽平", 2, "", "55"),
-      t2("上聲", 3, "ˋ", "53", "上去合併"),
-      t("陽去", 5, "ˊ", "24"),
+      t2("上聲", 3, "ˋ", "53", [MERGED]),
+      t("陽去", 5, "ˊ", "24", false, ["六家地區之去聲，其調值為 55。"]),
       t("陰入", 6, "ˋ", "2", true),
       t("陽入", 7, "", "5", true),
-      t("超陰入", 6, "ˊ", "24", true),
+      t("超陰入", 6, "ˊ", "24", true, ["另有超陰入調，其調值為 24，以「ˊ」表示。"]),
     ],
     underline: false,
-    notes: ["陰去聲併入上聲。", "另有超陰入調，其調值為 24，以「ˊ」表示。", "六家地區之去聲，其調值為 55。"],
   },
-  zhuolan: {
-    id: "zhuolan",
-    name: "饒平（卓蘭、桃園）",
-    tones: ZHUOLAN_TONES,
-    underline: false,
-    notes: ["有些地區的陽平、上聲及去聲，分別為 53、31、55。", "陰去聲併入上聲。"],
-  },
+  zhuolan: { id: "zhuolan", name: "饒平（卓蘭、桃園）", tones: ZHUOLAN_TONES, underline: false },
   zhaoan: {
     id: "zhaoan",
     name: "詔安",
     tones: [
       t("陰平", 1, "ˇ", "11"),
       t("陽平", 2, "ˋ", "53"),
-      t2("上聲", 3, "^", "31", "上去合併"),
+      t2("上聲", 3, "^", "31", [MERGED]),
       t("陽去", 5, "", "55"),
       t("陰入", 6, "ˊ", "24", true),
-      t("陰入", 6, "ˊ", "24", false, "g 韻尾消失"),
-      t("陽入", 7, "ˋ", "43", true),
+      t("陰入", 6, "ˊ", "24", false, ["g 韻尾消失之陰入字，其調值與一般陰入調有別，為接近舒聲的 24 調，以「ˊ」表示。"]),
+      t("陽入", 7, "ˋ", "43", true, ["g 韻尾消失之陽入字，其聲調歸併到陽去調。"]),
     ],
     underline: true,
-    notes: ["陰去聲併入上聲。", "g 韻尾消失之陰入字，其調值與一般陰入調有別，為接近舒聲的 24 調，以「ˊ」表示。", "g 韻尾消失之陽入字，其聲調歸併到陽去調。"],
   },
 };
 

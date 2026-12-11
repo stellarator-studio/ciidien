@@ -152,15 +152,21 @@ function pageHtml(x: DailyPlace, list: DailyList, pg: number): string {
       ? `<nav class="dpager" aria-label="分頁"><button type="button" data-pg="${at - 1}"${at ? "" : " disabled"}>上一頁</button><span>第 ${at + 1} / ${pages} 頁</span><button type="button" data-pg="${at + 1}"${at < pages - 1 ? "" : " disabled"}>下一頁</button></nav>`
       : "";
   return `<div class="daily-head">
-      <p class="status">到期複習 ${due}・${esc(idx.levels[list.lv] ?? "")}新詞 ${fresh}${list.items.length > due + fresh ? `・還不到複習的 ${list.items.length - due - fresh}` : ""}${infoTip(esc(DAILY_NOTE), "今日詞彙的說明")}</p>
+      <p class="status">到期複習 ${due}・${esc(idx.levels[list.lv] ?? "")}新詞 ${fresh}${list.items.length > due + fresh ? `・還不到複習的 ${list.items.length - due - fresh}` : ""}${infoTip(DAILY_NOTE, "今日詞彙的說明")}</p>
       <label class="daily-size">每頁 <select>${DAILY_SIZES.map((n) => `<option${n === size ? " selected" : ""}>${n}</option>`).join("")}</select> 個</label>
     </div>
     <div class="daily-bar"><div class="daily-bar-in">${pager()}<span class="daily-all-slot"></span></div></div>
     ${list_ ? `<ol class="wordlist daily-list">${list_}</ol>` : `<p class="status">沒有詞。</p>`}`;
 }
 
-/** How the list is made (an ⓘ by its counts). */
-const DAILY_NOTE = `每天排一次：先排到期要複習的詞（過期越久越前面），再排選定那一級還沒學過的詞（推薦學習順序），最後是學過、還沒到期的詞。複習的間隔依學過的天數：第一次學過後隔 ${INTERVALS[0]} 天，之後 ${INTERVALS.slice(1).join("、")} 天；打過勾的日子算一次，只聽完的算半次。當天的順序固定，換級別時重排。「全部播放」依序播這一頁每個詞的讀音和例句，等於一個一個按 ▶，每個詞播完都算聽完一次。學過的詞，編號的顏色越淡，表示越久沒學。`;
+/** How the list is made (an ⓘ by its counts): one paragraph, the details grey and small. */
+const sub = (s: string) => `<span class="tip-sub">${s}</span>`;
+const DAILY_NOTE = [
+  `每天排一次：先排到期要複習的詞${sub("（過期越久越前面）")}，再排選定那一級還沒學過的詞${sub("（推薦學習順序）")}，最後是學過、還沒到期的詞。${sub("當天的順序固定，換級別時重排。")}`,
+  `複習的間隔依學過的天數：第一次學過後隔 ${INTERVALS[0]} 天，之後 ${INTERVALS.slice(1).join("、")} 天。${sub("打過勾的日子算一次，只聽完的算半次。")}`,
+  `「全部播放」依序播這一頁每個詞的讀音和例句。${sub("等於一個一個按 ▶，每個詞播完都算聽完一次。")}`,
+  "學過的詞，編號的顏色越淡，表示越久沒學。",
+].join("");
 
 /**
  * Today's list at `x` drawn into `box` at page `pg` (undefined: the page last shown today): its

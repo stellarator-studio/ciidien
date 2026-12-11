@@ -185,9 +185,11 @@ export function selectTab(root: HTMLElement, id: string) {
   root.querySelectorAll<HTMLElement>("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== id));
 }
 
-/** Each dialect's button, pressed when selected (the 分析 page; the search page has placeGroups). */
+/** Each dialect's button, pressed when selected, the five joined as one group (the 分析 page; the search page has placeGroups). */
 export const dialectButtons = () =>
-  `<nav class="dialects" aria-label="腔調篩選">${idx.dialects.map((x, i) => `<button type="button" data-d="${i}">${esc(x.name)}</button>`).join("")}</nav>`;
+  `<nav class="dialects" aria-label="腔調篩選"><div class="chip-group" role="group" aria-label="腔調"><div class="cg-btns">${idx.dialects
+    .map((x, i) => `<button type="button" data-d="${i}">${esc(x.name)}</button>`)
+    .join("")}</div></div></nav>`;
 
 /**
  * A form's variety (Form.variety: 南四縣, 卓蘭、平鎮 …, or the base variety's name from baseVariety),

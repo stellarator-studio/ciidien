@@ -127,6 +127,20 @@ export function clearRecent() {
   localStorage.removeItem(RECENT_STORE);
 }
 
+const TIPS_STORE = "ciidien.homeTips";
+
+/** The home page's 小技巧 shown (the default) or folded to their title. */
+export const tipsShown = () => localStorage.getItem(TIPS_STORE) !== "hidden";
+
+export function saveTipsShown(on: boolean) {
+  try {
+    if (on) localStorage.removeItem(TIPS_STORE);
+    else localStorage.setItem(TIPS_STORE, "hidden");
+  } catch {
+    // Storage off: for this visit only.
+  }
+}
+
 const PLAY_STORE = "ciidien.play";
 
 /** How the recordings play (site/audio.ts): speed, how many times a ▶ plays through, a pause after each clip. */

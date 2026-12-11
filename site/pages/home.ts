@@ -9,7 +9,7 @@ import { BASE, esc } from "../html.ts";
 import { dailyList, learnMode, placeKey, savedPlace, saveLearnMode } from "../learn-log.ts";
 import { drawDaily } from "./learn-daily.ts";
 import { learnModeSwitch, placeName } from "./learn.ts";
-import { clearRecent, DAILY_COUNTS, dailyCount, recentWords, saveDailyCount } from "../prefs.ts";
+import { clearRecent, DAILY_COUNTS, dailyCount, recentWords, saveDailyCount, saveTipsShown, tipsShown } from "../prefs.ts";
 import { learnHref, searchHref } from "../route.ts";
 
 /** Searches to try: what is typed, what it shows, and whether in the examples. */
@@ -25,7 +25,7 @@ const TIPS = [
   "例句的詞可以點：滑鼠停在詞上（手機點一下）浮出讀音、詞義和 ▶，再點一次開詞條。",
   `詞條頁的讀音、例句旁按 ▶ 聽客委會的錄音；四縣、饒平依地方各念一遍的例句，每個地方各有一個鈕。<a href="${BASE}settings">「設定」頁</a>可以放慢、重複播放，或每段之後停頓、跟著念。`,
   `<a href="${BASE}learn">「學習」頁</a>選一個腔調或地方，依級別一條條聽、打勾，記下學過的詞條。`,
-  `搜尋框旁的聲調按鈕切換調型符號或調值數字，也可標出連讀變調；<a href="${BASE}settings">「設定」頁</a>也能改。`,
+  `頁首寫著「調型」或「調值」的按鈕（手機在底部搜尋框右邊的圓鈕裡）切換調型符號或調值數字，也可標出連讀變調；<a href="${BASE}settings">「設定」頁</a>也能改。`,
   "腔調、級別篩選會記住，搜尋結果和今日詞彙都照它挑；四縣、饒平還可以選地方（六堆、卓蘭…）。",
   "例句搜尋可以找句型，「…」代表中間的 1 到 12 個字，例如「緊…緊」。",
   "手機瀏覽器「加到主畫面」可以當 App 用，有新版時開啟就會自動更新。",
@@ -108,6 +108,10 @@ function learnSection(): { html: string; d: number; v: number; place: string } |
   };
 }
 
+/** 小技巧's button: 隱藏 while they show, 顯示 while folded. */
+const tipsToggle = (on: boolean) =>
+  `<button type="button" class="tips-toggle" aria-expanded="${on}" aria-controls="home-tips-body">${on ? "隱藏" : "顯示"}</button>`;
+
 function recentHtml(): string {
   const items = recentWords()
     .map((id) => {
@@ -141,9 +145,11 @@ export function renderHome(box: HTMLElement, ds: Set<number>, lv: Set<number>, s
         <p>錄音以外的比例是 2026 年 12 月由 AI 對照華語翻譯抽樣判讀的估計，樣本小，也沒有經過客語使用者確認，只供參考。</p>
       </details>
     </aside>
-    <section class="home-tips"><h2>小技巧</h2>
-      <p class="tries">試試看：${tries}</p>
-      <ul>${TIPS.map((t) => `<li>${t}</li>`).join("")}</ul>
+    <section class="home-tips"><h2>小技巧${tipsToggle(tipsShown())}</h2>
+      <div id="home-tips-body"${tipsShown() ? "" : " hidden"}>
+        <p class="tries">試試看：${tries}</p>
+        <ul>${TIPS.map((t) => `<li>${t}</li>`).join("")}</ul>
+      </div>
     </section>
     ${recentHtml()}
     ${
@@ -172,6 +178,14 @@ export function renderHome(box: HTMLElement, ds: Set<number>, lv: Set<number>, s
       renderHome(box, ds, lv, scope, item);
     }),
   );
+  box.querySelector<HTMLButtonElement>(".tips-toggle")?.addEventListener("click", (ev) => {
+    const b = ev.currentTarget as HTMLButtonElement;
+    const on = b.getAttribute("aria-expanded") !== "true";
+    saveTipsShown(on);
+    b.setAttribute("aria-expanded", String(on));
+    b.textContent = on ? "隱藏" : "顯示";
+    box.querySelector<HTMLElement>("#home-tips-body")!.hidden = !on;
+  });
   box.querySelector(".clear-recent")?.addEventListener("click", () => {
     clearRecent();
     box.querySelector(".home-recent")?.remove();

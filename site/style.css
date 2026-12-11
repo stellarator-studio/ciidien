@@ -62,6 +62,13 @@ a {
   color: var(--accent);
 }
 
+/* Where what stays in view while the page scrolls is pinned: under the page header (its height,
+   --header-h, kept up to date by main.ts), 1px up under it, so no line of the page shows between
+   the two when the height is a fraction of a pixel or a phone lags a frame while scrolling. Over
+   another pinned row, 1px up under that too. */
+:root {
+  --pin-top: calc(var(--header-h, 1px) - 1px);
+}
 header.site {
   position: sticky;
   top: 0;
@@ -421,8 +428,25 @@ body[data-page="search"] .searchbar[data-open] .filters,
   header.site .searchbar > * {
     pointer-events: auto;
   }
+  /* Behind the box and the button, a band of the page's colour (a sheet's while one is up)
+     fading out upward: the page under them does not show around them and mix with them. It takes
+     taps, as the page it covers does not show. */
+  header.site .searchbar::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: -1.5rem;
+    left: -0.75rem;
+    right: -0.75rem;
+    bottom: calc(-0.75rem - env(safe-area-inset-bottom));
+    background: linear-gradient(to bottom, transparent, var(--bar-bg, var(--bg)) 1.5rem);
+    pointer-events: auto;
+  }
+  body:has(#wordtip:not([hidden]), .tip.open) {
+    --bar-bg: var(--card);
+  }
   body.bar-away header.site .searchbar {
-    transform: translateY(calc(100% + 1rem + env(safe-area-inset-bottom)));
+    transform: translateY(calc(100% + 2.5rem + env(safe-area-inset-bottom)));
   }
   header.site .searchbar input {
     font-size: 1.05rem; /* ≥ 16px: iOS does not zoom in on focus */
@@ -519,8 +543,10 @@ body[data-page="search"] .searchbar[data-open] .filters,
     font-weight: 600;
   }
   main {
-    /* --bottom-bar: the bar's height, kept up to date by main.ts */
-    padding-bottom: calc(var(--bottom-bar, 4.5rem) + 2.25rem);
+    /* Clear of the bar at the end: its height (--bottom-bar, kept up to date by main.ts), its
+       place over the bottom edge (0.75rem and the phone's safe area), its band's fade (1.5rem),
+       then room (1.5rem). */
+    padding-bottom: calc(var(--bottom-bar, 3rem) + 3.75rem + env(safe-area-inset-bottom));
   }
 }
 
@@ -1472,24 +1498,26 @@ a.fh {
   text-align: center;
 }
 
-/* Phones: the nine place buttons in one row (search filters and 詞表), smaller and sharing the
-   width; the other chip rows (年度, 級別) tighter. */
+/* Phones: the nine place buttons in one row (search filters, 設定's 搜尋範圍 and 詞表), smaller and
+   sharing the width; the other chip rows (年度, 級別) tighter. */
 @media (max-width: 40rem) {
   .filters .dialects.places,
+  .settings .dialects.places,
   .dialects.places[role="tablist"],
   .chips.places {
     flex-wrap: nowrap;
     gap: 0.25rem;
   }
-  :is(.filters .dialects.places, .dialects.places[role="tablist"], .chips.places) > *,
-  :is(.filters .dialects.places, .dialects.places[role="tablist"], .chips.places) .cg-btns > * {
+  :is(.filters .dialects.places, .settings .dialects.places, .dialects.places[role="tablist"], .chips.places) > *,
+  :is(.filters .dialects.places, .settings .dialects.places, .dialects.places[role="tablist"], .chips.places) .cg-btns > * {
     flex: 1 1 0;
     min-width: 0;
   }
-  :is(.filters .dialects.places, .dialects.places[role="tablist"], .chips.places) > .chip-group {
+  :is(.filters .dialects.places, .settings .dialects.places, .dialects.places[role="tablist"], .chips.places) > .chip-group {
     flex-grow: 3;
   }
   .filters .dialects.places button,
+  .settings .dialects.places button,
   .dialects.places[role="tablist"] button,
   .chips.places a {
     font-size: 0.8rem;
@@ -1873,6 +1901,10 @@ a.fh {
 .legend button {
   font-size: 0.82rem;
   padding: 0.1rem 0.5rem;
+}
+/* 基礎 to 高級 joined (analyze.ts), as wide as its buttons */
+.legend > .chip-group {
+  flex: 0 0 auto;
 }
 
 /* Not the solid accent of other pressed buttons: the see-through level swatches would vanish on it. */
@@ -2329,7 +2361,7 @@ a.fh {
    異動紀錄 groups); the line under it goes with it. */
 .fold-card[open] > summary {
   position: sticky;
-  top: var(--header-h, 0px);
+  top: var(--pin-top);
   z-index: 3;
   background: var(--card);
   border-radius: var(--radius) var(--radius) 0 0;
@@ -2466,7 +2498,7 @@ a.fh {
     bottom: 0;
     max-width: none;
     max-height: calc(100dvh - var(--header-h, 0px) - 1rem);
-    padding: 1rem 1.1rem calc(var(--bottom-bar, 0px) + 1.5rem + env(safe-area-inset-bottom));
+    padding: 1rem 1.1rem calc(var(--bottom-bar, 0px) + 3rem + env(safe-area-inset-bottom));
     border-width: 1px 0 0;
     border-radius: 1rem 1rem 0 0;
     box-shadow: 0 -6px 24px rgb(0 0 0 / 0.16);
@@ -2887,7 +2919,7 @@ sup.sd:not(.num) {
 }
 .hanzi-years thead th {
   position: sticky;
-  top: var(--header-h, 0);
+  top: var(--pin-top);
   z-index: 1;
   padding: 0.4rem 0;
   background: var(--bg);
@@ -3438,7 +3470,7 @@ button.cnt.outside,
 }
 .snd-wrap .matrix thead {
   position: sticky;
-  top: var(--header-h, 0px);
+  top: var(--pin-top);
   z-index: 2;
 }
 .snd-wrap .matrix thead th {
@@ -3450,6 +3482,11 @@ button.cnt.outside,
 }
 .tip-body > :last-child {
   margin-bottom: 0;
+}
+/* the details of a note, grey and small (今日詞彙's) */
+.tip-body .tip-sub {
+  color: var(--muted);
+  font-size: 0.88em;
 }
 .tip-body ol {
   padding-left: 1.3rem;
@@ -3661,7 +3698,7 @@ button.cnt.outside,
   margin-left: auto;
 }
 .home .daily-n button,
-.home .clear-recent {
+.home :is(.clear-recent, .tips-toggle) {
   font: inherit;
   font-size: 0.8rem;
   min-width: 2.2rem;
@@ -3672,7 +3709,7 @@ button.cnt.outside,
   color: var(--fg);
   cursor: pointer;
 }
-.home .clear-recent {
+.home :is(.clear-recent, .tips-toggle) {
   margin-left: auto;
   color: var(--muted);
 }
@@ -4133,14 +4170,15 @@ button.check.cool {
   font-size: 0.8rem;
   color: var(--muted);
 }
+/* 搜尋範圍: the places in one row, as wide as their names; on phones sharing the width (the rule
+   with the search filter's) */
 .settings .dialects.places {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
-.settings .dialects.places > button {
-  flex: 0 0 auto;
-}
-.settings .dialects.places > .chip-group {
-  flex: 0 0 auto;
+@media (min-width: 40.01rem) {
+  .settings .dialects.places > :is(button, .chip-group) {
+    flex: 0 0 auto;
+  }
 }
 .settings .clear-recent {
   margin-left: 0.5rem;
@@ -4757,7 +4795,7 @@ button.check.cool {
    (browsers with scroll-state queries). */
 .tc-ends {
   position: sticky;
-  top: var(--header-h, 0px);
+  top: var(--pin-top);
   z-index: 4;
   margin-top: 0.3rem;
   background: var(--bg);
@@ -4777,7 +4815,7 @@ button.check.cool {
 }
 /* the tone table's head goes under them, not under the header */
 .tcorr .snd-wrap .matrix thead {
-  top: calc(var(--header-h, 0px) + var(--tc-ends-h, 0px));
+  top: calc(var(--pin-top) + var(--tc-ends-h, 0px) - 1px);
 }
 /* 從／到 inside the pill, as a prefix; the chevron drawn by the pill (a mask in the muted colour),
    so it is the same with or without a picker of the browser's own. */
@@ -4958,7 +4996,7 @@ button.check.cool {
   align-items: center;
   gap: 0.6rem;
 }
-/* 學習模式's switch (learnModeSwitch): by the 學習 page's title, in the home page's box, in 設定 */
+/* 學習模式's switch (learnModeSwitch): by the 學習 page's title, in the home page's box, in 設定; 小技巧's in 設定 */
 .learn-mode {
   display: inline-flex;
   align-items: center;
@@ -5084,9 +5122,11 @@ input[role="switch"]:focus-visible {
 .tip.open .tip-body {
   display: block;
 }
-/* Phones: a sheet up from the bottom of the screen, as the word card (.wordtip) */
+/* Phones: a sheet up from the bottom of the screen, as the word card (.wordtip): under the floating
+   search box (the header's z-index 10), its content clear of the box while the box is there. */
 @media (max-width: 40rem) {
   .tip-body {
+    z-index: 9;
     left: 0 !important;
     right: 0;
     top: auto !important;
@@ -5095,7 +5135,7 @@ input[role="switch"]:focus-visible {
     max-height: calc(100dvh - var(--header-h, 0px) - 1rem);
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 1rem 1.1rem calc(var(--bottom-bar, 0px) + 1.5rem + env(safe-area-inset-bottom));
+    padding: 1rem 1.1rem calc(var(--bottom-bar, 0px) + 3rem + env(safe-area-inset-bottom));
     border-width: 1px 0 0;
     border-radius: 1rem 1rem 0 0;
     box-shadow: 0 -6px 24px rgb(0 0 0 / 0.16);
@@ -5161,7 +5201,7 @@ input[role="switch"]:focus-visible {
 /* the pager and 全部播放 stay under the page header while the words scroll by; a line under them then */
 .daily-bar {
   position: sticky;
-  top: var(--header-h, 0px);
+  top: var(--pin-top);
   z-index: 4;
   margin-top: 0.5rem;
   background: var(--bg);
@@ -5264,7 +5304,10 @@ input[role="switch"]:focus-visible {
   align-self: center;
   font-weight: 400;
 }
-/* 設定: the switch, what it does after it */
+/* 設定: the switch, what it does after it; apart from a row of buttons above it (首頁's 小技巧) */
+.set-daily + .set-mode {
+  margin-top: 0.5rem;
+}
 .set-mode {
   display: flex;
   flex-wrap: wrap;
