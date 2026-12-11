@@ -1498,24 +1498,26 @@ a.fh {
   text-align: center;
 }
 
-/* Phones: the nine place buttons in one row (search filters and 詞表), smaller and sharing the
-   width; the other chip rows (年度, 級別) tighter. */
+/* Phones: the nine place buttons in one row (search filters, 設定's 搜尋範圍 and 詞表), smaller and
+   sharing the width; the other chip rows (年度, 級別) tighter. */
 @media (max-width: 40rem) {
   .filters .dialects.places,
+  .settings .dialects.places,
   .dialects.places[role="tablist"],
   .chips.places {
     flex-wrap: nowrap;
     gap: 0.25rem;
   }
-  :is(.filters .dialects.places, .dialects.places[role="tablist"], .chips.places) > *,
-  :is(.filters .dialects.places, .dialects.places[role="tablist"], .chips.places) .cg-btns > * {
+  :is(.filters .dialects.places, .settings .dialects.places, .dialects.places[role="tablist"], .chips.places) > *,
+  :is(.filters .dialects.places, .settings .dialects.places, .dialects.places[role="tablist"], .chips.places) .cg-btns > * {
     flex: 1 1 0;
     min-width: 0;
   }
-  :is(.filters .dialects.places, .dialects.places[role="tablist"], .chips.places) > .chip-group {
+  :is(.filters .dialects.places, .settings .dialects.places, .dialects.places[role="tablist"], .chips.places) > .chip-group {
     flex-grow: 3;
   }
   .filters .dialects.places button,
+  .settings .dialects.places button,
   .dialects.places[role="tablist"] button,
   .chips.places a {
     font-size: 0.8rem;
@@ -4168,14 +4170,15 @@ button.check.cool {
   font-size: 0.8rem;
   color: var(--muted);
 }
+/* 搜尋範圍: the places in one row, as wide as their names; on phones sharing the width (the rule
+   with the search filter's) */
 .settings .dialects.places {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
-.settings .dialects.places > button {
-  flex: 0 0 auto;
-}
-.settings .dialects.places > .chip-group {
-  flex: 0 0 auto;
+@media (min-width: 40.01rem) {
+  .settings .dialects.places > :is(button, .chip-group) {
+    flex: 0 0 auto;
+  }
 }
 .settings .clear-recent {
   margin-left: 0.5rem;
@@ -5301,7 +5304,10 @@ input[role="switch"]:focus-visible {
   align-self: center;
   font-weight: 400;
 }
-/* 設定: the switch, what it does after it */
+/* 設定: the switch, what it does after it; apart from a row of buttons above it (首頁's 小技巧) */
+.set-daily + .set-mode {
+  margin-top: 0.5rem;
+}
 .set-mode {
   display: flex;
   flex-wrap: wrap;
