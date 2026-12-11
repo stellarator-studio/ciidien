@@ -4172,8 +4172,10 @@ button.check.cool {
     border-bottom: 0.6pt solid #b9d3c4;
   }
   @top-right {
-    /* The logo before the name: a copy of logo.svg 12px square, as content has no size of its own. */
-    content: url("/logo-print.svg") "\2009植碘 ciidien";
+    /* The logo before the name: a copy of logo.svg 12px square, as content has no size of its own.
+       Inlined by the build (a data: URL, under Vite's 4 KB): an image only the sheets use is fetched
+       once printing has begun, and Chrome prints without waiting for it. */
+    content: url("./logo-print.svg") "\2009植碘 ciidien";
     font-family: "Noto Sans TC", "Noto Sans CJK TC", "Source Han Sans TC", sans-serif;
     font-size: 8pt;
     color: #5d6b63;
