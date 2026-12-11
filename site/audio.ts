@@ -251,11 +251,50 @@ export function playChoicesHtml(): string {
   ].join("");
 }
 
-/** Button `b` clicked: one of playChoicesHtml's? Then its choice saved and its `.set-plays` redrawn. */
+/**
+ * Button `b` clicked: one of playChoicesHtml's? Then its choice saved, every `.set-plays` on the page
+ * redrawn, and what is playing goes on so: the speed at once, 播放 and 跟讀 from the next ▶.
+ */
 export function pickPlayChoice(b: HTMLButtonElement): boolean {
   if (!b.closest(".set-play")) return false;
   const v = b.dataset.v!;
   savePlayPrefs({ [b.dataset.key!]: v === "true" ? true : v === "false" ? false : Number(v) });
-  b.closest(".set-plays")!.innerHTML = playChoicesHtml();
+  document.querySelectorAll(".set-plays").forEach((x) => (x.innerHTML = playChoicesHtml()));
+  prefs = playPrefs();
+  if (player) player.defaultPlaybackRate = player.playbackRate = prefs.rate;
   return true;
+}
+
+const SLIDERS = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none" /><circle cx="15" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" /><circle cx="9" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" /></svg>`;
+
+/** A button by a 全部播放 opening how the recordings play (playChoicesHtml) in a dropdown under it; setupPlayChoices opens and closes it. */
+export const playChoicesButton = () =>
+  `<span class="play-set"><button type="button" class="play-set-btn" aria-expanded="false" aria-label="錄音設定" title="錄音設定：速度、播放遍數、跟讀停頓">${SLIDERS}</button><span class="play-pop" hidden><span class="play-pop-title">錄音</span><span class="set-plays">${playChoicesHtml()}</span></span></span>`;
+
+/** playChoicesButton's dropdowns: opened and closed by their button, closed by a click elsewhere or Escape; their choices picked. Once, at start-up. */
+export function setupPlayChoices() {
+  const close = (except?: Element) =>
+    document.querySelectorAll<HTMLElement>(".play-set").forEach((s) => {
+      if (s === except) return;
+      s.querySelector<HTMLElement>(".play-pop")!.hidden = true;
+      s.querySelector(".play-set-btn")!.setAttribute("aria-expanded", "false");
+    });
+  document.addEventListener("click", (ev) => {
+    const t = ev.target as Element;
+    const set = t.closest?.<HTMLElement>(".play-set");
+    if (set && t.closest(".play-pop")) {
+      const choice = t.closest<HTMLButtonElement>(".set-play button");
+      if (choice) pickPlayChoice(choice);
+      return;
+    }
+    close(set ?? undefined);
+    const b = t.closest?.<HTMLButtonElement>(".play-set-btn");
+    if (!b || !set) return;
+    const pop = set.querySelector<HTMLElement>(".play-pop")!;
+    pop.hidden = !pop.hidden;
+    b.setAttribute("aria-expanded", String(!pop.hidden));
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") close();
+  });
 }

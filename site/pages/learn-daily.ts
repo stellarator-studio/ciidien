@@ -5,7 +5,7 @@
  * with a ▶ reading them all through. The list is made once a day (site/learn-log.ts dailyOrder).
  */
 import { idx, latestLists, publishedLevels, type YearListsData } from "../data.ts";
-import { playAllButton } from "../audio.ts";
+import { playAllButton, playChoicesButton } from "../audio.ts";
 import { esc } from "../html.ts";
 import { infoTip } from "../ui.ts";
 import { categoryName } from "../../src/model.ts";
@@ -155,7 +155,7 @@ function pageHtml(x: DailyPlace, list: DailyList, pg: number): string {
       <p class="status">到期複習 ${due}・${esc(idx.levels[list.lv] ?? "")}新詞 ${fresh}${list.items.length > due + fresh ? `・還不到複習的 ${list.items.length - due - fresh}` : ""}${infoTip(DAILY_NOTE, "今日詞彙的說明")}</p>
       <label class="daily-size">每頁 <select>${DAILY_SIZES.map((n) => `<option${n === size ? " selected" : ""}>${n}</option>`).join("")}</select> 個</label>
     </div>
-    <div class="daily-bar"><div class="daily-bar-in">${pager()}<span class="daily-all-slot"></span></div></div>
+    <div class="daily-bar"><div class="daily-bar-in">${pager()}<span class="daily-play"><span class="daily-all-slot"></span>${playChoicesButton()}</span></div></div>
     ${list_ ? `<ol class="wordlist daily-list">${list_}</ol>` : `<p class="status">沒有詞。</p>`}`;
 }
 

@@ -24,7 +24,7 @@ import { setupShare } from "./share.ts";
 import { $, loadFailed, setupTips, showStatus } from "./ui.ts";
 import { setupWordTips } from "./wordtip.ts";
 import { setupViews } from "./views.ts";
-import { setupAudio } from "./audio.ts";
+import { setupAudio, setupPlayChoices } from "./audio.ts";
 import { setupMenu } from "./menu.ts";
 
 async function renderPage() {
@@ -163,6 +163,7 @@ async function boot() {
   setupWordTips();
   setupTips();
   setupAudio();
+  setupPlayChoices();
   // After setupAudio: a ▶ is marked playing by the time a click reaches it.
   setupLearn();
   setupPrint();
