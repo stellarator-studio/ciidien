@@ -21,7 +21,7 @@ import { setupToneControls } from "./pinyin.ts";
 import { oldAddress, onRender, parseRoute, render, setupNavigation } from "./route.ts";
 import { setupOffline } from "./offline.ts";
 import { setupShare } from "./share.ts";
-import { $, loadFailed, showStatus } from "./ui.ts";
+import { $, loadFailed, setupTips, showStatus } from "./ui.ts";
 import { setupWordTips } from "./wordtip.ts";
 import { setupViews } from "./views.ts";
 import { setupAudio } from "./audio.ts";
@@ -161,6 +161,7 @@ async function boot() {
   setupFilters();
   setupToneControls();
   setupWordTips();
+  setupTips();
   setupAudio();
   // After setupAudio: a ▶ is marked playing by the time a click reaches it.
   setupLearn();

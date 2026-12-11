@@ -725,7 +725,6 @@ button[aria-selected="true"],
 .other-list .ex-src {
   margin-top: 0.1rem;
 }
-.other-ex .note,
 .ex-sec > p.note {
   margin: 0;
   font-size: 0.85rem;
@@ -2490,11 +2489,6 @@ a.fh {
 .wordtip .hw {
   font-size: 1.15rem;
 }
-/* A note (the ⓘ of the tone table): what it is on, then the text. */
-.wordtip .nt {
-  font-size: 0.8rem;
-  color: var(--muted);
-}
 /* Shown by a tap: it stays, with a link to the word's page. With a ▶, the pointer can go onto it too. */
 .wordtip.touch,
 .wordtip:has(button.play) {
@@ -3199,7 +3193,8 @@ sup.sd:not(.num) {
   color: var(--bg);
 }
 /* What the lists read where the book gives the dialect no such sound. */
-button.cnt.outside {
+button.cnt.outside,
+.cnt.outside.demo {
   border: 1px dashed var(--del);
   color: var(--del);
 }
@@ -3292,35 +3287,31 @@ button.cnt.outside {
   margin-left: 0.25rem;
   font-variant-numeric: tabular-nums;
 }
-/* ⓘ: a tone's note, on the card of site/wordtip.ts; easier to tap than it looks (::after). */
-.tnote {
+/* a tone's note: a small ⓘ by the value (on phones too, where the value goes under the mark),
+   easier to tap than it looks (::after) */
+.tonetab .tip {
+  margin-left: 0.15rem;
+}
+.tonetab .tip-btn {
   position: relative;
-  display: inline-block;
   width: 1.05rem;
   height: 1.05rem;
-  margin: 0 0 0 0.25rem;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: none;
-  color: var(--accent);
-  font: italic 600 0.7rem/0.95rem Georgia, serif;
-  text-align: center;
-  vertical-align: 0.1em;
-  cursor: help;
+  margin: 0;
 }
-button.tnote::after {
+.tonetab .tip-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.tonetab .tip-btn::after {
   content: "";
   position: absolute;
   inset: -0.45rem;
 }
-.tnote:hover,
-.tnote[aria-describedby] {
-  border-color: var(--accent);
-}
-.tnote.demo {
-  margin-left: 0;
-  cursor: default;
+/* a tone's note (an ⓘ, site/ui.ts infoTip): what it is on, then the note */
+.tip-body .tip-title {
+  display: block;
+  margin-bottom: 0.15rem;
+  font-weight: 600;
 }
 /* The counts of 表四: small pills under the tones. */
 .matrix.tonetab button.cnt {
@@ -3416,10 +3407,7 @@ button.tnote::after {
   display: block;
   font-size: 0.75em;
 }
-.note .tone {
-  color: var(--fg);
-}
-/* The corner: 從 (rows) below, 對到 (columns) above. */
+/* The corner: 從 (rows) below, 到 (columns) above. */
 .tcorr-tab .corner {
   vertical-align: bottom;
   white-space: normal;
@@ -3455,9 +3443,15 @@ button.tnote::after {
 .snd-wrap .matrix thead th {
   background: var(--bg);
 }
-.phonology ol.note {
-  padding-left: 1.4rem;
-  margin: 0.4rem 0;
+.tip-body p,
+.tip-body ol {
+  margin: 0 0 0.4rem;
+}
+.tip-body > :last-child {
+  margin-bottom: 0;
+}
+.tip-body ol {
+  padding-left: 1.3rem;
 }
 .phonology h3 {
   font-size: 0.8rem;
@@ -4916,6 +4910,125 @@ button.check.cool {
   min-height: 44px;
   margin-top: 0.4rem;
   font-size: 0.9rem;
+}
+
+/* infoTip (site/ui.ts): a note behind an ⓘ, in a bubble placed by setupTips (fixed, inside the window). */
+.tip {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 0.3rem;
+  line-height: 0;
+}
+.tip-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tip-btn svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+.tip-btn:hover,
+.tip.open .tip-btn {
+  color: var(--accent);
+}
+/* a label as the button (labelTip): as the text around it, a dotted line under it */
+.tip.tip-lab {
+  margin: 0;
+  line-height: inherit;
+}
+.tip-lab .tip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0.15rem 0;
+  border-radius: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--muted);
+}
+.tip-btn:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.tip-body {
+  display: none;
+  position: fixed;
+  z-index: 30;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+  color: var(--fg);
+  font-size: 0.85rem;
+  font-weight: 400;
+  line-height: 1.6;
+  text-align: left;
+  white-space: normal;
+}
+.tip.open .tip-body {
+  display: block;
+}
+/* Phones: a sheet up from the bottom of the screen, as the word card (.wordtip) */
+@media (max-width: 40rem) {
+  .tip-body {
+    left: 0 !important;
+    right: 0;
+    top: auto !important;
+    bottom: 0;
+    width: auto !important;
+    max-height: calc(100dvh - var(--header-h, 0px) - 1rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem 1.1rem calc(var(--bottom-bar, 0px) + 1.5rem + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 1rem 1rem 0 0;
+    box-shadow: 0 -6px 24px rgb(0 0 0 / 0.16);
+    font-size: 0.95rem;
+    animation: sheet-up 0.22s ease-out;
+  }
+  body.bar-away .tip-body {
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tip-body {
+      animation: none;
+    }
+  }
+}
+@media (hover: hover) {
+  .tip:hover .tip-body {
+    display: block;
+  }
+  /* the gap from the button to the bubble still the tip's, for the pointer on its way */
+  .tip-body::before {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+    z-index: -1;
+  }
+}
+@media print {
+  .tip {
+    display: none;
+  }
 }
 
 /* 每日詞彙 (site/pages/learn-daily.ts): the count and page size, the pager with the ▶ of the page, the

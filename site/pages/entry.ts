@@ -42,7 +42,7 @@ import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
 import { hanziNote } from "../../src/hanzi-notes.ts";
 import { byMeaning, meaningAs, meaningKey, meaningOf, notesOf, quotedExamples, wordingsOf, wordsDiffer } from "../meanings.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
-import { app, baseVariety, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, relatedChip, selectTab, SEP, shownTags, showStatus, variantItem, varietyTag, wordLink } from "../ui.ts";
+import { app, baseVariety, infoTip, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, relatedChip, selectTab, SEP, shownTags, showStatus, variantItem, varietyTag, wordLink } from "../ui.ts";
 import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { timelineHtml } from "../timeline.ts";
 import { showView } from "../views.ts";
@@ -513,8 +513,8 @@ function entryExamplesHtml(w: IndexWord, cis: number[], details: DetailEntry[][]
     .join("");
   // 其他例句 (showOtherExamples): the tab's dialect's, under its examples. With no examples of its
   // own the section shows only when the word has some there.
-  const other = `<details class="other-ex" hidden><summary><h3>其他例句</h3><span class="count"></span></summary>
-    <p class="note">其他詞的例句裡用到「${esc(w[1])}」、連結到本詞條的句子，依級別排列。</p><ul class="examples other-list"></ul></details>`;
+  const other = `<details class="other-ex" hidden><summary><h3>其他例句${infoTip(`其他詞的例句裡用到「${esc(w[1])}」、連結到本詞條的句子，依級別排列。`, "其他例句的說明")}</h3><span class="count"></span></summary>
+    <ul class="examples other-list"></ul></details>`;
   return `<section class="ex-sec"${firstTab === undefined ? " hidden" : ` data-cur="${firstTab}"`}><h2>例句</h2><div class="tabs" role="tablist">${tabs}</div>${panels}${other}</section>`;
 }
 

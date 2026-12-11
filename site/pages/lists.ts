@@ -43,7 +43,7 @@ import { BASE, esc, wordHref } from "../html.ts";
 import { quotedExamples } from "../meanings.ts";
 import { changesHref, errataHref, learnHref, listHref, listsHref } from "../route.ts";
 import { UNLEVELED } from "../search.ts";
-import { app, chip, foldCard, levelGroup, loadForPage, pinyinHtml, placeClass, placeColumns, placeChips, placeHeads, relatedChip, SEP, showStatus, wordLink } from "../ui.ts";
+import { app, chip, foldCard, infoTip, levelGroup, loadForPage, pinyinHtml, placeClass, placeColumns, placeChips, placeHeads, relatedChip, SEP, showStatus, wordLink } from "../ui.ts";
 import { plainForPrint, rubySyllable } from "../pinyin.ts";
 import { hanziLength, pinyinAlternatives } from "../../src/notation.ts";
 import { showView } from "../views.ts";
@@ -172,14 +172,15 @@ function listsHtml(m: ListsMatrix): string {
           ${unleveledRow}
         </tbody>
       </table></div>
-      <p class="status">${editionLabel(m.year)} 年度客語能力認證基本詞彙${publishedNote(m.year, published)}。數字是各腔詞表的詞條數，點選可列出整份詞表；「—」表示沒有這份詞表。「詞義」是同級別同編號的詞義數。</p>
+      <p class="status">${editionLabel(m.year)} 年度客語能力認證基本詞彙${publishedNote(m.year, published)}。數字是各腔詞表的詞條數，點選可列出整份詞表；「—」表示沒有這份詞表。「詞義」是同級別同編號的詞義數。${infoTip(
+        `<p>${varietyNote}。第一欄是整份詞表的詞條數，其他地方的數字是用字和前面各地方都不同的詞條數（【】裡的地方說法，美濃沒有標示的沿用六堆；美濃和六堆、苗栗比，平鎮和卓蘭、新竹比，和其中一個相同的不算），點選列出這些詞條；各地方的完整詞表在<a href="${BASE}learn">學習</a>頁。</p>${
+          m.unleveled
+            ? `<p>${UNLEVELED_NAME}：${esc(UNLEVELED_TITLE)}。這些說法和主詞漢字不同，另立為詞，但不在認證詞彙表上，所以沒有級別。各腔的數字是該腔有這個說法的詞數，同一個詞可能多腔共有。</p>`
+            : ""
+        }`,
+        "詞表數字的說明",
+      )}</p>
       ${latest ? "" : `<p class="status">舊年度詞表的詞連到 ${idx.year} 年度的詞條頁；${idx.year} 年度已不在詞表上的詞沒有連結。</p>`}
-      <p class="note">${varietyNote}。第一欄是整份詞表的詞條數，其他地方的數字是用字和前面各地方都不同的詞條數（【】裡的地方說法，美濃沒有標示的沿用六堆；美濃和六堆、苗栗比，平鎮和卓蘭、新竹比，和其中一個相同的不算），點選列出這些詞條；各地方的完整詞表在<a href="${BASE}learn">學習</a>頁。</p>
-      ${
-        m.unleveled
-          ? `<p class="note">${UNLEVELED_NAME}：${esc(UNLEVELED_TITLE)}。這些說法和主詞漢字不同，另立為詞，但不在認證詞彙表上，所以沒有級別。各腔的數字是該腔有這個說法的詞數，同一個詞可能多腔共有。</p>`
-          : ""
-      }
       <details class="sources">
         <summary>原始檔案（${m.sources.length} 份）</summary>
         <table>
