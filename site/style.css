@@ -4989,6 +4989,23 @@ button.check.cool {
 .learn-panel .lv-row {
   margin: 0;
 }
+/* 錄音 in the panel: apart from where and which level by a line over it; as 設定's (a label before
+   each row), the buttons as the panel's level chips */
+.learn-panel .filter-label.lp-play {
+  margin-top: 0.8rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+.learn-panel .set-play {
+  margin-top: 0.3rem;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.learn-panel .set-play button {
+  flex: 0 0 auto;
+  font-size: 0.8rem;
+  padding: 0.2rem 0.65rem;
+}
 /* by the title: 學習模式 as a switch, then the panel's button */
 .learn-tools {
   flex: 0 0 auto;

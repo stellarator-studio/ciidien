@@ -12,7 +12,7 @@
  * (its place, level, tab, unfolded categories and scroll), opened again from 學習 in the header.
  */
 import { dialectId, dialectName, idx, LEVEL_SHORT, latestLists, loadUses, publishedLevels, varietyName } from "../data.ts";
-import { PLAYED } from "../audio.ts";
+import { pickPlayChoice, playChoicesHtml, PLAYED } from "../audio.ts";
 import { esc } from "../html.ts";
 import {
   clearPlace,
@@ -160,7 +160,7 @@ function orderPicker(orders: [string, string, string, boolean][]): string {
 
 const BOOK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19.5V4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3" /><path d="M10 3v7l2-1.6 2 1.6V3" /></svg>`;
 
-/** The button by the title opening and closing the place and level panel; 學習模式 kept as ticked. */
+/** The button by the title opening and closing the panel (place, level, how the recordings play); 學習模式 kept as ticked. */
 function wirePanel() {
   const b = app().querySelector<HTMLButtonElement>(".learn-set");
   const panel = app().querySelector<HTMLElement>(".learn-panel");
@@ -168,6 +168,10 @@ function wirePanel() {
   b.addEventListener("click", () => {
     panel.hidden = !panel.hidden;
     b.setAttribute("aria-expanded", String(!panel.hidden));
+  });
+  panel.addEventListener("click", (ev) => {
+    const choice = (ev.target as Element).closest<HTMLButtonElement>(".set-play button");
+    if (choice) pickPlayChoice(choice);
   });
 }
 
@@ -266,9 +270,10 @@ export async function renderLearn(d: number | undefined, v: number, level: numbe
   const panel = `<div class="learn-panel" id="learn-panel" hidden>
       <p class="filter-label">腔調、地方</p>${places}
       ${levelChips}
+      <p class="filter-label lp-play">錄音</p><div class="set-plays">${playChoicesHtml()}</div>
     </div>`;
   app().innerHTML = `<article class="lists learn${progress ? " progress" : tab === "daily" ? " daily" : ""}" data-place="${esc(place)}" data-learn-place="${esc(place)}" data-lv="${level}">
-      <div class="learn-title"><h1><span class="ln">${esc(idx.levels[level] ?? "")}${esc(name)}</span></h1><div class="learn-tools">${learnModeSwitch()}<button type="button" class="learn-set" aria-expanded="false" aria-controls="learn-panel" title="換腔調、地方、級別" aria-label="換腔調、地方、級別">${BOOK}</button></div></div>
+      <div class="learn-title"><h1><span class="ln">${esc(idx.levels[level] ?? "")}${esc(name)}</span></h1><div class="learn-tools">${learnModeSwitch()}<button type="button" class="learn-set" aria-expanded="false" aria-controls="learn-panel" title="腔調、地方、級別、錄音" aria-label="腔調、地方、級別、錄音">${BOOK}</button></div></div>
       ${panel}
       <section class="lsum" aria-label="學習進度">${summaryHtml(place, keys, level)}</section>
       ${tabs}

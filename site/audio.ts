@@ -12,7 +12,7 @@ import { hanziLength, pinyinAlternatives } from "../src/notation.ts";
 import type { DetailEntry, IndexWord } from "../src/site-data.ts";
 import { conceptDetail, conceptsOf, dialectId, idx, readingIn } from "./data.ts";
 import { esc } from "./html.ts";
-import { playPrefs, type PlayPrefs } from "./prefs.ts";
+import { PLAY_RATES, PLAY_TIMES, playPrefs, savePlayPrefs, type PlayPrefs } from "./prefs.ts";
 
 /** A clip's address. */
 export interface Clip {
@@ -232,4 +232,30 @@ export function setupAudio() {
     } else start(b);
     next();
   });
+}
+
+const rateName = (r: number) => (r === 1 ? "原速" : `${r} 倍`);
+const timesName = (n: number) => (n ? `${n} 遍` : "重複到按停");
+
+/** How the recordings play (設定's 錄音, the 學習 page's panel): speed, times through, 跟讀 pause; a row of buttons each, the one in force pressed. Inside a `.set-plays`. */
+export function playChoicesHtml(): string {
+  const p = playPrefs();
+  const row = <K extends keyof PlayPrefs>(key: K, label: string, values: PlayPrefs[K][], name: (v: PlayPrefs[K]) => string) =>
+    `<nav class="levels set-play" aria-label="${esc(label)}"><span class="set-label">${esc(label)}</span>${values
+      .map((v) => `<button type="button" data-key="${key}" data-v="${String(v)}" aria-pressed="${p[key] === v}">${esc(name(v))}</button>`)
+      .join("")}</nav>`;
+  return [
+    row("rate", "速度", PLAY_RATES, rateName),
+    row("times", "播放", PLAY_TIMES, timesName),
+    row("pause", "跟讀", [false, true], (v) => (v ? "每段後停頓" : "不停頓")),
+  ].join("");
+}
+
+/** Button `b` clicked: one of playChoicesHtml's? Then its choice saved and its `.set-plays` redrawn. */
+export function pickPlayChoice(b: HTMLButtonElement): boolean {
+  if (!b.closest(".set-play")) return false;
+  const v = b.dataset.v!;
+  savePlayPrefs({ [b.dataset.key!]: v === "true" ? true : v === "false" ? false : Number(v) });
+  b.closest(".set-plays")!.innerHTML = playChoicesHtml();
+  return true;
 }
