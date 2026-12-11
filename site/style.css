@@ -2385,7 +2385,8 @@ a.fh {
     background: var(--line);
   }
 }
-.fold-card > ol.wordlist > li:last-child {
+/* no line after the last entry: a category's, 今日詞彙's */
+:is(.fold-card > ol.wordlist, ol.daily-list) > li:last-child {
   border-bottom: 0;
 }
 .cg-subs {
