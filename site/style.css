@@ -1121,6 +1121,15 @@ a.fh {
 
 /* ---------------------------------------------------------------- about */
 
+/* The text in grey, the headings and the marks explained in the ink colour. */
+.about :is(p, li, dd) {
+  color: var(--muted);
+}
+/* Smaller than the headings; the labels of 標示說明 as large. */
+.about :is(p, li, dd, dt, summary) {
+  font-size: 0.9rem;
+}
+
 .about dl {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -1133,6 +1142,43 @@ a.fh {
 
 .about dd {
   margin: 0;
+}
+
+/* 更新紀錄: a fold per version, the newest open. */
+.releases details {
+  border-bottom: 1px solid var(--line);
+  padding: 0.3rem 0;
+}
+.releases summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  cursor: pointer;
+  list-style: none;
+}
+.releases summary::-webkit-details-marker {
+  display: none;
+}
+.releases summary::before {
+  content: "▶";
+  font-size: 0.7em;
+  transition: transform 0.15s;
+}
+.releases details[open] > summary::before {
+  transform: rotate(90deg);
+}
+.releases .rel-date {
+  color: var(--muted);
+}
+.releases ul {
+  margin: 0.3rem 0 0.4rem;
+}
+/* The versions inside 更早的版本, set in under it; the last one without its line. */
+.releases .rel-older > details {
+  margin-left: 1rem;
+}
+.releases .rel-older > details:last-child {
+  border-bottom: none;
 }
 
 .offline-act {
@@ -1154,7 +1200,19 @@ a.fh {
   text-decoration: none;
 }
 
+/* Notes on other wordings under the meaning (「赴毋著」即為來不及…), smaller and grey. */
+.gloss-notes {
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.gloss-notes li + li {
+  margin-top: 0.15rem;
+}
+
 .also-title .badge.dc,
+.gloss-notes .badge.dc,
 .glosses .gloss .badge.dc {
   margin: 0 0 0 0.3rem;
   font-size: 0.7rem;
@@ -1549,6 +1607,14 @@ a.fh {
   font-size: 0.85rem;
 }
 
+/* A list being made ready for printing (site/pages/lists.ts setupPrint): on the screen, only the rows in view laid out. */
+@media screen {
+  .wordlist.print-prep > li {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 5rem;
+  }
+}
+
 /* 異動紀錄 page: the bullet list under the headword. */
 .wordlist.changes .code {
   grid-row: auto;
@@ -1605,6 +1671,22 @@ a.fh {
 .wordlist li:has(> .lex) > .code {
   grid-row: 1 / span 3;
 }
+/* The notes under the meaning (歇後語, 相反詞為「…」): a row of their own under the gloss, smaller. */
+.wordlist .gn {
+  grid-column: 2;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.wordlist li:has(> .gn):has(> .lex) {
+  grid-template-rows: auto auto auto 1fr;
+}
+.wordlist li:has(> .gn) > .code {
+  grid-row: 1 / span 3;
+}
+.wordlist li:has(> .gn):has(> .lex) > .code {
+  grid-row: 1 / span 4;
+}
 .wordlist .lplay:empty {
   display: none;
 }
@@ -1622,6 +1704,28 @@ a.fh {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* The headword with its reading as ruby: on paper only (a trial). */
+.wordlist .hw-ruby {
+  display: none;
+}
+/* The related words (相關詞) on the gloss's line, at its right end: the gloss is cut short, not they. */
+.wordlist .gl:has(.rel-words) {
+  display: flex;
+  align-items: baseline;
+}
+.wordlist .gl .gt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wordlist .rel-words {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: 0.6rem;
+}
+.wordlist .rel-words .badge {
+  margin-right: 0.3rem;
 }
 /* 學習 by examples using the entries: how many, before the gloss. */
 .wordlist .gl .used {
@@ -3933,12 +4037,19 @@ button.check.cool {
 
 /* ---------------------------------------------------------------- 設定 (site/pages/settings.ts) */
 
+/* What a setting does, in grey: the buttons and what is in force stand out. */
+.settings .desc {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 .settings section + section {
   margin-top: 1.6rem;
 }
+/* Notes as small as the descriptions, grey as they are. */
 .settings .note {
-  font-size: 0.85rem;
   color: var(--muted);
+  font-size: 0.9rem;
 }
 .settings .levels {
   margin-top: 0.3rem;
@@ -4061,7 +4172,8 @@ button.check.cool {
     border-bottom: 0.6pt solid #b9d3c4;
   }
   @top-right {
-    content: "植碘 ciidien";
+    /* The logo before the name: a copy of logo.svg 12px square, as content has no size of its own. */
+    content: url("/logo-print.svg") "\2009植碘 ciidien";
     font-family: "Noto Sans TC", "Noto Sans CJK TC", "Source Han Sans TC", sans-serif;
     font-size: 8pt;
     color: #5d6b63;
@@ -4187,53 +4299,67 @@ button.check.cool {
     column-gap: 7mm;
     column-rule: 0.5pt solid var(--line);
   }
-  /* An entry: its code, headword and gloss on a tinted card; the examples under it, without. */
+  /* An entry: its code, headword and gloss on a tinted card; the examples under it, without.
+     Under it a hair of padding, the rest of the space a margin: with the margin alone, Chrome balancing the columns
+     of a few short entries put the third of three (美濃 基礎級 6-12) on the next sheet; with padding alone, the
+     columns take more room and longer lists a sheet more. */
   .wordlist li {
     position: relative;
     isolation: isolate;
     grid-template-columns: 3.2rem minmax(0, 1fr);
     column-gap: 0.4rem;
-    margin-bottom: 2mm;
-    padding: 0;
+    margin-bottom: 1.95mm;
+    padding: 0 0 0.05mm;
     border-bottom: 0;
     break-inside: avoid;
   }
   .wordlist li::before {
     content: "";
-    grid-row: 1 / 3;
+    grid-row: 1;
     grid-column: 1 / -1;
     z-index: -1;
     border-radius: 1.2mm;
     background: #eef4ef;
   }
-  .wordlist .code {
+  .wordlist li > .code,
+  .wordlist li:has(> .lex) > .code,
+  .wordlist li:has(> .gn) > .code,
+  .wordlist li:has(> .gn):has(> .lex) > .code {
     grid-column: 1;
-    grid-row: 1 / 3;
+    grid-row: 1;
     padding: 1.6mm 0 0 2mm;
     font-size: 7.5pt;
     color: var(--accent);
   }
+  /* The card: the code and the headword; the gloss, its related words and notes under it, before the examples. */
   .wordlist li > .code + div {
     grid-column: 2;
     grid-row: 1;
-    padding: 0.8mm 2mm 0 0;
+    padding: 0.8mm 2mm 0.8mm 0;
   }
-  .wordlist .gl {
+  .wordlist li > .gl {
     grid-column: 2;
     grid-row: 2;
-    padding: 0 2mm 1mm 0;
+    padding: 1mm 2mm 0 0;
+    white-space: normal;
+    overflow: visible;
+    font-size: 9pt;
   }
   .wordlist .lex {
     grid-column: 2;
     grid-row: 3;
   }
+  /* Notes under the gloss. */
+  .wordlist .gn {
+    grid-row: 3;
+    padding: 0.3mm 2mm 0 0;
+    font-size: 7.5pt;
+  }
+  .wordlist li:has(> .gn) > .lex {
+    grid-row: 4;
+  }
   .wordlist .hw {
     font-size: 11pt;
-  }
-  .wordlist li > .gl {
-    white-space: normal;
-    overflow: visible;
-    font-size: 9pt;
   }
   .wordlist .gl .used {
     margin-right: 0;
@@ -4267,5 +4393,68 @@ button.check.cool {
   }
   .ex a.w {
     border-bottom: 0;
+  }
+  /* Words side by side, no gap between them. */
+  .ex :is(a.w, .w.self) {
+    margin: 0;
+  }
+  /* Headwords with the reading over each hanzi (a trial). */
+  .wordlist .hw-plain:has(+ .hw-ruby) {
+    display: none;
+  }
+  .wordlist .hw-ruby {
+    display: inline !important;
+  }
+  /* A ruby for each hanzi, each hanzi under the letters of its syllable; the tone takes no width, in the space between the syllables. */
+  .wordlist .hw-ruby ruby {
+    ruby-align: center;
+  }
+  .wordlist .hw-ruby rt {
+    /* The same on both sides, the letters centred over the hanzi with a tone or without (四縣 去聲); the tone in the right one. */
+    padding: 0 0.4em;
+    font-size: 6.5pt;
+    font-weight: 400;
+    color: var(--muted);
+    letter-spacing: 0;
+  }
+  .wordlist .hw-ruby .tm {
+    display: inline-block;
+    width: 0;
+    white-space: nowrap;
+  }
+  /* Headwords and wordings apart by a space, not a dot: narrower than the dot's full width (春・卵 of 美濃 are two words, not one apart). */
+  .wordlist .hwline .sep {
+    display: inline-block;
+    width: 0.7em;
+    overflow: hidden;
+    color: transparent;
+  }
+  /* 「詞義」 at the left of the gloss, on its first line (the same baseline), the gloss where it was. */
+  .wordlist li > .gl::before {
+    content: "詞義";
+    display: inline-block;
+    width: 7mm;
+    margin: 0 1.5mm 0 -8.5mm;
+    border-radius: 1mm;
+    background: var(--accent);
+    color: #fff;
+    font-size: 7pt;
+    font-weight: 600;
+    line-height: 1.45;
+    text-align: center;
+    text-indent: 0;
+  }
+  /* Examples in black: no shade for what places read otherwise, no grey for hanzi of no word; the page's word stays marked. */
+  .ex .pd {
+    background: none;
+  }
+  .ex .unk {
+    color: inherit;
+  }
+  /* The query or word marked as the page's own word is: green and bold, no yellow. */
+  .ex mark.hit {
+    background: none;
+    color: var(--accent);
+    font-weight: 600;
   }
 }

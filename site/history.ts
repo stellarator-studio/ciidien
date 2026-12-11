@@ -60,7 +60,7 @@ export interface Version {
   category?: string;
 }
 
-export const versionOf = (e: DetailEntry): Version => ({ d: e[0], raw: e[6], gloss: e[2], examples: e[3], pos: e[4], note: e[5] });
+export const versionOf = (e: DetailEntry): Version => ({ d: e[0], raw: e[6], gloss: e[8] ?? e[2], examples: e[3], pos: e[4], note: e[5] });
 
 /** The version of each step: the one it became, with the step's earlier values put back. */
 function pastVersions(current: Version, steps: SiteHistoryStep[]): Version[] {

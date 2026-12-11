@@ -82,6 +82,29 @@ export type VariantRow = [number, number, number, number, string];
 export type ExtraWord = [number, string, number[]];
 
 /**
+ * A related word (相關詞) a concept's gloss names in a dialect (src/related.ts): [concept index, dialect index, word ID].
+ * The word is one of the lists where its hanzi is (the one of that dialect first), else a RelatedWord.
+ */
+export type RelatedRow = [number, number, number];
+
+/** A related word that is no word of the lists (data/related-ids.tsv): [id, hanzi]. No reading; its gloss is the notes naming it. */
+export type RelatedWord = [number, string];
+
+/**
+ * A concept whose gloss or readings the site says otherwise (data/mapping/gloss-overrides.tsv: 槓, 材), as the source
+ * has it, for the lists (詞表, 學習): [concept index, meaning, [dialect index, hanzi, pinyin][] of the readings changed].
+ */
+export type SourceAsIs = [number, string, [number, string, string][]];
+
+/**
+ * A homograph of the site's (data/mapping/gloss-overrides.tsv rows with an ID: 槓 of 「兩槓𣛮」, 材 of 1 立方英呎), a
+ * word of its concept (IndexWord, its gloss in SiteIndex.mentionGlosses) with the same code and parts of speech
+ * as the list's word written the same, another meaning and reading: [id, [dialect index, pinyin, gloss][]], what
+ * its page says instead of the concept's entries (site/pages/entry.ts).
+ */
+export type SiteHomograph = [number, [number, string, string][]];
+
+/**
  * Bit of a list row (YearLists, the site's list rows) for a wording in （） beside the headword of
  * the lists of its other bits (SynonymRow): listed with it, not counted as an entry. Above the
  * local varieties' bits.
@@ -156,6 +179,16 @@ export interface SiteIndex {
   variants: VariantRow[];
   /** words added by this site (ExtraWord) */
   extraWords: ExtraWord[];
+  /** related words the glosses name (RelatedRow), in concept order */
+  related: RelatedRow[];
+  /** related words that are no word of the lists (RelatedWord) */
+  relatedWords: RelatedWord[];
+  /** the notes under each concept's meanings (src/gloss.ts GlossNote), for search and the lists: [concept index, dialect index, the notes, a line each] */
+  conceptNotes?: [number, number, string][];
+  /** the concepts whose gloss or readings the site says otherwise, as the source has them (SourceAsIs) */
+  sourceAsIs?: SourceAsIs[];
+  /** the site's homographs (SiteHomograph) */
+  siteHomographs?: SiteHomograph[];
   /** phrases split in a set way, pieces divided by "|" (data/mapping/segmentation.tsv); without "|", a listed word every dialect's text may use */
   cuts: string[];
   /** when homographs mean which of them, in order (data/mapping/homographs.tsv) */
@@ -220,13 +253,15 @@ export type ExampleAudio = [number, number, number, (Split[] | 0)?, string?];
 export type SiteExampleRow = [string, string, string, Split[]?];
 
 /**
- * [dialect index, forms, gloss, examples (SiteExampleRow), pos, note, raw [headword, pinyin], recording?]
+ * [dialect index, forms, gloss, examples (SiteExampleRow), pos, note, raw [headword, pinyin], recording?, source gloss?]
  * - recording: its clips on the audio sites (src/audio.ts clipUrl), [readings, examples]: bit i of
  *   readings for reading i (spokenReadings' order); for each example, bit n for the n-th time it is
  *   read (0 = the first; 四縣 and 饒平 read some again for other places, clipReaders). Trailing
- *   examples without any are left out; the whole is left out when the entry has none.
+ *   examples without any are left out; the whole is left out (null when a source gloss follows) when the entry has none.
+ * - source gloss: the gloss as the source has it, where the site's differs (data/mapping/gloss-overrides.tsv): what
+ *   資料來源 shows and compares
  */
-export type DetailEntry = [number, SiteForm[], string, SiteExampleRow[], string[], string, [string, string], [number, number[]]?];
+export type DetailEntry = [number, SiteForm[], string, SiteExampleRow[], string[], string, [string, string], ([number, number[]] | null)?, string?];
 
 /** One chunk file: the entries of each concept in the chunk, in concept order. */
 export type DetailChunk = DetailEntry[][];

@@ -1,6 +1,7 @@
 /** The entry page of a word (/w/<id>). */
 import { getOr, pushTo } from "../../src/collections.ts";
 import { categoryName } from "../../src/model.ts";
+import type { GlossNote } from "../../src/gloss.ts";
 import type { DetailEntry, ExtraWord, IndexWord, SiteExample, SiteForm } from "../../src/site-data.ts";
 import { addReadings, alsoReadings } from "../also.ts";
 import {
@@ -12,6 +13,7 @@ import {
   dialectsOf,
   extraWords,
   glossOf,
+  hanziOfId,
   historyContext,
   idx,
   levelsIn,
@@ -20,6 +22,9 @@ import {
   loadHistory,
   oldHanzi,
   posOfWord,
+  relatedByConcept,
+  relatedOf,
+  relatedWords,
   roleIn,
   synonymHeads,
   varietyHeads,
@@ -28,15 +33,16 @@ import {
   wordsByConcept,
   wordsByHanzi,
   wordsById,
+  entriesFor,
 } from "../data.ts";
 import { matchRanges } from "../example-search.ts";
 import { examplesHtml, examplesUsing, type ExampleRow, type ExampleUse } from "../examples.ts";
 import { expandSteps, historyHtml, versionOf, versionsHtml, type HistoryInput } from "../history.ts";
 import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
 import { hanziNote } from "../../src/hanzi-notes.ts";
-import { byMeaning, meaningAs, meaningKey, meaningOf, quotedExamples, wordingsOf, wordsDiffer } from "../meanings.ts";
+import { byMeaning, meaningAs, meaningKey, meaningOf, notesOf, quotedExamples, wordingsOf, wordsDiffer } from "../meanings.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
-import { app, baseVariety, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, selectTab, SEP, shownTags, showStatus, variantItem, varietyTag, wordLink } from "../ui.ts";
+import { app, baseVariety, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, relatedChip, selectTab, SEP, shownTags, showStatus, variantItem, varietyTag, wordLink } from "../ui.ts";
 import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { timelineHtml } from "../timeline.ts";
 import { showView } from "../views.ts";
@@ -288,8 +294,9 @@ const mentionedIn = (detail: DetailEntry[], hanzi: string) =>
   detail.filter((e) => !e[1].some((f) => f[0] === hanzi) && e[2].includes(`「${hanzi}`)).map((e) => e[0]);
 
 /**
- * Gloss of the word's concepts, without the examples and other wordings quoted in it (they are among the examples and 其他說法);
- * glosses that differ in punctuation only are one. The glosses of the dialects listing the word come first (in （）
+ * Gloss of the word's concepts, without the examples and other wordings quoted in it (they are among the examples and 其他說法)
+ * and with its notes on other wordings under it (notesOf), so dialects quoting their own wordings there share the meaning;
+ * glosses (and notes) that differ in punctuation only are one. The glosses of the dialects listing the word come first (in （）
  * beside the headword too), with a chip for each of those dialects when not all the word's dialects
  * share it (a dialect listing it only in a local variety's 【】 named with the variety). The glosses
  * only other words have (the dialect's headword is another word: 詔安「快活」 for 鬆爽) follow, marked as
@@ -305,28 +312,28 @@ function glossHtml(w: IndexWord, cis: number[], details: DetailEntry[][], also: 
     const hs = (wordsByConcept.get(ci) ?? []).filter((x) => x !== w && roleIn(x, ci).heads.includes(e[0]));
     return hs.length ? hs.map(quotedLink).join("") : `「${esc(e[1][0]?.[0] ?? e[6][0])}」`;
   };
-  const own: { g: string; d: number; labels: string[] }[] = [];
-  const borrowed: { g: string; d: number; heads: string; alt: boolean }[] = [];
+  const own: { g: string; d: number; ci: number; labels: string[]; notes: GlossNote[] }[] = [];
+  const borrowed: { g: string; d: number; ci: number; heads: string; alt: boolean; notes: GlossNote[] }[] = [];
   cis.forEach((ci, k) => {
     const r = roleIn(w, ci);
     for (const e of details[k]!) {
       const d = e[0];
-      if (r.heads.includes(d)) own.push({ g: meaningOf(e), d, labels: [dialectName(d)] });
-      else if (r.varieties.includes(d)) own.push({ g: meaningOf(e), d, labels: varietyLabels(ci, d) });
-      else if (r.synonyms.includes(d)) own.push({ g: meaningOf(e), d, labels: [dialectName(d)] });
+      if (r.heads.includes(d)) own.push({ g: meaningOf(e), d, ci, labels: [dialectName(d)], notes: notesOf(e) });
+      else if (r.varieties.includes(d)) own.push({ g: meaningOf(e), d, ci, labels: varietyLabels(ci, d), notes: notesOf(e) });
+      else if (r.synonyms.includes(d)) own.push({ g: meaningOf(e), d, ci, labels: [dialectName(d)], notes: notesOf(e) });
       else {
         const alt = r.mentioned.includes(d) || e[1].some((f) => f[0] === w[1]);
         if (alt && !certified(w)) {
-          own.push({ g: meaningAs(e, w[1]), d, labels: [dialectName(d)] });
+          own.push({ g: meaningAs(e, w[1]), d, ci, labels: [dialectName(d)], notes: [] });
           continue;
         }
-        borrowed.push({ g: meaningOf(e), d, heads: headsIn(ci, e), alt });
+        borrowed.push({ g: meaningOf(e), d, ci, heads: headsIn(ci, e), alt, notes: notesOf(e) });
       }
     }
   });
   also.forEach((ci, i) => {
     for (const e of alsoDetails[i]!)
-      if (e[1].some((f) => f[0] === w[1]) || mentionedIn([e], w[1]).length) borrowed.push({ g: meaningAs(e, w[1]), d: e[0], heads: headsIn(ci, e), alt: true });
+      if (e[1].some((f) => f[0] === w[1]) || mentionedIn([e], w[1]).length) borrowed.push({ g: meaningAs(e, w[1]), d: e[0], ci, heads: headsIn(ci, e), alt: true, notes: [] });
   });
   const eachOnce = (gs: string[]) => gs.filter((g, i) => gs.findIndex((x) => meaningKey(x) === meaningKey(g)) === i);
   const ownGlosses = eachOnce(own.map((x) => x.g));
@@ -352,8 +359,53 @@ function glossHtml(w: IndexWord, cis: number[], details: DetailEntry[][], also: 
     const title = [...parts].map(([key, ds]) => `${key}${chips(ds)}`).join("　");
     return `<li class="borrowed"><p class="also-title">${title}</p><p class="also-gloss">${linesHtml(g)}</p></li>`;
   };
-  if (ownGlosses.length === 1 && !otherGlosses.length) return `<p class="gloss">${ownText(ownGlosses[0]!)}</p>`;
-  return `<ul class="glosses">${[...ownGlosses.map(ownItem), ...otherGlosses.map(otherItem)].join("")}</ul>`;
+  // The notes (「赴毋著」即為來不及…, and asides) under the meanings, the other words' too, each once, with the dialects
+  // saying it where not all do; the related words they name linked.
+  const notes = [...own, ...borrowed.map((x) => ({ ...x, labels: [dialectName(x.d)] }))].flatMap((x) =>
+    x.notes.map((n) => ({ n: n.text, html: notesLinked(n, x.ci, x.d), d: x.d, labels: x.labels })),
+  );
+  const glossDialects = new Set([...own, ...borrowed].map((x) => x.d));
+  const noteTexts = eachOnce(notes.map((x) => x.n));
+  const noteItem = (n: string) => {
+    const mine = notes.filter((x) => meaningKey(x.n) === meaningKey(n));
+    const all = [...glossDialects].every((d) => mine.some((x) => x.d === d));
+    return `<li>${mine[0]!.html}${all ? "" : chips(mine)}</li>`;
+  };
+  const notesHtml = noteTexts.length ? `<ul class="gloss-notes">${noteTexts.map(noteItem).join("")}</ul>` : "";
+  if (ownGlosses.length === 1 && !otherGlosses.length) return `<p class="gloss">${ownText(ownGlosses[0]!)}</p>${notesHtml}`;
+  return `<ul class="glosses">${[...ownGlosses.map(ownItem), ...otherGlosses.map(otherItem)].join("")}</ul>${notesHtml}`;
+}
+
+/** The word ID of related word `hanzi` of a concept's dialect. */
+const relatedId = (ci: number, d: number, hanzi: string) => relatedByConcept.get(ci)?.find(([x, id]) => x === d && hanziOfId(id) === hanzi)?.[1];
+
+/** A note's text, the related words it names linked to their pages (「<a>下想</a>」則為「下截」; 插事嫲（<a>葉煠嫲</a>）), but word `self`. */
+function notesLinked(n: GlossNote, ci: number, d: number, self?: number): string {
+  let html = linesHtml(n.text);
+  for (const h of n.related) {
+    const id = relatedId(ci, d, h);
+    if (id === undefined || id === self) continue;
+    const at = new RegExp(`(?<=[「（／])${esc(h).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=[」（）／])`);
+    html = html.replace(at, `<a href="${BASE}w/${id}">${esc(h)}</a>`);
+  }
+  return html;
+}
+
+/**
+ * 相關詞: the related words the glosses of the word's concepts name in its dialects (上想: 下想), and the words whose glosses
+ * name it (好: 毋好), each once, linked.
+ */
+function relatedHtml(w: IndexWord, cis: number[]): string {
+  const ids: number[] = [];
+  for (const ci of cis) {
+    const mine = new Set(dialectsOf(w).filter((d) => roleIn(w, ci).heads.includes(d) || !certified(w)));
+    for (const [d, id] of relatedByConcept.get(ci) ?? []) if (mine.has(d) || !mine.size) ids.push(id);
+  }
+  for (const [ci, d] of relatedOf.get(w[0]) ?? []) ids.push(...(wordsByConcept.get(ci) ?? []).filter((x) => roleIn(x, ci).heads.includes(d)).map((x) => x[0]));
+  return [...new Set(ids)]
+    .filter((id) => id !== w[0])
+    .map((id) => `<a href="${BASE}w/${id}">${esc(hanziOfId(id) ?? String(id))}</a>`)
+    .join("、");
 }
 
 /** 同形詞: the other words written the same, each with its level and meaning (鼻 鼻子, 聞、嗅, 鼻涕). */
@@ -479,6 +531,41 @@ function selectExampleTab(sec: HTMLElement, d: number) {
   sec.dispatchEvent(new CustomEvent("tab"));
 }
 
+/**
+ * The examples using a word of no list (本站補充, 相關詞), as a word's 例句 are: a tab for each dialect
+ * of `ds`, each listing the examples of the dialect with the word marked, read as there (drawn when its
+ * tab is first shown, wireUsesSection). Empty without any.
+ */
+function usesSection(hits: ExampleUse[], ds: number[]): string {
+  const has = (d: number) => hits.some((h) => h.dialects.includes(d));
+  const shown = ds.filter(has);
+  if (!shown.length) return "";
+  const chosen = selectedDialects();
+  const first = shown.find((d) => chosen.has(d)) ?? shown[0]!;
+  const tabs = ds.map((d) => exampleTab(d, has(d), d === first)).join("");
+  const panels = shown.map((d) => `<ul class="examples" data-panel="${d}"${d === first ? "" : " hidden"}></ul>`).join("");
+  return `<section class="ex-sec" data-cur="${first}"><h2>例句</h2><div class="tabs" role="tablist">${tabs}</div>${panels}</section>`;
+}
+
+/** usesSection's tabs: each dialect's examples drawn when it is shown. */
+function wireUsesSection(hits: ExampleUse[], id: number) {
+  const sec = app().querySelector<HTMLElement>(".ex-sec");
+  if (!sec) return;
+  const draw = () => {
+    const d = Number(sec.dataset.cur);
+    const list = sec.querySelector<HTMLElement>(`ul[data-panel="${d}"]`);
+    if (!list || list.dataset.drawn) return;
+    list.dataset.drawn = "1";
+    drawInBatches(list, hits.filter((h) => h.dialects.includes(d)).map((h) => () => exampleHitHtml(h, [id], d)), false);
+  };
+  sec.querySelector(".tabs")!.addEventListener("click", (ev) => {
+    const b = (ev.target as Element).closest<HTMLButtonElement>("button[data-tab]");
+    if (b) selectExampleTab(sec, Number(b.dataset.tab));
+  });
+  sec.addEventListener("tab", draw);
+  draw();
+}
+
 /** 備註 of each dialect, each once; not those about a hanzi, which are with it (charLinks, 單字 pages). */
 function notesHtml(details: DetailEntry[][]): string {
   const notes = new Map<number, string[]>();
@@ -519,13 +606,64 @@ async function renderExtraEntry([id, hanzi, ds]: ExtraWord) {
         <p class="meta-note">不在認證詞彙表上，是本站依例句補充的詞：例句用到它，詞表沒有收。原資料沒有它的讀音和詞義。</p>
         ${factsHtml([["單字", charLinks(hanzi)]])}
       </header>
-      <section><h2>例句</h2>
-        <p class="status">${hits.length ? `用到「${esc(hanzi)}」的例句 ${hits.length} 句` : "沒有例句"}</p>
-        <ul id="extra-examples" class="results ex-results"></ul>
-      </section>
+      ${usesSection(hits, ds) || `<section><h2>例句</h2><p class="status">沒有例句</p></section>`}
       <p class="id">ID：${id}</p>
     </article>`;
-  drawInBatches(app().querySelector<HTMLElement>("#extra-examples")!, hits.map((h) => () => exampleHitHtml(h, [id])), true);
+  wireUsesSection(hits, id);
+  await showView();
+}
+
+/**
+ * The page of a related word that is no word of the lists (src/related.ts): its hanzi, and for each concept whose gloss
+ * names it, whose related word it is (「上想」的相關詞) with what the notes say of it, the dialects saying it where not all do.
+ * No reading: the lists give none.
+ */
+async function renderRelatedEntry(id: number, hanzi: string) {
+  const places = relatedOf.get(id) ?? [];
+  const cis = [...new Set(places.map(([ci]) => ci))];
+  const details = await loadForPage(() => Promise.all(cis.map(conceptDetail)));
+  if (!details) return;
+  const examples = await loadForPage(loadExamples, "例句");
+  if (!examples) return;
+  const addr = here();
+  const found = await examplesUsing(examples, id, [hanzi], (ci) => idx.concepts[ci]![0], undefined, () => here() === addr);
+  if (!found) return;
+  const ds = [...new Set(places.map(([, d]) => d))].sort((a, b) => a - b);
+  const heads = new Set<number>();
+  const items = cis.map((ci, k) => {
+    const mine = places.filter(([c]) => c === ci).map(([, d]) => d);
+    const headWords = (wordsByConcept.get(ci) ?? []).filter((x) => mine.some((d) => roleIn(x, ci).heads.includes(d)));
+    for (const x of headWords) heads.add(x[0]);
+    const notes = details[k]!.filter((e) => mine.includes(e[0])).flatMap((e) =>
+      notesOf(e)
+        .filter((n) => n.related.includes(hanzi))
+        .map((n) => ({ text: n.text, html: notesLinked(n, ci, e[0], id), d: e[0] })),
+    );
+    const texts = [...new Set(notes.map((n) => meaningKey(n.text)))];
+    const lines = texts.map((key) => {
+      const same = notes.filter((n) => meaningKey(n.text) === key);
+      const all = mine.every((d) => same.some((n) => n.d === d));
+      return `<li>${same[0]!.html}${all ? "" : same.map((n) => dialectChip(dialectName(n.d))).join("")}</li>`;
+    });
+    return `<li class="borrowed"><p class="also-title">${headWords.map(quotedLink).join("")}的相關詞${mine.map((d) => dialectChip(dialectName(d))).join("")}</p><ul class="gloss-notes">${lines.join("")}</ul></li>`;
+  });
+  document.title = `${hanzi}｜植碘 ciidien`;
+  app().innerHTML = `
+    <article class="entry">
+      ${entryBar(`w/${id}`, `客語「${hanzi}」`)}
+      <header>
+        ${titleHtml(hanzi, `<p class="meta">${relatedChip()}${ds.map((d) => dialectChip(dialectName(d))).join("")}</p>`)}
+        <p class="meta-note">不在認證詞彙表上，是詞義說明裡提到的相關說法。原資料沒有它的讀音。</p>
+        ${factsHtml([
+          ["單字", charLinks(hanzi)],
+          ["相關詞", [...heads].map((x) => `<a href="${BASE}w/${x}">${esc(hanziOfId(x) ?? "")}</a>`).join("、")],
+        ])}
+      </header>
+      <section><h2>華語詞義</h2><ul class="glosses">${items.join("")}</ul></section>
+      ${usesSection(found, ds)}
+      <p class="id">ID：${id}</p>
+    </article>`;
+  wireUsesSection(found, id);
   await showView();
 }
 
@@ -540,6 +678,11 @@ export async function renderEntry(id: number, at?: number) {
   if (extra) {
     addRecent(id);
     return renderExtraEntry(extra);
+  }
+  const related = relatedWords.get(id);
+  if (related !== undefined) {
+    addRecent(id);
+    return renderRelatedEntry(id, related);
   }
   const w = wordsById.get(id);
   if (!w) {
@@ -563,7 +706,10 @@ export async function renderEntry(id: number, at?: number) {
     return { details, alsoDetails, histories };
   });
   if (!loaded) return;
-  const { details, alsoDetails, histories } = loaded;
+  const { alsoDetails, histories } = loaded;
+  // As the word has them (a homograph of the site's: its own, entriesFor); 資料來源 the source's.
+  const sourceDetails = loaded.details;
+  const details = sourceDetails.map((d, k) => entriesFor(w, cis[k]!, d));
 
   // Where the word is also another wording of other concepts, the readings there join its rows.
   const own = new Map<number, SiteForm[]>();
@@ -612,7 +758,7 @@ export async function renderEntry(id: number, at?: number) {
   const hctx = historyContext();
   const forms = [w[1], ...(oldHanzi.get(id) ?? []).map((r) => r[1])];
   const past = historyHtml(
-    cis.map((ci, k) => historyInput(ci, histories[k]!, details[k]!, { forms, idOf: (h) => conceptWord([ci], h)?.[0] })),
+    cis.map((ci, k) => historyInput(ci, histories[k]!, sourceDetails[k]!, { forms, idOf: (h) => conceptWord([ci], h)?.[0] })),
     hctx,
   );
   const sourceItem = (ci: number, detail: DetailEntry[], note: string, withRecord: boolean) => {
@@ -624,7 +770,7 @@ export async function renderEntry(id: number, at?: number) {
     [
       ...cis.map((ci, k) => {
         const [level, code] = idx.concepts[ci]!;
-        return { key: past.keyAt(k, { year: idx.year, level, code }), html: sourceItem(ci, details[k]!, "", true) };
+        return { key: past.keyAt(k, { year: idx.year, level, code }), html: sourceItem(ci, sourceDetails[k]!, "", true) };
       }),
       ...past.sources,
       ...also.map((ci, i) => ({ html: sourceItem(ci, alsoDetails[i]!, "（其他說法）", false) })),
@@ -642,6 +788,7 @@ export async function renderEntry(id: number, at?: number) {
         ${factsHtml([
           ["單字", charLinks(w[1], w)],
           ["同形詞", sameFormHtml(w), "寫法相同的其他詞"],
+          ["相關詞", relatedHtml(w, cis), "詞義說明裡提到的相關說法"],
           ["分類", categoriesHtml(w, cis)],
         ])}
       </header>

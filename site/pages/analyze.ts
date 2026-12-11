@@ -3,14 +3,31 @@ import { fixesIn } from "../../src/char-fixes.ts";
 import { getOr } from "../../src/collections.ts";
 import { codePoint } from "../../src/errata.ts";
 import { analyze, tokenAt, type Token } from "../analyze.ts";
-import { charFixes, glossOf, hanziChanges, idx, levelName, levelShort, levelsIn, lexiconFor, SUPPLEMENT_NAME, SUPPLEMENT_TITLE, UNLEVELED_TITLE, wordsById } from "../data.ts";
+import {
+  charFixes,
+  glossOf,
+  hanziChanges,
+  idx,
+  levelName,
+  levelShort,
+  levelsIn,
+  lexiconFor,
+  RELATED_NAME,
+  RELATED_TITLE,
+  relatedHeads,
+  relatedWords,
+  SUPPLEMENT_NAME,
+  SUPPLEMENT_TITLE,
+  UNLEVELED_TITLE,
+  wordsById,
+} from "../data.ts";
 import { BASE, esc } from "../html.ts";
 import { oldWritings, presentWritings, rewritten, type OldWriting } from "../modernize.ts";
 import { selectedDialects, togglePlace } from "../prefs.ts";
 import { searchHref } from "../route.ts";
 import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { charHref } from "../sounds.ts";
-import { $, app, dialectButtons, levelBadge, levelChip, levelClass, readingsHtml } from "../ui.ts";
+import { $, app, dialectButtons, levelBadge, levelChip, levelClass, ownWordTags, readingsHtml } from "../ui.ts";
 import { showView } from "../views.ts";
 
 const ANALYZE_STORE = "ciidien.analyze";
@@ -58,7 +75,7 @@ function tokenCard(t: Token | undefined, ds: Set<number>): string {
   const words = t.words
     .map((lw) => {
       const w = wordsById.get(lw.id);
-      if (!w) return `<div class="cand"><a class="hw" href="${BASE}w/${lw.id}">${esc(lw.hanzi)}</a>${levelChip(SUPPLEMENT)}<span class="gl">${esc(SUPPLEMENT_TITLE)}</span></div>`;
+      if (!w) return `<div class="cand"><a class="hw" href="${BASE}w/${lw.id}">${esc(lw.hanzi)}</a>${ownWordTags(lw.id) ?? ""}</div>`;
       const levels = levelsIn(w, ds);
       const tags = levels.length ? levels.map(levelBadge).join("") : levelChip(UNLEVELED);
       const rd = readingsHtml(w, ds);
@@ -127,8 +144,14 @@ function summaryHtml(tokens: Token[]): string {
   const top = Math.max(-1, ...idx.levels.map((_, l) => l).filter((l) => groups.get(l)!.size));
   const topWords = top >= 0 ? [...groups.get(top)!.values()].map((x) => `「${esc(x.text)}」`).join("") : "";
   const supplement = chars.get(SUPPLEMENT) ?? 0;
+  // The site's own words and related words of no list share a group: named for what is in it.
+  const own = [...groups.get(SUPPLEMENT)!.values()];
+  const ownName = [
+    ...(own.some((x) => !relatedWords.has(x.ids[0]!)) ? [SUPPLEMENT_NAME] : []),
+    ...(own.some((x) => relatedWords.has(x.ids[0]!)) ? [RELATED_NAME] : []),
+  ].join("・");
   const head = `<p class="stats">共 ${total} 字：認證詞彙 ${pct(certifiedChars, total)}・其他說法 ${pct(chars.get(UNLEVELED) ?? 0, total)}${
-    supplement ? `・${SUPPLEMENT_NAME} ${pct(supplement, total)}` : ""
+    supplement ? `・${ownName} ${pct(supplement, total)}` : ""
   }・未收錄 ${pct(unknownChars, total)}${
     top >= 0 ? `<br>最高級別：${levelBadge(top)}${topWords}` : ""
   }</p>`;
@@ -137,14 +160,17 @@ function summaryHtml(tokens: Token[]): string {
     .map((l) => {
       const items = [...groups.get(l)!.values()].map(({ text, ids, old, n }) => {
         const count = n > 1 ? `<span class="n">×${n}</span>` : "";
-        if (l === SUPPLEMENT) return `<li><a class="hw" href="${BASE}w/${ids[0]}" title="${esc(SUPPLEMENT_TITLE)}">${esc(text)}</a>${count}</li>`;
+        if (l === SUPPLEMENT) {
+          const related = relatedWords.has(ids[0]!) ? `<span class="gl">${relatedHeads(ids[0]!).map((w) => `「${esc(w[1])}」`).join("")}的${RELATED_NAME}</span>` : "";
+          return `<li><a class="hw" href="${BASE}w/${ids[0]}" title="${esc(related ? RELATED_TITLE : SUPPLEMENT_TITLE)}">${esc(text)}</a>${count}${related}</li>`;
+        }
         const words = ids.map((id) => wordsById.get(id)!);
         const more = words.length > 1 ? words.slice(1).map((w, k) => `<a class="alt" href="${BASE}w/${w[0]}" title="${esc(glossOf(w))}">${k + 2}</a>`).join("") : "";
         const gloss = [...new Set(words.map(glossOf))].join("／");
         const now = old ? `<span class="now" title="舊用字">（今作「${esc(words[0]![1])}」）</span>` : "";
         return `<li><a class="hw" href="${BASE}w/${words[0]![0]}" title="${esc(gloss)}">${esc(text)}</a>${now}${more}${count}<span class="gl">${esc(gloss)}</span></li>`;
       });
-      return `<section class="lvgroup"><h2><span class="swatch ${levelClass(l)}"></span>${esc(levelName(l))}<span class="count">${items.length} 詞</span></h2><ol class="vocab">${items.join("")}</ol></section>`;
+      return `<section class="lvgroup"><h2><span class="swatch ${levelClass(l)}"></span>${esc(l === SUPPLEMENT ? ownName : levelName(l))}<span class="count">${items.length} 詞</span></h2><ol class="vocab">${items.join("")}</ol></section>`;
     });
   if (unknown.size) {
     sections.push(`<section class="lvgroup"><h2><span class="swatch unk"></span>未收錄的字<span class="count">${unknown.size} 字</span></h2>
@@ -158,7 +184,7 @@ function summaryHtml(tokens: Token[]): string {
 export function renderAnalyze() {
   document.title = "文章分析｜植碘 ciidien";
   const legend = levelOrder()
-    .map((l) => `<button type="button" data-focus="${l}" title="${esc(l === UNLEVELED ? UNLEVELED_TITLE : l === SUPPLEMENT ? SUPPLEMENT_TITLE : idx.levels[l]!)}"><span class="swatch ${levelClass(l)}"></span>${levelShort(l)}</button>`)
+    .map((l) => `<button type="button" data-focus="${l}" title="${esc(l === UNLEVELED ? UNLEVELED_TITLE : l === SUPPLEMENT ? `${SUPPLEMENT_TITLE}；詞義說明裡提到的${RELATED_NAME}也用這個顏色` : idx.levels[l]!)}"><span class="swatch ${levelClass(l)}"></span>${levelShort(l)}</button>`)
     .join("");
   app().innerHTML = `
     <article class="analyze">

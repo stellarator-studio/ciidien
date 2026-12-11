@@ -1,7 +1,26 @@
 /** HTML pieces and DOM helpers the pages share. */
 import { getOr } from "../src/collections.ts";
 import type { IndexWord, SiteForm } from "../src/site-data.ts";
-import { dialectId, dialectName, headwordOf, idx, latestLists, levelName, levelShort, listWordings, mainReadings, readingPlaces, SUPPLEMENT_TITLE, UNLEVELED_TITLE, varietyName } from "./data.ts";
+import {
+  dialectId,
+  dialectName,
+  extraWords,
+  headwordOf,
+  idx,
+  latestLists,
+  levelName,
+  levelShort,
+  listWordings,
+  mainReadings,
+  readingPlaces,
+  RELATED_NAME,
+  RELATED_TITLE,
+  relatedHeads,
+  relatedWords,
+  SUPPLEMENT_TITLE,
+  UNLEVELED_TITLE,
+  varietyName,
+} from "./data.ts";
 import { esc, wordHref } from "./html.ts";
 import { pinyinSpan } from "./pinyin.ts";
 import { SUPPLEMENT, UNLEVELED } from "./search.ts";
@@ -48,6 +67,20 @@ export const levelChip = (l: number) =>
       ? `<span class="badge lvx" title="${esc(SUPPLEMENT_TITLE)}">${levelName(l)}</span>`
       : levelBadge(l);
 
+/** The 相關詞 chip of related words of no list. */
+export const relatedChip = () => `<span class="badge lvn" title="${esc(RELATED_TITLE)}">${RELATED_NAME}</span>`;
+
+/**
+ * Chip and note of a word of no list (本站補充, or a related word 「上想」的相關詞) for the cards of
+ * 分析 and of examples; undefined for the lists' words.
+ */
+export function ownWordTags(id: number): string | undefined {
+  if (extraWords.has(id)) return `${levelChip(SUPPLEMENT)}<span class="gl">${esc(SUPPLEMENT_TITLE)}</span>`;
+  if (!relatedWords.has(id)) return undefined;
+  const heads = relatedHeads(id).map((w) => `「${esc(w[1])}」`);
+  return `${relatedChip()}<span class="gl">${heads.length ? `${heads.join("")}的相關詞：` : ""}${esc(RELATED_TITLE)}</span>`;
+}
+
 /** A link among chips (year, level, dialect …), marked when it is the page shown. */
 export const chip = (href: string, label: string, current: boolean, tip = "") =>
   `<a href="${href}"${current ? ` aria-current="page"` : ""}${tip ? ` title="${esc(tip)}"` : ""}>${esc(label)}</a>`;
@@ -61,8 +94,8 @@ export const subCard = (labelHtml: string, n: number, body: string) =>
   `<details class="change-sub"><summary><span class="cs-title">${labelHtml}</span>${foldCount(n)}</summary>${body}</details>`;
 
 /** 「詞」 linked to its page (opening at dialect `d`), or plain when there is no word to link to. */
-export const wordLink = (id: number | undefined, hanzi: string, cls = "hw", attrs = "", d?: number) =>
-  id ? `<a class="${cls}" href="${wordHref(id, d)}"${attrs}>${esc(hanzi)}</a>` : `<span class="${cls}"${attrs}>${esc(hanzi)}</span>`;
+export const wordLink = (id: number | undefined, hanzi: string, cls = "hw", attrs = "", d?: number, html = esc(hanzi)) =>
+  id ? `<a class="${cls}" href="${wordHref(id, d)}"${attrs}>${html}</a>` : `<span class="${cls}"${attrs}>${html}</span>`;
 
 /** The year the lists changed a hanzi, linked to the 歷年用字 of `c`, one that changed. */
 export const changedYear = (year: number, c: string) => `<a href="${hanziHref(c)}" title="${year} 年度改；看「${esc(c)}」歷年的用字更改">${year} 年度</a>`;

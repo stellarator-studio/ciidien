@@ -1,4 +1,5 @@
-/** 關於 (/about): sources, licences and the version. */
+/** 關於 (/about): sources, licences, using the site offline, the version and what each version changed. */
+import { RELEASES, type Release } from "../changelog.ts";
 import { DOWNLOAD_PAGE, idx, pastYears, yearRange } from "../data.ts";
 import { BASE, esc } from "../html.ts";
 import { RAOPING_SANDHI_SOURCE } from "../sounds.ts";
@@ -7,6 +8,22 @@ import { showView } from "../views.ts";
 
 /** 「v0.1.2（abc1234）」 */
 export const versionText = () => `v${__APP_VERSION__}${__APP_COMMIT__ ? `（${__APP_COMMIT__}）` : ""}`;
+
+/** Releases shown one by one before the rest are folded together. */
+const RECENT = 10;
+
+const releaseHtml = (r: Release, open = false) =>
+  `<details${open ? " open" : ""}><summary><b>v${esc(r.v)}</b><span class="rel-date">${esc(r.date)}</span></summary><ul>${r.items
+    .map((t) => `<li>${esc(t)}</li>`)
+    .join("")}</ul></details>`;
+
+/** 更新紀錄: the newest open, the next ones folded, and past ten the rest in one fold. */
+function releasesHtml(): string {
+  const recent = RELEASES.slice(0, RECENT).map((r, i) => releaseHtml(r, i === 0));
+  const older = RELEASES.slice(RECENT);
+  if (!older.length) return recent.join("");
+  return `${recent.join("")}<details class="rel-older"><summary><b>更早的版本</b><span class="rel-date">v${esc(older.at(-1)!.v)}–v${esc(older[0]!.v)}，${older.length} 版</span></summary>${older.map((r) => releaseHtml(r)).join("")}</details>`;
+}
 
 export function renderAbout() {
   document.title = "關於｜植碘 ciidien";
@@ -26,9 +43,22 @@ export function renderAbout() {
         <dt>卓蘭・平鎮</dt><dd>饒平腔苗栗卓蘭、桃園平鎮地區的用字及讀音（基準為新竹）</dd>
         <dt>新竹</dt><dd>饒平腔有卓蘭、平鎮的說法時，標示原本的新竹說法</dd>
         <dt>a/b</dt><dd>同一詞彙各地不同的讀音</dd>
+        <dt>未分級</dt><dd>不在認證詞彙表上的其他說法：同義說法、地方說法、詞義說明裡提到的說法</dd>
+        <dt>本站補充</dt><dd>例句用到、詞表沒有收的詞，本站補上；原資料沒有讀音和詞義</dd>
+        <dt>相關詞</dt><dd>詞義說明裡提到的另一個客語說法，例如「上想」的「下想」；另立詞條，原資料沒有讀音。詞條頁上方和詞表的詞義那一行都會列出</dd>
+        <dt>灰字說明</dt><dd>詞義下方較小的灰字：從詞義說明拆出來的補充，例如其他說法、反義詞、來源，以及「歇後語」「諺語」「閩南語借詞」等標記；搜尋也找得到</dd>
+        <dt>舊用字</dt><dd>以前的詞表用過、後來改掉的字</dd>
       </dl>
       <h2>離線使用</h2>
-      <p>開過本站之後，沒有網路也能開啟本站、搜尋詞彙。要所有內容都能離線使用，請到<a href="${BASE}settings">設定</a>下載全部資料。</p>
+      <p>本站可以在沒有網路的時候使用，分兩種程度：</p>
+      <ul>
+        <li><b>自動保存</b>：開過一次本站，瀏覽器就會存下網站本身和搜尋用的資料，之後沒有網路也能開啟本站、搜尋詞彙；看過的詞條、詞表等頁面也會留著，離線時可以再看。</li>
+        <li><b>下載全部資料</b>：到<a href="${BASE}settings">設定</a>按「下載全部資料」（約 8 MB，實際大小寫在按鈕上），所有詞條、例句、例句搜尋、詞表、異動紀錄、勘誤表、單字、用字、音韻和文章分析就都能離線使用。</li>
+      </ul>
+      <p>錄音不在離線資料裡，播放 ▶ 需要網路。</p>
+      <p>下載到一半斷線，已下載的部分會保留，連上網路後再按一次就會接著下載。選過下載全部之後，本站更新時會自動換成新的資料，只下載改過的檔案；新版的檔案全部到齊才換掉舊的，更新中斷也不影響使用。不需要時可以在設定刪除離線資料，只留下自動保存的部分。</p>
+      <p>資料存在這台裝置的這個瀏覽器裡，換瀏覽器或裝置要另外下載；清除瀏覽器的網站資料會一起清掉，連同設定和學習紀錄。無痕（私密）視窗和部分瀏覽器不支援離線使用，設定頁會說明。</p>
+      <p>iPhone、iPad 請先用 Safari 的「分享 → 加入主畫面」把本站加到主畫面，從主畫面開啟後再下載；只在 Safari 裡開的話，一段時間沒有使用，系統可能會清掉存的資料。</p>
       <h2>資料來源與授權</h2>
       <p class="attribution">客家委員會　${esc(yearRange())} 年度客語能力認證基本詞彙<br>
       此開放資料依政府資料開放授權條款（Open Government Data License）進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。<br>
@@ -47,6 +77,8 @@ export function renderAbout() {
       <h2>版本</h2>
       <p>${esc(versionText())}・資料建置日期 ${esc(idx.built)}<br>
       原始碼：<a href="https://github.com/stellarator-studio/ciidien">GitHub</a></p>
+      <h2>更新紀錄</h2>
+      <div class="releases">${releasesHtml()}</div>
     </article>`;
   void showView();
 }

@@ -95,23 +95,23 @@ export function renderSettings() {
       <p class="note">這些設定只存在這個瀏覽器。</p>
       <section>
         <h2>讀音標示</h2>
-        <p>拼音的聲調用調型符號或調值數字標示，以及是否標出連讀變調。各頁讀音旁的「聲調」選單也能切換。</p>
+        <p class="desc">拼音的聲調用調型符號或調值數字標示，以及是否標出連讀變調。各頁讀音旁的「聲調」選單也能切換。</p>
         <div class="set-tones">${TONE_CHOICES}</div>
         <p class="note"><a href="${BASE}phonology/tones">各腔聲調與變調規則</a></p>
       </section>
       <section>
         <h2>錄音</h2>
-        <p>各頁的 ▶ 播放錄音的方式：放慢速度（音高不變）、播幾遍，以及跟讀時每段錄音之後停頓一段和錄音一樣長的時間，留時間跟著念。再按一次 ▶ 就停。</p>
+        <p class="desc">各頁的 ▶ 播放錄音的方式：放慢速度（音高不變）、播幾遍，以及跟讀時每段錄音之後停頓一段和錄音一樣長的時間，留時間跟著念。再按一次 ▶ 就停。</p>
         <div class="set-plays">${playHtml()}</div>
       </section>
       <section>
         <h2>搜尋範圍</h2>
-        <p>搜尋、首頁的今日詞彙和分析頁只看選的腔調，詞條頁的例句和單字頁也先開這些腔調。四縣、饒平可以只選某些地方，搜尋結果就列那些地方的說法和讀音。不選就是各腔都看。搜尋頁的「篩選」和分析頁的腔調按鈕也能改。</p>
+        <p class="desc">搜尋、首頁的今日詞彙和分析頁只看選的腔調，詞條頁的例句和單字頁也先開這些腔調。四縣、饒平可以只選某些地方，搜尋結果就列那些地方的說法和讀音。不選就是各腔都看。搜尋頁的「篩選」和分析頁的腔調按鈕也能改。</p>
         <div class="set-scope">${scopeHtml()}</div>
       </section>
       <section>
         <h2>首頁</h2>
-        <p>今日詞彙每天列幾個詞：</p>
+        <p class="desc">今日詞彙每天列幾個詞：</p>
         <nav class="levels set-daily" aria-label="每日詞數">${DAILY_COUNTS.map((c) => `<button type="button" data-n="${c}" aria-pressed="${c === n}">${c}</button>`).join("")}</nav>
         <div class="set-recent">${recentHtml()}</div>
       </section>
@@ -121,8 +121,7 @@ export function renderSettings() {
       </section>
       <section>
         <h2>離線使用</h2>
-        <p>開過本站之後，沒有網路也能開啟本站、搜尋詞彙，看過的詞條也會留著。下載全部資料後，所有詞條、例句、詞表、單字、音韻和歷年異動都能離線使用；本站更新時會自動換成新的資料，只下載改過的檔案。</p>
-        <p>iPhone、iPad 請先把本站加到主畫面，從主畫面開啟後再下載；只在 Safari 開的話，一段時間沒有使用，系統可能會清掉資料。</p>
+        <p class="desc">下載全部資料，沒有網路也能使用所有內容（錄音除外）。iPhone、iPad 請先加到主畫面再下載。詳見<a href="${BASE}about">關於</a>。</p>
         <div id="offline"></div>
       </section>
     </article>`;

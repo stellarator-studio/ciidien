@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 128 128" role="img" aria-labelledby="t">
+  <title id="t">植碘 ciidien</title>
+  <defs>
+    <path id="petal" d="M0 -2 C-3 -5 -8 -9 -9 -13.5 C-10 -18 -5 -20 0 -19.3 C5 -20 10 -18 9 -13.5 C8 -9 3 -5 0 -2Z"/>
+    <path id="vein" d="M0 -4 V-9.5 M-1.2 -4 L-3 -9 M1.2 -4 L3 -9"/>
+  </defs>
+
+  <rect width="128" height="128" rx="28" fill="#2f6b4f"/>
+  <!-- 植 + 客家: tung blossom (油桐花) -->
+  <g transform="translate(64 66) scale(2.25)">
+    <g fill="#fbfaf6" stroke="#2f6b4f" stroke-width="0.7" stroke-linejoin="round">
+      <use href="#petal"/>
+      <use href="#petal" transform="rotate(72)"/>
+      <use href="#petal" transform="rotate(144)"/>
+      <use href="#petal" transform="rotate(216)"/>
+      <use href="#petal" transform="rotate(288)"/>
+    </g>
+    <g fill="none" stroke="#c8553d" stroke-width="0.45" stroke-linecap="round">
+      <use href="#vein"/>
+      <use href="#vein" transform="rotate(72)"/>
+      <use href="#vein" transform="rotate(144)"/>
+      <use href="#vein" transform="rotate(216)"/>
+      <use href="#vein" transform="rotate(288)"/>
+    </g>
+    <circle r="2.9" fill="#e0a23a" stroke="#c8553d" stroke-width="0.5"/>
+  </g>
+</svg>

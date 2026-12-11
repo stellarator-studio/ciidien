@@ -32,6 +32,17 @@ function load(): ToneDisplay {
 /** A 調值 as the book writes it: underlined for the short 入聲 of 大埔 and 詔安. */
 export const toneValueHtml = (sys: ToneSystem, value: string, checked: boolean) => (sys.underline && checked ? `<u>${value}</u>` : value);
 
+/** Printing: the readings without 連讀變調, whatever the choice (plainForPrint). */
+let printing = false;
+const sandhiShown = () => display.sandhi && !printing;
+
+/** While printing, every reading without 連讀變調 (the paper gives the 本調); after, as chosen. */
+export function plainForPrint(on: boolean) {
+  if (printing === on) return;
+  printing = on;
+  if (display.sandhi) refreshPinyin();
+}
+
 /** The mark of a 調值 in the system; "" = none: 55 and 5, and a value only 連讀變調 gives (饒平 33), which is no tone of the system. */
 export const markOf = (sys: ToneSystem, value: string, checked: boolean): string =>
   sys.tones.find((x) => x.value === value && x.checked === checked)?.mark ?? "";
@@ -63,9 +74,9 @@ function placeTag(dialect: DialectId, names: string[]): string {
  */
 function pinyinInner(p: string, dialect: DialectId, variety: string, dim: number[] = []): { html: string; split: boolean } {
   const whole = (html: string) => ({ html, split: false });
-  if (!display.values && !display.sandhi && !dim.length) return whole(esc(p));
+  if (!display.values && !sandhiShown() && !dim.length) return whole(esc(p));
   const ps = pieces(p);
-  const places = display.sandhi ? sandhiPlaces(dialect, variety) : [];
+  const places = sandhiShown() ? sandhiPlaces(dialect, variety) : [];
   if (places.length < 2) return whole(readingIn(ps, dialect, places[0] ?? variety, dim));
   const said = new Map<string, string[]>();
   for (const v of places) pushTo(said, readingIn(ps, dialect, v, dim), v);
@@ -76,14 +87,14 @@ function pinyinInner(p: string, dialect: DialectId, variety: string, dim: number
 /** A reading's pieces as one place reads them, its syllables `dim` (by number) greyed. */
 function readingIn(ps: Piece[], dialect: DialectId, variety: string, dim: number[] = []): string {
   const sys = toneSystem(dialect, variety);
-  const changed = display.sandhi ? sandhiOfPieces(dialect, variety, ps) : [];
+  const changed = sandhiShown() ? sandhiOfPieces(dialect, variety, ps) : [];
   let n = -1;
   return ps
     .map(({ text, syllable: s }, i) => {
       if (s) n++;
       const tone = s && toneOf(sys, s);
       const html = (() => {
-        if (!s || !tone || !(display.values || display.sandhi)) return esc(text);
+        if (!s || !tone || !(display.values || sandhiShown())) return esc(text);
         const short = (v: string) => toneValueHtml(sys, v, s.checked);
         const to = changed[i];
         if (display.values) return `${esc(s.letters)}<sup class="tv">${short(tone.value)}${to ? `<span class="sd">→${short(to)}</span>` : ""}</sup>`;
@@ -104,9 +115,33 @@ export function pinyinSpan(p: string, dialect: DialectId, variety = "", cls = "f
   }>${html}</span>`;
 }
 
+/**
+ * A syllable over its hanzi (the printed ruby), as the display choice has it: its tone after the letters apart
+ * (.tm, of no width in print: the hanzi under it stands under its letters).
+ */
+function rubyInner(p: string, dialect: DialectId, variety: string): string {
+  const sys = toneSystem(dialect, variety);
+  return pieces(p)
+    .map(({ text, syllable: s }) => {
+      if (!s) return esc(text);
+      const tone = toneOf(sys, s);
+      const t = display.values && tone ? `<sup class="tv">${toneValueHtml(sys, tone.value, s.checked)}</sup>` : esc(s.mark);
+      return t ? `${esc(s.letters)}<span class="tm">${t}</span>` : esc(s.letters);
+    })
+    .join("");
+}
+
+/** A syllable for a ruby's <rt> (rubyInner), redrawn on a new choice like the readings. */
+export const rubySyllable = (p: string, dialect: DialectId, variety = "") =>
+  `<span class="rs" data-p="${esc(p)}" data-dl="${dialect}"${variety ? ` data-v="${esc(variety)}"` : ""}>${rubyInner(p, dialect, variety)}</span>`;
+
 /** Redraw every reading (after a new choice). */
 function refreshPinyin() {
   document.querySelectorAll<HTMLElement>("[data-p][data-dl]").forEach((x) => {
+    if (x.classList.contains("rs")) {
+      x.innerHTML = rubyInner(x.dataset.p!, x.dataset.dl as DialectId, x.dataset.v ?? "");
+      return;
+    }
     const dim = x.dataset.dim ? x.dataset.dim.split(",").map(Number) : [];
     const { html, split } = pinyinInner(x.dataset.p!, x.dataset.dl as DialectId, x.dataset.v ?? "", dim);
     x.innerHTML = html;

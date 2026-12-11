@@ -26,6 +26,20 @@ export const wordsById = new Map<number, IndexWord>();
 export const wordsByConcept = new Map<number, IndexWord[]>();
 /** the words this site adds (SiteIndex.extraWords), by ID */
 export const extraWords = new Map<number, ExtraWord>();
+export const RELATED_NAME = "相關詞";
+export const RELATED_TITLE = "不在認證詞彙表上：詞義說明裡提到的相關說法，原資料沒有讀音";
+/** the related words that are no word of the lists (SiteIndex.relatedWords): ID → hanzi */
+export const relatedWords = new Map<number, string>();
+/** concept index → its related words (SiteIndex.related): [dialect index, word ID] */
+export const relatedByConcept = new Map<number, [number, number][]>();
+/** word ID → the concepts naming it as a related word: [concept index, dialect index] */
+export const relatedOf = new Map<number, [number, number][]>();
+/** "concept index|dialect index" → the notes under the meaning (SiteIndex.conceptNotes) */
+export const conceptNotes = new Map<string, string[]>();
+/** the site's homographs (SiteIndex.siteHomographs): word ID → [dialect index, pinyin, gloss][] */
+export const siteHomographs = new Map<number, [number, string, string][]>();
+/** The hanzi of a word of any kind (the lists', the site's, a related one). */
+export const hanziOfId = (id: number) => wordsById.get(id)?.[1] ?? extraWords.get(id)?.[1] ?? relatedWords.get(id);
 /** "concept index|hanzi" → certified word of another concept that an other wording was folded into */
 const foldedInto = new Map<string, IndexWord>();
 /** word ID → its earlier hanzi (SiteIndex.oldHanzi) */
@@ -91,6 +105,30 @@ export function cachedOnce<V>(load: () => Promise<V>): () => Promise<V> {
   return () => get(0);
 }
 
+/**
+ * A concept's entries as word `w`'s page has them: of a homograph of the site's (槓 of 「兩槓𣛮」), its dialects with its
+ * reading and gloss (the source's gloss kept for 資料來源, DetailEntry); of another word, without the dialects whose
+ * headword there is another word written the same (槓 of 詔安).
+ */
+export function entriesFor(w: IndexWord, ci: number, detail: DetailEntry[]): DetailEntry[] {
+  const rows = siteHomographs.get(w[0]);
+  if (!rows)
+    return detail.filter((e) => {
+      const head = headwordOf(ci, e[0]);
+      return !head || head === w || head[1] !== w[1];
+    });
+  return detail.flatMap((e): DetailEntry[] => {
+    const r = rows.find(([d]) => d === e[0]);
+    if (!r) return [];
+    const x = [...e] as DetailEntry;
+    x[1] = e[1].map((f) => (f[0] === w[1] ? [f[0], r[1], f[2], f[3]] : f));
+    x[2] = r[2];
+    x[7] = e[7] ?? null;
+    x[8] = e[8] ?? e[2];
+    return [x];
+  });
+}
+
 /** Loads index.json and builds the lookups on it. */
 export async function loadIndex(): Promise<void> {
   useIndex(unpackIndex(await fetchData<PackedIndex>("index.json")));
@@ -108,6 +146,13 @@ export function useIndex(index: SiteIndex) {
   for (const [id, g] of idx.mentionGlosses) mentionGlosses.set(id, g);
   for (const r of idx.hanziNotes) pushTo(hanziNotes, r[0], r);
   for (const x of idx.extraWords ?? []) extraWords.set(x[0], x);
+  for (const [id, hanzi] of idx.relatedWords ?? []) relatedWords.set(id, hanzi);
+  for (const [id, rows] of idx.siteHomographs ?? []) siteHomographs.set(id, rows);
+  for (const [ci, d, text] of idx.conceptNotes ?? []) conceptNotes.set(`${ci}|${d}`, text.split("\n"));
+  for (const [ci, d, id] of idx.related ?? []) {
+    pushTo(relatedByConcept, ci, [d, id]);
+    pushTo(relatedOf, id, [ci, d]);
+  }
   for (const [ci, d, mask, id, , head] of idx.varietyRows) {
     if (!head) continue;
     for (let v = 1; 1 << v <= mask; v++) if (mask & (1 << v)) pushTo(varietyHeads, id, [ci, d, v]);
@@ -239,6 +284,11 @@ export function conceptWord(cis: number[], hanzi: string): IndexWord | undefined
 /** The certified word of concept `ci` that dialect `d` uses as headword. */
 export const headwordOf = (ci: number, d: number) => (wordsByConcept.get(ci) ?? []).find((x) => roleIn(x, ci).heads.includes(d));
 
+/** The words a related word of no list is the related word of (上想 for 下想): the headwords where glosses name it. */
+export const relatedHeads = (id: number): IndexWord[] => [
+  ...new Map((relatedOf.get(id) ?? []).flatMap(([ci, d]) => (headwordOf(ci, d) ? [[headwordOf(ci, d)![0], headwordOf(ci, d)!] as const] : []))).values(),
+];
+
 /** First reading of the word in dialect `d` (the main one for headword dialects). */
 export const readingIn = (w: IndexWord, d: number) => w[3].find(([x]) => x === d)?.[1] ?? "";
 
@@ -368,6 +418,8 @@ export function lexiconFor(ds: Set<number>): Lexicon {
     }
     // Words this site adds, in their dialects.
     for (const [id, hanzi, eds] of idx.extraWords ?? []) if (!ds.size || eds.some((d) => ds.has(d))) words.push({ id, hanzi, level: SUPPLEMENT });
+    // Related words of no list (下想 of 上想), in the dialects whose glosses name them: as the site's own words.
+    for (const [id, hanzi] of relatedWords) if (!ds.size || (relatedOf.get(id) ?? []).some(([, d]) => ds.has(d))) words.push({ id, hanzi, level: SUPPLEMENT });
     // Phrases with a set split; one kept whole is a word of other dialects' lists that these use too (平常時, on 大埔's).
     const cuts = idx.cuts ?? [];
     const whole = new Set(cuts.filter((c) => !c.includes("|")));
@@ -463,6 +515,12 @@ export function latestLists(): YearListsData {
     if (w) addListRow(byEntry, [ci, d, bits | SYNONYM_BIT, hanzi, mainReadingIn(w, ci, d), id]);
   }
   const concepts = idx.concepts.map(([l, code, cat, gloss]): [number, string, number, string] => [l, code, cat, gloss]);
+  // Glosses the site says otherwise (槓, 材): the lists as the source has them, the concept's meaning and the readings.
+  for (const [ci, meaning, readings] of idx.sourceAsIs ?? []) {
+    concepts[ci]![3] = meaning;
+    for (const [d, hanzi, pinyin] of readings)
+      for (const row of byEntry.get(`${ci}|${d}`) ?? []) if (row[3] === hanzi && !(row[2] & SYNONYM_BIT)) row[4] = pinyin;
+  }
   latestListsData = { year: idx.year, sources: idx.sources, categories: idx.categories, concepts, byEntry };
   return latestListsData;
 }

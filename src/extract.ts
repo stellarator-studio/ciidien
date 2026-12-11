@@ -367,7 +367,8 @@ export function extractSheet(year: number, file: string, sheet: Sheet, opts: Ext
       }
     }
     const headword = get(row, "headword");
-    const pinyin = get(row, "pinyin");
+    // 「...」 as in the text (tidyText): 「…」, as the headword has it (「…兜」 ...deuˊ, 「越來越…」 rhied....).
+    const pinyin = get(row, "pinyin").replace(/\.{3,}|⋯/g, "…");
     const parsed = parseForms(dialect, headword, pinyin, opts);
     rowIssues.push(...parsed.issues);
 
