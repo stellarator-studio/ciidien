@@ -4040,25 +4040,37 @@ button.check.cool {
   font-variant-numeric: tabular-nums;
   font-size: 0.9rem;
 }
-/* The heatmap: a column per week, Sunday on top; the months over it, every other weekday beside it. */
+/* The heatmap: a column per week of the year, Sunday on top; the months over it, every other weekday
+   beside it. A day not under 0.6rem: where the page is narrower (phones) it scrolls sideways, the
+   weekdays staying (learn.ts scrolls it to today). */
 .heat-wrap {
   display: grid;
   grid-template-columns: auto 1fr;
   grid-template-areas: ". months" "days heat";
   gap: 0.2rem 0.3rem;
-  max-width: 34rem;
   margin-top: 0.5rem;
+  padding-bottom: 0.3rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 .heat-months {
   grid-area: months;
   display: grid;
-  grid-template-columns: repeat(var(--weeks), 1fr);
+  grid-template-columns: repeat(var(--weeks), minmax(0.6rem, 1fr));
+  column-gap: 2px;
+  /* the last month's name not past the last week: no sideways scroll for it alone */
+  overflow: clip;
   font-size: 0.65rem;
   color: var(--muted);
   white-space: nowrap;
 }
 .heat-days {
   grid-area: days;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding-right: 0.2rem;
+  background: var(--bg);
   display: grid;
   grid-template-rows: repeat(7, 1fr);
   font-size: 0.6rem;
@@ -4069,35 +4081,64 @@ button.check.cool {
 .heat {
   grid-area: heat;
   display: grid;
-  grid-template-columns: repeat(var(--weeks), 1fr);
+  grid-template-columns: repeat(var(--weeks), minmax(0.6rem, 1fr));
   grid-template-rows: repeat(7, auto);
   grid-auto-flow: column;
   gap: 2px;
 }
-.heat span,
+/* A day: a square (its tip's button, site/ui.ts labelTip), shaded by how much was done; its counts in a
+   bubble on a hover or a tap, a sheet on phones. Days to come blank. */
+.heat > * {
+  aspect-ratio: 1;
+}
+.heat > .tip {
+  display: block;
+  margin: 0;
+  line-height: 0;
+}
+.heat .tip-lab .tip-btn {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  text-decoration: none;
+}
+.heat .tip-lab .tip-btn:is(:hover, :focus-visible),
+.heat .tip.open .tip-btn {
+  outline: 1.5px solid var(--fg);
+  outline-offset: 0;
+  border-radius: 2px;
+}
+.heat i,
 .heat-legend span {
+  display: block;
   aspect-ratio: 1;
   border-radius: 2px;
   background: var(--line);
 }
-.heat span.future {
-  background: none;
+.heat i {
+  width: 100%;
+  height: 100%;
 }
-.heat span[data-n="1"],
+.heat [data-n="1"],
 .heat-legend span[data-n="1"] {
   background: color-mix(in srgb, var(--accent) 30%, var(--card));
 }
-.heat span[data-n="2"],
+.heat [data-n="2"],
 .heat-legend span[data-n="2"] {
   background: color-mix(in srgb, var(--accent) 55%, var(--card));
 }
-.heat span[data-n="3"],
+.heat [data-n="3"],
 .heat-legend span[data-n="3"] {
   background: color-mix(in srgb, var(--accent) 80%, var(--card));
 }
-.heat span[data-n="4"],
+.heat [data-n="4"],
 .heat-legend span[data-n="4"] {
   background: var(--accent);
+}
+.heat .tip-body {
+  line-height: 1.5;
+  white-space: nowrap;
 }
 .heat-legend {
   display: flex;

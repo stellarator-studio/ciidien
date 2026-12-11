@@ -34,7 +34,7 @@ import {
   type LearnView,
 } from "../learn-log.ts";
 import { here, learnHref, navigate, type LearnOrder, type LearnTab } from "../route.ts";
-import { app, chip, infoTip, levelGroup, placeChips } from "../ui.ts";
+import { app, chip, infoTip, labelTip, levelGroup, placeChips } from "../ui.ts";
 import { showView } from "../views.ts";
 import { listItems, printButton, printNote, showListView } from "./lists.ts";
 import { checkButton, drawDaily, keysByLevel, LEARN_UNITS, markLearned } from "./learn-daily.ts";
@@ -77,8 +77,8 @@ function summaryHtml(place: string, keys: Map<number, string[]>, level: number):
     <div class="lsum-row all"><div class="lbar lsegs" role="progressbar" aria-label="全部學過的詞條" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${all}">${parts}</div><p>全部：<b>${all}</b> / ${total} 個詞條學過（${percent(all, total)}%）${others ? `<span class="lsum-others">・${others}</span>` : ""}</p></div>`;
 }
 
-/** How many weeks the heatmap shows: half a year, narrow enough for a phone. */
-const WEEKS = 26;
+/** How many weeks the heatmap shows: a year (on phones it scrolls sideways, today in view). */
+const WEEKS = 53;
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 
 /**
@@ -109,18 +109,22 @@ function heatmapHtml(place: string): string {
       months.push(`<span>${first || i === 0 ? `${(first ?? day).getMonth() + 1}月` : ""}</span>`);
     }
   }
+  const todayKey = dayKey(today.getTime());
   for (const { key, n, future } of all) {
     const total = n[0] + n[1];
     const level = future ? -1 : total ? Math.max(1, Math.ceil((total / max) * 4)) : 0;
-    const title = `${key}：${total ? `聽過 ${n[0]} 次、打勾 ${n[1]} 次` : "沒有紀錄"}`;
-    cells.push(future ? `<span class="future"></span>` : `<span data-n="${level}" title="${esc(title)}"></span>`);
+    // Each day a tip (as the ⓘ notes): its date, then what was done, on a hover or a tap.
+    const [, m, dd] = key.split("-").map(Number);
+    const date = `${m}月${dd}日（${WEEKDAYS[new Date(`${key}T12:00`).getDay()]}）${key === todayKey ? "・今天" : ""}`;
+    const what = total ? `聽過 ${n[0]} 次、打勾 ${n[1]} 次` : "沒有紀錄";
+    cells.push(future ? `<span class="future"></span>` : labelTip(`<i data-n="${level}"></i>`, `<span class="tip-title">${date}</span>${what}`, `${date}：${what}`, true));
   }
   const active = days.size;
   const [heard, checked] = [...days.values()].reduce(([a, b], [x, y]) => [a + x, b + y], [0, 0]);
   return `<div class="heat-wrap">
       <div class="heat-months" style="--weeks:${WEEKS}">${months.join("")}</div>
       <div class="heat-days">${WEEKDAYS.map((w, i) => `<span>${i % 2 ? esc(w) : ""}</span>`).join("")}</div>
-      <div class="heat" style="--weeks:${WEEKS}" role="img" aria-label="近 ${WEEKS} 週每天的學習量">${cells.join("")}</div>
+      <div class="heat" style="--weeks:${WEEKS}" role="group" aria-label="近一年每天的學習量，點一天看當天的次數">${cells.join("")}</div>
     </div>
     <p class="heat-legend">少 ${[0, 1, 2, 3, 4].map((n) => `<span data-n="${n}"></span>`).join("")} 多</p>
     <p class="status">共 ${active} 天有紀錄・聽過 ${heard} 次、打勾 ${checked} 次</p>`;
@@ -285,6 +289,9 @@ export async function renderLearn(d: number | undefined, v: number, level: numbe
   if (resume?.href === here()) history.replaceState({ ...(history.state as object | null), view: { y: resume.y, open: resume.open } }, "");
   resume = undefined;
   if (progress) {
+    // the heatmap scrolled to its end, today, where it is wider than the page
+    const heat = app().querySelector<HTMLElement>(".heat-wrap");
+    if (heat) heat.scrollLeft = heat.scrollWidth;
     app()
       .querySelector(".clear-log")
       ?.addEventListener("click", () => {
