@@ -406,6 +406,8 @@ interface ListOptions {
    * first, in bands (USE_BANDS) instead of categories, each with its count (the 學習 page)
    */
   uses?: Map<number, number>;
+  /** the categories (categoryName) in this order, those not in it after; code order within each (the 學習 page) */
+  categoryOrder?: readonly string[];
 }
 
 /** The bands of the entries by examples using them: [fewest examples, heading]. */
@@ -425,7 +427,7 @@ const useBand = (n: number) => USE_BANDS.find(([min]) => n >= min)![1];
  * a local variety's (`v` > 0) with its own wordings and readings where 【】 gives them. Each row
  * carries its key (data-k: entryKey).
  */
-export function listItems(p: YearListsData, level: number, d: number, v: number, { only = false, extra, heard, uses }: ListOptions = {}): { sections: string[]; n: number } {
+export function listItems(p: YearListsData, level: number, d: number, v: number, { only = false, extra, heard, uses, categoryOrder }: ListOptions = {}): { sections: string[]; n: number } {
   const year = p.year;
   const latest = year === idx.year;
   const out = categorySections();
@@ -498,6 +500,10 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
   });
   // By examples using them, most first (code order among the same), in bands.
   if (uses) rows.sort((a, b) => b[2] - a[2]);
+  else if (categoryOrder) {
+    const at = (h: string) => (categoryOrder.includes(h) ? categoryOrder.indexOf(h) : categoryOrder.length);
+    rows.sort((a, b) => at(a[0]) - at(b[0]));
+  }
   for (const [heading, row, used] of rows) out.add(uses ? useBand(used) : heading, row);
   return { sections: out.done(), n };
 }

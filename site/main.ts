@@ -36,7 +36,7 @@ async function renderPage() {
   if (r.page === "settings") return renderSettings();
   if (r.page === "lists") return renderLists(r.year ?? idx.year);
   if (r.page === "list") return renderList(r.year ?? idx.year, r.level!, r.dialect!, r.variety ?? 0);
-  if (r.page === "learn") return renderLearn(r.dialect, r.variety ?? 0, r.level ?? 0, r.tab === "progress", !!r.byUses);
+  if (r.page === "learn") return renderLearn(r.dialect, r.variety ?? 0, r.level ?? 0, r.tab === "progress", r.order ?? "units");
   if (r.page === "analyze") return renderAnalyze();
   if (r.page === "errata") return renderErrata(r.year);
   if (r.page === "changes") return renderChanges(r.year, r.level ?? -1, r.dialect ?? -1);

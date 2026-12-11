@@ -2,9 +2,10 @@
  * The 學習 page (/learn): the latest year's words of one place, a dialect or one of its local
  * varieties (四縣 苗栗・六堆・美濃, 饒平 新竹・卓蘭・平鎮), chosen once and kept. Two tabs:
  *
- *   單詞  its whole list by level, as the 詞表 page draws it (examples, ▶ reading an entry through,
+ *   詞彙  its whole list by level, as the 詞表 page draws it (examples, ▶ reading an entry through,
  *         with how often it was listened to through), each entry with a ✓ and how often it was checked;
- *         by category in code order, or by how many of the dialect's examples use it (order=uses)
+ *         in 推薦學習順序 (LEARN_UNITS, code order within each), by category in code order (order=code),
+ *         or by how many of the dialect's examples use it (order=uses)
  *   進度  how many entries of each level were listened to or checked, and a heatmap of the days
  *
  * What is done is kept in the browser (site/learn-log.ts), per place; so is the page as last left
@@ -14,10 +15,32 @@ import { dialectId, dialectName, idx, LEVEL_SHORT, latestLists, loadUses, publis
 import { PLAYED } from "../audio.ts";
 import { esc } from "../html.ts";
 import { clearPlace, countOf, dailyCounts, dayKey, isLearned, learnedCount, loadLog, placeKey, record, savedPlace, savePlace, savedView, saveView, COOLDOWN, type Action, type LearnView } from "../learn-log.ts";
-import { here, learnHref, navigate } from "../route.ts";
+import { here, learnHref, navigate, type LearnOrder } from "../route.ts";
 import { app, chip, levelGroup, placeChips } from "../ui.ts";
 import { showView } from "../views.ts";
 import { entryKey, listHeads, listItems, printButton, printNote, showListView } from "./lists.ts";
+
+/** 推薦學習順序: the units (the lists' categories, categoryName) in the order to learn them; within a unit, code order. */
+const LEARN_UNITS = [
+  "代詞",
+  "社會關係與行為",
+  "數詞量詞",
+  "特殊詞類",
+  "居家生活",
+  "生物",
+  "自然與景觀",
+  "人體與醫療",
+  "心理活動與感覺",
+  "外在活動與動作",
+  "事物狀態與變化",
+  "職業與經濟",
+  "藝文與教育",
+  "歲時祭儀、習俗與宗教",
+  "抽象概念與形容",
+  "時空與情狀副詞",
+  "法律、政治與軍事",
+  "通訊、建設與交通",
+] as const;
 
 /** The place shown, its address, and the keys of its entries by level: for redrawing the counts after an action. */
 let shown: { place: string; href: string; keys: Map<number, string[]> } | undefined;
@@ -107,11 +130,11 @@ function heatmapHtml(place: string): string {
 }
 
 /** The 進度 tab: each level's progress, the heatmap, and forgetting the place's records. */
-function progressHtml(d: number, v: number, place: string, keys: Map<number, string[]>, byUses: boolean): string {
+function progressHtml(d: number, v: number, place: string, keys: Map<number, string[]>, order: LearnOrder): string {
   const log = loadLog();
   const rows = [...keys].map(([l, ks]) => {
     const learned = learnedCount(log, place, ks);
-    return `<tr><th scope="row"><a href="${learnHref(d, v, l, false, byUses)}">${esc(idx.levels[l] ?? "")}</a></th><td>${bar(learned, ks.length, `${idx.levels[l]}學過的詞條`)}</td><td class="num">${learned} / ${ks.length}</td></tr>`;
+    return `<tr><th scope="row"><a href="${learnHref(d, v, l, false, order)}">${esc(idx.levels[l] ?? "")}</a></th><td>${bar(learned, ks.length, `${idx.levels[l]}學過的詞條`)}</td><td class="num">${learned} / ${ks.length}</td></tr>`;
   });
   return `<h2>各級</h2>
     <table class="lvprog"><tbody>${rows.join("")}</tbody></table>
@@ -151,11 +174,12 @@ function pickerHtml(): string {
 }
 
 /**
- * The 學習 page of place (d, v) at `level` of its words (`byUses`: by examples using them), or its
+ * The 學習 page of place (d, v) at `level` of its words in `order` (LearnOrder), or its
  * progress; no place: the page as last left (its categories unfolded and scroll too), else the place
  * last chosen, else a choice.
  */
-export async function renderLearn(d: number | undefined, v: number, level: number, progress: boolean, byUses = false) {
+export async function renderLearn(d: number | undefined, v: number, level: number, progress: boolean, order: LearnOrder = "units") {
+  const byUses = order === "uses";
   if (d === undefined) {
     const view = savedView();
     if (view) {
@@ -181,12 +205,12 @@ export async function renderLearn(d: number | undefined, v: number, level: numbe
   const name = placeName(d, v);
   document.title = `學習・${name}｜植碘 ciidien`;
   const places = placeChips(
-    (i, k) => learnHref(i, k, level, progress, byUses),
+    (i, k) => learnHref(i, k, level, progress, order),
     (i, k) => i === d && k === v,
   );
-  const tabs = `<nav class="page-tabs" aria-label="學習">${chip(learnHref(d, v, level, false, byUses), "單詞", !progress)}${chip(learnHref(d, v, level, true, byUses), "進度", progress)}</nav>`;
+  const tabs = `<nav class="page-tabs" aria-label="學習">${chip(learnHref(d, v, level, false, order), "詞彙", !progress)}${chip(learnHref(d, v, level, true, order), "進度", progress)}</nav>`;
   let body: string;
-  if (progress) body = progressHtml(d, v, place, keys, byUses);
+  if (progress) body = progressHtml(d, v, place, keys, order);
   else {
     const log = loadLog();
     // Without uses.json (offline, not downloaded): in code order, said so.
@@ -195,21 +219,23 @@ export async function renderLearn(d: number | undefined, v: number, level: numbe
       extra: (key) => `<span class="lrn">${checkButton(place, key)}</span>`,
       heard: (key) => countOf(log, place, key, "listen"),
       uses,
+      categoryOrder: order === "units" ? LEARN_UNITS : undefined,
     });
     const done = learnedCount(log, place, keys.get(level) ?? []);
-    const order = orderPicker([
-      [learnHref(d, v, level), "依編號", "依詞表的分類和編號", !byUses],
-      [learnHref(d, v, level, false, true), "依例句次數", `依${dialectName(d)}的例句用到幾句，常用的在前`, byUses],
+    const picker = orderPicker([
+      [learnHref(d, v, level), "推薦學習順序", "依推薦的單元順序（代詞、社會關係、數詞量詞…），單元內依編號", order === "units"],
+      [learnHref(d, v, level, false, "code"), "依編號", "依詞表的分類和編號", order === "code"],
+      [learnHref(d, v, level, false, "uses"), "依例句次數", `依${dialectName(d)}的例句用到幾句，常用的在前`, byUses],
     ]);
     const orderNote = byUses
       ? uses
         ? `<p class="note">依 ${idx.year} 年度${esc(dialectName(d))}的例句裡用到幾句排列（例句斷詞後連到這個詞條的句數，含它自己的例句），句數相同的依編號。</p>`
-        : `<p class="note">例句次數的資料載入失敗，依編號排列。</p>`
+        : `<p class="note">例句次數的資料載入失敗，依推薦學習順序排列。</p>`
       : "";
     const print = sections.length ? printButton(d, `${idx.year} 年度 ${idx.levels[level] ?? ""}・${name}詞表${uses ? "（依例句次數）" : ""}`) : "";
     body = `<div class="lv-bar">
-        <nav class="chips small lv-row" aria-label="級別">${levelGroup(levels.map((l) => chip(learnHref(d, v, l, false, byUses), LEVEL_SHORT[l]!, l === level, idx.levels[l])))}</nav>
-        <div class="bar-tools">${order}${print}</div>
+        <nav class="chips small lv-row" aria-label="級別">${levelGroup(levels.map((l) => chip(learnHref(d, v, l, false, order), LEVEL_SHORT[l]!, l === level, idx.levels[l])))}</nav>
+        <div class="bar-tools">${picker}${print}</div>
       </div>
       <p class="status">${idx.year} 年度${esc(idx.levels[level] ?? "")}・${n} 個詞條<span class="lv-learned">・學過 <span class="lv-done">${done}</span></span></p>
       ${orderNote}
@@ -233,7 +259,7 @@ export async function renderLearn(d: number | undefined, v: number, level: numbe
       ?.addEventListener("click", () => {
         if (!confirm(`清除${name}的所有學習紀錄？`)) return;
         clearPlace(place);
-        navigate(learnHref(d, v, level, true, byUses), true);
+        navigate(learnHref(d, v, level, true, order), true);
       });
     await showView();
     return keepView();

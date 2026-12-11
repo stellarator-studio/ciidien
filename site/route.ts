@@ -11,7 +11,7 @@ export interface Route {
   id?: number;
   /** char page: the hanzi; hanzi page: the hanzi whose changes it lists (undefined = all); phonology page: its part (initials, finals, tones) */
   key?: string;
-  /** hanzi page (用字): its tab (undefined = 歷年用字); learn page: its tab (undefined = 單詞) */
+  /** hanzi page (用字): its tab (undefined = 歷年用字); learn page: its tab (undefined = 詞彙) */
   tab?: "unicode" | "provisional" | "variants" | "progress";
   /** errata page: year (undefined = the latest with errata); lists and changes pages: year (undefined = the latest) */
   year?: number;
@@ -27,9 +27,15 @@ export interface Route {
   level?: number;
   dialect?: number;
   variety?: number;
-  /** learn page: the entries by how many examples use them (order=uses) */
-  byUses?: boolean;
+  /** learn page: the entries' order (LearnOrder) */
+  order?: LearnOrder;
 }
+
+/**
+ * The 學習 page's orders: 推薦學習順序 (the units in the order to learn them, the default), by unit
+ * and code as the lists have them (order=code), by how many examples use them (order=uses).
+ */
+export type LearnOrder = "units" | "code" | "uses";
 
 /** Level in URLs: the digit, or "n" for UNLEVELED. */
 const lvParam = (l: number) => (l === UNLEVELED ? "n" : String(l));
@@ -94,7 +100,7 @@ function parseAddress(): Route {
       variety: Number(learn[2] ?? 0),
       level: lv && /^\d$/.test(lv) ? Number(lv) : 0,
       tab: params.get("tab") === "progress" ? "progress" : undefined,
-      byUses: params.get("order") === "uses",
+      order: params.get("order") === "uses" ? "uses" : params.get("order") === "code" ? "code" : "units",
     };
   }
   const changes = yearPage(path, "changes");
@@ -131,12 +137,12 @@ export const listHref = (l: number, d: number, v = 0, year = idx.year) =>
   `${BASE}list/${year === idx.year ? "" : `${year}/`}${lvParam(l)}/${d}${v ? `/${v}` : ""}`;
 export const listsHref = (y: number) => yearHref("lists", y);
 /** The 學習 page: of a place (dialect, variety), at a level of its words or its progress; none = choosing one. */
-export const learnHref = (d?: number, v = 0, lv = 0, progress = false, byUses = false) => {
+export const learnHref = (d?: number, v = 0, lv = 0, progress = false, order: LearnOrder = "units") => {
   if (d === undefined) return `${BASE}learn`;
   const q = new URLSearchParams();
   if (lv) q.set("lv", String(lv));
   if (progress) q.set("tab", "progress");
-  if (byUses) q.set("order", "uses");
+  if (order !== "units") q.set("order", order);
   return `${BASE}learn/${d}${v ? `/${v}` : ""}${q.toString() ? `?${q}` : ""}`;
 };
 /** 用字, 暫用字. */
