@@ -97,7 +97,7 @@ export function renderSettings() {
       <h1>設定${infoTip("這些設定只存在這個瀏覽器。", "設定的說明")}</h1>
       <section>
         <h2>讀音標示</h2>
-        <p class="desc">拼音的聲調用調型符號或調值數字標示，以及是否標出連讀變調。各頁讀音旁的「聲調」選單也能切換。</p>
+        <p class="desc">拼音的聲調用調型符號或調值數字標示，以及是否標出連讀變調。頁首寫著「調型」或「調值」的按鈕（手機在底部搜尋框右邊的圓鈕裡）也能切換。</p>
         <div class="set-tones">${TONE_CHOICES}</div>
         <p class="note"><a href="${BASE}phonology/tones">各腔聲調與變調規則</a></p>
       </section>
