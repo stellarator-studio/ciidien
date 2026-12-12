@@ -11,6 +11,7 @@ import {
   DOWNLOAD_PAGE,
   editionLabel,
   editionSnapshots,
+  extraWords,
   headwordOf,
   idx,
   latestLists,
@@ -25,6 +26,7 @@ import {
   loadPastLists,
   publishedLevels,
   readingIn,
+  SUPPLEMENT_NAME,
   UNLEVELED_NAME,
   UNLEVELED_TITLE,
   varietyName,
@@ -42,8 +44,8 @@ import { examplesHtml, placeReading, type ExampleRow } from "../examples.ts";
 import { BASE, esc, wordHref } from "../html.ts";
 import { quotedExamples } from "../meanings.ts";
 import { changesHref, errataHref, learnHref, listHref, listsHref } from "../route.ts";
-import { UNLEVELED } from "../search.ts";
-import { annotationHtml, app, chip, foldCard, infoTip, levelGroup, loadForPage, pinyinHtml, placeClass, placeColumns, placeChips, placeHeads, relatedChip, SEP, showStatus, wordLink } from "../ui.ts";
+import { SUPPLEMENT, UNLEVELED } from "../search.ts";
+import { annotationHtml, app, chip, foldCard, levelChip, infoTip, levelGroup, loadForPage, pinyinHtml, placeClass, placeColumns, placeChips, placeHeads, relatedChip, SEP, showStatus, wordLink } from "../ui.ts";
 import { plainForPrint, rubySyllable } from "../pinyin.ts";
 import { hanziLength, pinyinAlternatives } from "../../src/notation.ts";
 import { showView } from "../views.ts";
@@ -175,7 +177,7 @@ function listsHtml(m: ListsMatrix): string {
       <p class="status">${editionLabel(m.year)} 年度客語能力認證基本詞彙${publishedNote(m.year, published)}。數字是各腔詞表的詞條數，點選可列出整份詞表；「—」表示沒有這份詞表。「詞義」是同級別同編號的詞義數。${infoTip(
         `<p>${varietyNote}。第一欄是整份詞表的詞條數，其他地方的數字是用字和前面各地方都不同的詞條數（【】裡的地方說法，美濃沒有標示的沿用六堆；美濃和六堆、苗栗比，平鎮和卓蘭、新竹比，和其中一個相同的不算），點選列出這些詞條；各地方的完整詞表在<a href="${BASE}learn">學習</a>頁。</p>${
           m.unleveled
-            ? `<p>${UNLEVELED_NAME}：${esc(UNLEVELED_TITLE)}。這些說法和主詞漢字不同，另立為詞，但不在認證詞彙表上，所以沒有級別。各腔的數字是該腔有這個說法的詞數，同一個詞可能多腔共有。</p>`
+            ? `<p>${UNLEVELED_NAME}：${esc(UNLEVELED_TITLE)}。這些說法和主詞漢字不同，另立為詞，但不在認證詞彙表上，所以沒有級別。${esc(SUPPLEMENT_NAME)}的詞（例句用到、詞表沒有收）也算在內。各腔的數字是該腔有這個說法的詞數，同一個詞可能多腔共有。</p>`
             : ""
         }`,
         "詞表數字的說明",
@@ -212,6 +214,11 @@ function unleveledCounts(): ListsMatrix["unleveled"] {
     if (certified(w)) continue;
     words++;
     for (const d of dialectsOf(w)) perDialect[d]!++;
+  }
+  // The site's own words (本站補充) count too: on no list either.
+  for (const [, , ds] of extraWords.values()) {
+    words++;
+    for (const d of ds) perDialect[d]!++;
   }
   return { perDialect, words };
 }
@@ -336,7 +343,11 @@ function categorySections() {
   };
 }
 
-/** A dialect's words without a level, grouped by the level of the concept they come from. */
+/**
+ * A dialect's words without a level, grouped by the level of the concept they come from; the site's own words the
+ * dialect's examples use (本站補充) last, with the others of the same meaning it uses; what they are only in the chip's
+ * title, not on every row.
+ */
 function renderUnleveledList(d: number) {
   const out = categorySections();
   let n = 0;
@@ -352,6 +363,20 @@ function renderUnleveledList(d: number) {
     out.add(
       `出自${idx.levels[idx.concepts[ci]![0]] ?? "?"}詞義`,
       `<li><span class="code">${esc(code)}</span><div><a class="hw" href="${wordHref(w[0], d)}">${esc(w[1])}</a>${rd}${of}</div><span class="gl">${esc(gloss)}</span></li>`,
+    );
+    n++;
+  }
+  for (const [id, hanzi, ds, same = []] of extraWords.values()) {
+    if (!ds.includes(d)) continue;
+    const others = same.flatMap((x) => {
+      const o = extraWords.get(x);
+      return o?.[2].includes(d) ? [`<a href="${wordHref(x, d)}">${esc(o[1])}</a>`] : [];
+    });
+    out.add(
+      SUPPLEMENT_NAME,
+      `<li><span class="code"></span><div><a class="hw" href="${wordHref(id, d)}">${esc(hanzi)}</a>${levelChip(SUPPLEMENT)}${
+        others.length ? `<span class="of">又說${others.join("、")}</span>` : ""
+      }</div></li>`,
     );
     n++;
   }
