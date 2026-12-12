@@ -233,7 +233,6 @@ function alternateRow(cis: number[], d: number, forms: SiteForm[], entryForms: S
   return readingRow(d, [html], wordingsHtml(wordingGroups(cis, d, entryForms, x[1], true, recs)) + variantWordingsHtml(x, d) + oldWordingsHtml(x, d));
 }
 
-const mentionedRow = (ds: number[]) => `<li class="mentioned">${ds.map(dialectName).join("、")}的詞義說明提到這個說法，原資料沒有標音。</li>`;
 
 /** Readings and wordings from other concepts where the word is another wording, shown with the word's own (see site/also.ts). */
 interface Merged {
@@ -288,8 +287,7 @@ function wordRows(cis: number[], x: IndexWord, details: DetailEntry[][], merged:
       rows.push(alternateRow(linked, d, withExtra(alts), [...altEntries.flat(), ...rest], x, recs));
     } else if (rest.length) rows.push(readingRow(d, [`<span class="fp none">—</span>`], wordingsHtml(wordingGroups(linked, d, rest, x[1]))));
   });
-  const mentioned = [...new Set([...cis.flatMap((ci) => roleIn(x, ci).mentioned), ...merged.mentioned])].sort((a, b) => a - b);
-  if (mentioned.length) rows.push(mentionedRow(mentioned));
+  // Dialects naming the word only in the gloss have no reading: said under 備註 (notesHtml).
   return rows.join("");
 }
 
@@ -570,8 +568,14 @@ function wireUsesSection(hits: ExampleUse[], id: number) {
   draw();
 }
 
-/** 備註 of each dialect, each once; not those about a hanzi, which are with it (charLinks, 單字 pages). */
-function notesHtml(details: DetailEntry[][]): string {
+/** What the site says of a dialect naming the word only in its gloss, under 備註 in red (as its notes on readings). */
+const MENTIONED_NOTE = "詞義說明提到這個說法，原資料沒有標音。";
+
+/**
+ * 備註 of each dialect, each once (not those about a hanzi, which are with it: charLinks, 單字 pages), and, in red, the
+ * site's word that its gloss only names the word (`mentioned`), with no reading.
+ */
+function notesHtml(details: DetailEntry[][], mentioned: number[] = []): string {
   const notes = new Map<number, string[]>();
   for (const detail of details) {
     for (const e of detail) {
@@ -580,10 +584,15 @@ function notesHtml(details: DetailEntry[][]): string {
       if (!list.includes(e[5])) list.push(e[5]);
     }
   }
-  if (!notes.size) return "";
-  return `<section><h2>備註</h2><ul class="per-dialect">${[...notes]
-    .sort((a, b) => a[0] - b[0])
-    .map(([d, l]) => `<li><span class="dn">${esc(dialectName(d))}</span><span>${l.map(esc).join("<br>")}</span></li>`)
+  const said = new Set(mentioned);
+  if (!notes.size && !said.size) return "";
+  const ds = [...new Set([...notes.keys(), ...said])].sort((a, b) => a - b);
+  return `<section><h2>備註</h2><ul class="per-dialect">${ds
+    .map((d) => {
+      // The site's note a line of its own (.annot is a block) after the lists'.
+      const html = (notes.get(d) ?? []).map(esc).join("<br>") + (said.has(d) ? `<span class="annot">${MENTIONED_NOTE}</span>` : "");
+      return `<li><span class="dn">${esc(dialectName(d))}</span><span>${html}</span></li>`;
+    })
     .join("")}</ul></section>`;
 }
 
@@ -824,7 +833,7 @@ export async function renderEntry(id: number, at?: number) {
       <section><h2>華語詞義</h2>${glossHtml(w, cis, details, also, alsoDetails)}</section>
       ${entryExamplesHtml(w, cis, details, at)}
       <section><h2>各腔對照</h2>${groups}</section>
-      ${notesHtml(details)}
+      ${notesHtml(details, [...ownMentioned, ...merged.mentioned])}
       <section class="source"><h2>資料來源</h2>${sources}${past.scope ? `<p class="hist-scope">${esc(past.scope)}</p>` : ""}</section>
       <p class="id">ID：${id}</p>
     </article>`;

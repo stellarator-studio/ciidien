@@ -939,11 +939,6 @@ a.fh {
   text-decoration: none;
 }
 
-.readings > li.mentioned {
-  color: var(--muted);
-  font-size: 0.95rem;
-}
-
 .mainrd .fp {
   color: var(--fg);
   font-size: 1.1rem;
