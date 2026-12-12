@@ -174,7 +174,7 @@ const TAG = new RegExp(`（(${Object.keys(TAGS).join("|")})）`, "g");
  * The labels in a gloss (吝嗇；笨拙；低劣。（閩南語借詞）, 喻做事反其道而行。（歇）) taken out as asides, each as said
  * in full (歇後語); a label ending a sentence with more after it takes that along (假有心（歇）。比喻一個人虛情假意。…).
  */
-export function splitTags(gloss: string): { meaning: string; notes: GlossNote[] } {
+function splitTags(gloss: string): { meaning: string; notes: GlossNote[] } {
   const notes: GlossNote[] = [];
   let meaning = gloss;
   const m = [...gloss.matchAll(TAG)][0];

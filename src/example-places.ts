@@ -150,7 +150,7 @@ export function dialectLexicon(entries: Entry[], fixed: string[] = []): Lexicon 
 export type Split = number | number[][];
 
 /** Characters of a split (Split). */
-export const splitLength = (s: Split) => (typeof s === "number" ? s : s.reduce((n, p) => n + p[0]!, 0));
+const splitLength = (s: Split) => (typeof s === "number" ? s : s.reduce((n, p) => n + p[0]!, 0));
 
 /** The longest word refinePieces looks for. */
 const MAX_WORD = 8;
