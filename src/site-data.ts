@@ -76,10 +76,10 @@ export type VariantRow = [number, number, number, number, string];
 
 /**
  * A word added by this site, not on the word lists, for words the examples use (data/mapping/
- * extra-words.tsv): [id, hanzi, dialect indices]. No reading or gloss; its IDs are apart from the
- * lists' words (90001 on).
+ * extra-words.tsv): [id, hanzi, dialect indices, IDs of the site's words of the same meaning (其他說法: 夜市, 夜市仔),
+ * the site's note on it]. No reading or gloss; its IDs are apart from the lists' words (90001 on).
  */
-export type ExtraWord = [number, string, number[]];
+export type ExtraWord = [number, string, number[], number[]?, string?];
 
 /**
  * A related word (相關詞) a concept's gloss names in a dialect (src/related.ts): [concept index, dialect index, word ID].
@@ -126,6 +126,13 @@ export type OldHanzi = [number, string, number[], number[], 1?];
  * after it on the words' pages.
  */
 export type SiteHanziNote = [string, string, [number, number[]][]];
+
+/**
+ * A note of the site's on a reading of the latest lists, shown beside it in red (data/mapping/annotations.tsv: what the
+ * recording says otherwise, where the reading comes from; 饒平卓蘭「雞囝」): [dialect index, variety ("" = base), hanzi,
+ * pinyin as the site has it, note]. Not an erratum: the source is kept as it is.
+ */
+export type SiteAnnotation = [number, string, string, string, string];
 
 /**
  * hanzi.json (歷年用字), one hanzi an edition swapped for another in its words and wordings, read the
@@ -212,6 +219,8 @@ export interface SiteIndex {
   mentionGlosses: [number, string][];
   /** what 備註 say of single hanzi */
   hanziNotes: SiteHanziNote[];
+  /** the site's notes on readings (SiteAnnotation) */
+  annotations?: SiteAnnotation[];
   /** [造字 or 注音符號 of the source files, hanzi instead ("" = deleted)] (src/char-fixes.ts) */
   charFixes: [string, string][];
 }

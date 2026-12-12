@@ -18,6 +18,7 @@ import {
   idx,
   levelsIn,
   loadExamples,
+  loadUses,
   listedIn,
   loadHistory,
   oldHanzi,
@@ -42,7 +43,7 @@ import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
 import { hanziNote } from "../../src/hanzi-notes.ts";
 import { byMeaning, meaningAs, meaningKey, meaningOf, notesOf, quotedExamples, wordingsOf, wordsDiffer } from "../meanings.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
-import { app, baseVariety, infoTip, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, relatedChip, selectTab, SEP, shownTags, showStatus, variantItem, varietyTag, wordLink } from "../ui.ts";
+import { annotationHtml, app, baseVariety, infoTip, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, relatedChip, selectTab, SEP, shownTags, showStatus, variantItem, varietyTag, wordLink } from "../ui.ts";
 import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { timelineHtml } from "../timeline.ts";
 import { showView } from "../views.ts";
@@ -166,15 +167,18 @@ const MAX_SPLIT = 4;
  */
 function readingHtml(f: SiteForm, d: number, recs?: Recordings, variety = f[2]): string {
   const one = (p: string, dim: number[] = []) => `${playButton(clipsOf(recs, f[0], p), `播放「${f[0]}」${p}`, "before")}${pinyinHtml(p, d, variety, dim)}`;
+  const note = annotationHtml(d, f[2], f[0], f[1]);
   const alts = f[1].includes("/") ? pinyinAlternatives(f[1], hanziLength(f[0])) : [];
-  if (alts.length < 2 || alts.length > MAX_SPLIT) return one(f[1]);
+  if (alts.length < 2 || alts.length > MAX_SPLIT) return one(f[1]) + note;
   const first = alts[0]!.split(" ");
-  return alts
-    .map((p, k) => {
-      const ss = p.split(" ");
-      return `<span class="rd-alt">${one(p, k && ss.length === first.length ? ss.flatMap((x, i) => (x === first[i] ? [i] : [])) : [])}</span>`;
-    })
-    .join(SEP);
+  return (
+    alts
+      .map((p, k) => {
+        const ss = p.split(" ");
+        return `<span class="rd-alt">${one(p, k && ss.length === first.length ? ss.flatMap((x, i) => (x === first[i] ? [i] : [])) : [])}</span>`;
+      })
+      .join(SEP) + note
+  );
 }
 
 /** One row of 各腔對照: the dialect, the word's readings (發音), the other wordings (其他說法). */
@@ -229,7 +233,6 @@ function alternateRow(cis: number[], d: number, forms: SiteForm[], entryForms: S
   return readingRow(d, [html], wordingsHtml(wordingGroups(cis, d, entryForms, x[1], true, recs)) + variantWordingsHtml(x, d) + oldWordingsHtml(x, d));
 }
 
-const mentionedRow = (ds: number[]) => `<li class="mentioned">${ds.map(dialectName).join("、")}的詞義說明提到這個說法，原資料沒有標音。</li>`;
 
 /** Readings and wordings from other concepts where the word is another wording, shown with the word's own (see site/also.ts). */
 interface Merged {
@@ -284,8 +287,7 @@ function wordRows(cis: number[], x: IndexWord, details: DetailEntry[][], merged:
       rows.push(alternateRow(linked, d, withExtra(alts), [...altEntries.flat(), ...rest], x, recs));
     } else if (rest.length) rows.push(readingRow(d, [`<span class="fp none">—</span>`], wordingsHtml(wordingGroups(linked, d, rest, x[1]))));
   });
-  const mentioned = [...new Set([...cis.flatMap((ci) => roleIn(x, ci).mentioned), ...merged.mentioned])].sort((a, b) => a - b);
-  if (mentioned.length) rows.push(mentionedRow(mentioned));
+  // Dialects naming the word only in the gloss have no reading: said under 備註 (notesHtml).
   return rows.join("");
 }
 
@@ -566,8 +568,14 @@ function wireUsesSection(hits: ExampleUse[], id: number) {
   draw();
 }
 
-/** 備註 of each dialect, each once; not those about a hanzi, which are with it (charLinks, 單字 pages). */
-function notesHtml(details: DetailEntry[][]): string {
+/** What the site says of a dialect naming the word only in its gloss, under 備註 in red (as its notes on readings). */
+const MENTIONED_NOTE = "詞義說明提到這個說法，原資料沒有標音。";
+
+/**
+ * 備註 of each dialect, each once (not those about a hanzi, which are with it: charLinks, 單字 pages), and, in red, the
+ * site's word that its gloss only names the word (`mentioned`), with no reading.
+ */
+function notesHtml(details: DetailEntry[][], mentioned: number[] = []): string {
   const notes = new Map<number, string[]>();
   for (const detail of details) {
     for (const e of detail) {
@@ -576,21 +584,49 @@ function notesHtml(details: DetailEntry[][]): string {
       if (!list.includes(e[5])) list.push(e[5]);
     }
   }
-  if (!notes.size) return "";
-  return `<section><h2>備註</h2><ul class="per-dialect">${[...notes]
-    .sort((a, b) => a[0] - b[0])
-    .map(([d, l]) => `<li><span class="dn">${esc(dialectName(d))}</span><span>${l.map(esc).join("<br>")}</span></li>`)
+  const said = new Set(mentioned);
+  if (!notes.size && !said.size) return "";
+  const ds = [...new Set([...notes.keys(), ...said])].sort((a, b) => a - b);
+  return `<section><h2>備註</h2><ul class="per-dialect">${ds
+    .map((d) => {
+      // The site's note a line of its own (.annot is a block) after the lists'.
+      const html = (notes.get(d) ?? []).map(esc).join("<br>") + (said.has(d) ? `<span class="annot">${MENTIONED_NOTE}</span>` : "");
+      return `<li><span class="dn">${esc(dialectName(d))}</span><span>${html}</span></li>`;
+    })
     .join("")}</ul></section>`;
 }
 
 /**
- * The page of a word this site adds (data/mapping/extra-words.tsv): its hanzi, dialects and the
- * examples where the 分析 segmentation finds it, the word marked in them. No readings or gloss: the
- * word lists have none for it.
+ * 各腔對照 of a word this site adds with others of the same meaning (extra-words.tsv `same`: 夜市, 夜市仔): a row for each
+ * dialect whose examples use one of them (uses.json; offline without it, the dialects the file names), whether it uses
+ * this one (no reading: the lists have none) and the others it uses.
  */
-async function renderExtraEntry([id, hanzi, ds]: ExtraWord) {
+async function extraComparisonHtml(id: number, others: number[]): Promise<string> {
+  if (!others.length) return "";
+  const uses = await loadUses().catch(() => undefined);
+  const usedIn = (w: number, d: number) => (uses ? (uses[d]?.get(w) ?? 0) > 0 : !!extraWords.get(w)?.[2].includes(d));
+  const rows = idx.dialects
+    .map((_, d) => {
+      const own = usedIn(id, d);
+      const said = others.filter((w) => usedIn(w, d));
+      if (!own && !said.length) return "";
+      const reading = `<span class="fp none">${own ? "原資料未標音" : "—"}</span>`;
+      return readingRow(d, [reading], said.map((w, i) => `<span class="form">${wordLink(w, extraWords.get(w)![1], "fh")}${i < said.length - 1 ? SEP : ""}</span>`).join(""));
+    })
+    .join("");
+  const cols = `<li class="cols"><span class="dn"></span><span class="rdcol">發音</span><span class="wdcol">其他說法</span></li>`;
+  return rows ? `<section><h2>各腔對照</h2><div class="word-group"><ul class="readings two">${cols}${rows}</ul></div></section>` : "";
+}
+
+/**
+ * The page of a word this site adds (data/mapping/extra-words.tsv): its hanzi, dialects, what the site says of it (in red,
+ * as the site's notes on readings), the words of the same meaning, and the examples where the 分析 segmentation finds it,
+ * the word marked in them. No readings or gloss: the word lists have none for it.
+ */
+async function renderExtraEntry([id, hanzi, ds, others = [], note]: ExtraWord) {
   const examples = await loadForPage(loadExamples, "例句");
   if (!examples) return;
+  const comparison = await extraComparisonHtml(id, others);
   const levelOf = (ci: number) => idx.concepts[ci]![0];
   const addr = here();
   const found = await examplesUsing(examples, id, [hanzi], levelOf, undefined, () => here() === addr);
@@ -603,9 +639,11 @@ async function renderExtraEntry([id, hanzi, ds]: ExtraWord) {
       ${entryBar(`w/${id}`, `客語「${hanzi}」`)}
       <header>
         ${titleHtml(hanzi, `<p class="meta">${levelChip(SUPPLEMENT)}${ds.map((d) => dialectChip(dialectName(d))).join("")}</p>`)}
-        <p class="meta-note">不在認證詞彙表上，是本站依例句補充的詞：例句用到它，詞表沒有收。原資料沒有它的讀音和詞義。</p>
+        <p class="annot">不在認證詞彙表上，是本站依例句補充的詞：例句用到它，詞表沒有收。原資料沒有它的讀音和詞義。</p>
+        ${note ? `<p class="annot">${esc(note)}</p>` : ""}
         ${factsHtml([["單字", charLinks(hanzi)]])}
       </header>
+      ${comparison}
       ${usesSection(hits, ds) || `<section><h2>例句</h2><p class="status">沒有例句</p></section>`}
       <p class="id">ID：${id}</p>
     </article>`;
@@ -795,7 +833,7 @@ export async function renderEntry(id: number, at?: number) {
       <section><h2>華語詞義</h2>${glossHtml(w, cis, details, also, alsoDetails)}</section>
       ${entryExamplesHtml(w, cis, details, at)}
       <section><h2>各腔對照</h2>${groups}</section>
-      ${notesHtml(details)}
+      ${notesHtml(details, [...ownMentioned, ...merged.mentioned])}
       <section class="source"><h2>資料來源</h2>${sources}${past.scope ? `<p class="hist-scope">${esc(past.scope)}</p>` : ""}</section>
       <p class="id">ID：${id}</p>
     </article>`;

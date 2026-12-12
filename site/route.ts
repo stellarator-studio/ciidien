@@ -21,7 +21,8 @@ export interface Route {
   lv?: Set<number>;
   /**
    * list page: level (or UNLEVELED), dialect and local variety (0 = base); changes page: level and
-   * dialect filter (-1 = all); entry page: the dialect it was reached from (undefined = none); learn
+   * dialect filter (-1 = all); entry page: the dialect it was reached from (undefined = none); char page: its
+   * dialect tab (-1 = 全部, undefined = none chosen); learn
    * page: dialect (undefined = none chosen yet), variety and level
    */
   level?: number;
@@ -88,7 +89,9 @@ function parseAddress(): Route {
     } catch {
       // as typed
     }
-    return { page: "char", key: c };
+    // ?d=<dialect>: the dialect's tab (all: 全部), as last chosen there, so coming back opens it again
+    const d = params.get("d");
+    return { page: "char", key: c, dialect: d === "all" ? -1 : d !== null && /^\d$/.test(d) ? Number(d) : undefined };
   }
   const lists = yearPage(path, "lists");
   if (lists !== null) return { page: "lists", year: lists };

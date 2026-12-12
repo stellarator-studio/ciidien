@@ -48,6 +48,10 @@ export const oldHanzi = new Map<number, OldHanzi[]>();
 const mentionGlosses = new Map<number, string>();
 /** hanzi → what the lists' 備註 say of it (SiteIndex.hanziNotes) */
 export const hanziNotes = new Map<string, SiteHanziNote[]>();
+/** "dialect index|variety|hanzi|pinyin" → the site's note on that reading (SiteIndex.annotations) */
+const annotations = new Map<string, string>();
+/** The site's note on a reading of the latest lists (data/mapping/annotations.tsv), if any. */
+export const annotationOf = (d: number, variety: string, hanzi: string, pinyin: string) => annotations.get(`${d}|${variety}|${hanzi}|${pinyin}`);
 let byHanzi: Map<string, IndexWord[]> | undefined;
 /** The words written each way, by level, those without one last: built when first asked for. */
 export function wordsByHanzi(): Map<string, IndexWord[]> {
@@ -145,6 +149,7 @@ export function useIndex(index: SiteIndex) {
   for (const r of idx.oldHanzi) pushTo(oldHanzi, r[0], r);
   for (const [id, g] of idx.mentionGlosses) mentionGlosses.set(id, g);
   for (const r of idx.hanziNotes) pushTo(hanziNotes, r[0], r);
+  for (const [d, v, h, p, note] of idx.annotations ?? []) annotations.set(`${d}|${v}|${h}|${p}`, note);
   for (const x of idx.extraWords ?? []) extraWords.set(x[0], x);
   for (const [id, hanzi] of idx.relatedWords ?? []) relatedWords.set(id, hanzi);
   for (const [id, rows] of idx.siteHomographs ?? []) siteHomographs.set(id, rows);

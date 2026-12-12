@@ -69,6 +69,7 @@ import type {
   SiteExampleRow,
   ExampleAudio,
   SiteHanziNote,
+  SiteAnnotation,
   ExtraWord,
   RelatedRow,
   RelatedWord,
@@ -640,6 +641,18 @@ for (const c of concepts) {
   }
 }
 
+// The site's notes on readings of the latest lists (data/mapping/annotations.tsv: what the recording says
+// otherwise, where a reading comes from), by the entry and the wording; not errata, the source is as it is.
+const annotations = readTsv("data/mapping/annotations.tsv").map((r): SiteAnnotation => {
+  const where = `annotations.tsv: ${r.dialect} ${r.level} ${r.code} ${r.variety || "(base)"} ${r.hanzi}`;
+  const es = concepts.filter((c) => c.level === Number(r.level) && c.code === r.code).flatMap((c) => c.entries.filter((x) => x.dialect === r.dialect));
+  if (!es.length) throw new Error(`${where}: no such entry in ${year}`);
+  const [e, f] = es.flatMap((x) => x.forms.filter((y) => y.hanzi === r.hanzi && (y.variety ?? "") === r.variety).map((y) => [x, y] as const))[0] ?? [];
+  if (!e || !f) throw new Error(`${where}: no such wording; the entry has ${es.flatMap((x) => x.forms.map((y) => `${y.variety ?? ""} ${y.hanzi}`)).join("、")}`);
+  if (!r.note) throw new Error(`${where}: no note`);
+  return [dIdx.get(e.dialect)!, r.variety ?? "", f.hanzi, pinyinOfForm(e, f), r.note];
+});
+
 // 歷年用字: the hanzi each edition's words and wordings swapped against the lists before it, whether
 // or not the latest lists still have the word, the most words first. Not those only of words of which
 // one of two wordings was left out (wordingsApart: 無幾多時【無一多時】).
@@ -879,9 +892,29 @@ const extraWords: ExtraWord[] = readTsv("data/mapping/extra-words.tsv").map((r):
     if (d === undefined) throw new Error(`extra-words.tsv: unknown dialect ${n} for ${hanzi}`);
     return d;
   });
-  return [id, hanzi, ds.sort((a, b) => a - b)];
+  const x: ExtraWord = [id, hanzi, ds.sort((a, b) => a - b)];
+  if (r.note) x[4] = r.note;
+  return x;
 });
 if (new Set(extraWords.map(([id]) => id)).size !== extraWords.length) throw new Error("extra-words.tsv: an id twice");
+// Words of the same meaning (`same`: hanzi of other words of the file, 夜市仔 → 夜市), other wordings of each other, both ways.
+{
+  const rows = readTsv("data/mapping/extra-words.tsv");
+  const byHanzi = new Map(extraWords.map((x) => [x[1], x]));
+  for (const r of rows) {
+    for (const h of (r.same ?? "").split("、").filter(Boolean)) {
+      const a = byHanzi.get(r.hanzi ?? "")!;
+      const b = byHanzi.get(h);
+      if (!b || b === a) throw new Error(`extra-words.tsv: same ${h} of ${r.hanzi} is no other word of the file`);
+      for (const [x, y] of [[a, b], [b, a]] as const) {
+        const ys = (x[3] ??= []);
+        if (!ys.includes(y[0])) ys.push(y[0]);
+      }
+    }
+  }
+  // Keep the note at index 4 where only it was set.
+  for (const x of extraWords) if (x[4] !== undefined && !x[3]) x[3] = [];
+}
 
 // Related words (相關詞) the glosses name (src/related.ts): a word of the lists where one is written so (the one the dialect
 // has as headword, then as a reading, then any certified one), else one of data/related-ids.tsv.
@@ -982,6 +1015,7 @@ const index: SiteIndex = {
   exampleHanzi,
   mentionGlosses,
   hanziNotes: [...notesOfHanzi.values()],
+  annotations,
   charFixes,
   snapshots: [...snapshots].map(([y, es]): Snapshot => {
     const levels = [...new Set(es.map((e) => e.level))].sort((a, b) => a - b);

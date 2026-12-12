@@ -42,7 +42,7 @@ async function renderPage() {
   if (r.page === "changes") return renderChanges(r.year, r.level ?? -1, r.dialect ?? -1);
   if (r.page === "hanzi") return r.tab === "unicode" ? renderUnicode() : r.tab === "provisional" ? renderProvisional() : r.tab === "variants" ? renderVariants() : renderHanzi(r.key);
   if (r.page === "phonology") return renderPhonology(r.key);
-  if (r.page === "char") return renderChar(r.key ?? "");
+  if (r.page === "char") return renderChar(r.key ?? "", r.dialect);
   document.title = "植碘 ciidien・客語認證詞彙查詢";
   return renderSearch(r.q ?? "", r.lv ?? new Set(), r.examples ?? false);
 }

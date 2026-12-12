@@ -83,7 +83,8 @@ export async function renderPhonology(key?: string) {
   await showView();
 }
 
-export async function renderChar(c: string) {
+/** `dialect`: the tab chosen there before (-1 = 全部), from the address. */
+export async function renderChar(c: string, dialect?: number) {
   document.title = `${c}・單字｜植碘 ciidien`;
   const loaded = await loadForPage(loadCharGroups);
   if (!loaded) return;
@@ -91,9 +92,9 @@ export async function renderChar(c: string) {
   // An earlier hanzi the lists no longer read has no page of its own: that of what is written now.
   const now = chars[c] ? undefined : presentHanzi(hanziChanges(), c).find((x) => chars[x.hanzi]);
   if (now) return navigate(charHref(now.hanzi), true);
-  // With one dialect chosen in the search filter, its tab opens first.
+  // The tab chosen before (coming back from a word); else with one dialect chosen in the search filter, its tab.
   const ds = selectedDialects();
-  const { html, ready } = charPageHtml(chars, corr, c, ds.size === 1 ? [...ds][0] : undefined);
+  const { html, ready } = charPageHtml(chars, corr, c, dialect ?? (ds.size === 1 ? [...ds][0] : undefined));
   app().innerHTML = html;
   ready(app());
   await showView();
