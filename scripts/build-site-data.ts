@@ -69,6 +69,7 @@ import type {
   SiteExampleRow,
   ExampleAudio,
   SiteHanziNote,
+  SiteAnnotation,
   ExtraWord,
   RelatedRow,
   RelatedWord,
@@ -640,6 +641,18 @@ for (const c of concepts) {
   }
 }
 
+// The site's notes on readings of the latest lists (data/mapping/annotations.tsv: what the recording says
+// otherwise, where a reading comes from), by the entry and the wording; not errata, the source is as it is.
+const annotations = readTsv("data/mapping/annotations.tsv").map((r): SiteAnnotation => {
+  const where = `annotations.tsv: ${r.dialect} ${r.level} ${r.code} ${r.variety || "(base)"} ${r.hanzi}`;
+  const es = concepts.filter((c) => c.level === Number(r.level) && c.code === r.code).flatMap((c) => c.entries.filter((x) => x.dialect === r.dialect));
+  if (!es.length) throw new Error(`${where}: no such entry in ${year}`);
+  const [e, f] = es.flatMap((x) => x.forms.filter((y) => y.hanzi === r.hanzi && (y.variety ?? "") === r.variety).map((y) => [x, y] as const))[0] ?? [];
+  if (!e || !f) throw new Error(`${where}: no such wording; the entry has ${es.flatMap((x) => x.forms.map((y) => `${y.variety ?? ""} ${y.hanzi}`)).join("、")}`);
+  if (!r.note) throw new Error(`${where}: no note`);
+  return [dIdx.get(e.dialect)!, r.variety ?? "", f.hanzi, pinyinOfForm(e, f), r.note];
+});
+
 // 歷年用字: the hanzi each edition's words and wordings swapped against the lists before it, whether
 // or not the latest lists still have the word, the most words first. Not those only of words of which
 // one of two wordings was left out (wordingsApart: 無幾多時【無一多時】).
@@ -982,6 +995,7 @@ const index: SiteIndex = {
   exampleHanzi,
   mentionGlosses,
   hanziNotes: [...notesOfHanzi.values()],
+  annotations,
   charFixes,
   snapshots: [...snapshots].map(([y, es]): Snapshot => {
     const levels = [...new Set(es.map((e) => e.level))].sort((a, b) => a - b);

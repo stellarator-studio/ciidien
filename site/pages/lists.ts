@@ -43,7 +43,7 @@ import { BASE, esc, wordHref } from "../html.ts";
 import { quotedExamples } from "../meanings.ts";
 import { changesHref, errataHref, learnHref, listHref, listsHref } from "../route.ts";
 import { UNLEVELED } from "../search.ts";
-import { app, chip, foldCard, infoTip, levelGroup, loadForPage, pinyinHtml, placeClass, placeColumns, placeChips, placeHeads, relatedChip, SEP, showStatus, wordLink } from "../ui.ts";
+import { annotationHtml, app, chip, foldCard, infoTip, levelGroup, loadForPage, pinyinHtml, placeClass, placeColumns, placeChips, placeHeads, relatedChip, SEP, showStatus, wordLink } from "../ui.ts";
 import { plainForPrint, rubySyllable } from "../pinyin.ts";
 import { hanziLength, pinyinAlternatives } from "../../src/notation.ts";
 import { showView } from "../views.ts";
@@ -459,9 +459,11 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
     const place = local ? varietyName(d, v) : "";
     /** A wording with its reading after it; on paper, the reading over each hanzi where it has a syllable for each. */
     const read = (h: string, id: number, pinyin: string, cls = "hw", chip = "") => {
+      // The site's note on the reading (the latest lists' only): after the reading, on paper too.
+      const note = latest ? annotationHtml(d, place, h, pinyin) : "";
       const plain = `${word(h, id, cls)}${chip}${pinyinHtml(pinyin, d, place)}`;
       const ruby = rubyHtml(h, pinyin, d, place);
-      return ruby ? `<span class="hw-plain">${plain}</span><span class="hw-ruby">${word(h, id, cls, ruby)}${chip}</span>` : plain;
+      return ruby ? `<span class="hw-plain">${plain}${note}</span><span class="hw-ruby">${word(h, id, cls, ruby)}${chip}${note}</span>` : plain + note;
     };
     const synHtml = syns.length
       ? `<span class="syns">（${syns.map(([, , , h, pinyin, id]) => (headIds.has(id) ? word(h, id, "hw syn variant") : read(h, id, pinyin, "hw syn"))).join(SEP)}）</span>`

@@ -2,6 +2,7 @@
 import { getOr } from "../src/collections.ts";
 import type { IndexWord, SiteForm } from "../src/site-data.ts";
 import {
+  annotationOf,
   dialectId,
   dialectName,
   extraWords,
@@ -222,6 +223,15 @@ export function shownTags(d: number, tags: string[]): string[] {
  */
 export function baseVariety(d: number, forms: SiteForm[]): string {
   return idx.dialects[d]?.id === "raoping" && forms.some((f) => f[2]) ? "新竹" : "";
+}
+
+/**
+ * The site's note on a reading of the latest lists (data/mapping/annotations.tsv), in small red after it: what the
+ * recording says otherwise, where the reading comes from. Not an erratum, so not on 勘誤表.
+ */
+export function annotationHtml(d: number, variety: string, hanzi: string, pinyin: string): string {
+  const note = annotationOf(d, variety, hanzi, pinyin);
+  return note ? `<span class="annot" title="本站註解：原資料照原樣收錄">${esc(note)}</span>` : "";
 }
 
 /** A reading of dialect `d` (variety as Form.variety, "" = the base); a wording may have none in the source. */

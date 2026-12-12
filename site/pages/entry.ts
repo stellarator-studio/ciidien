@@ -42,7 +42,7 @@ import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
 import { hanziNote } from "../../src/hanzi-notes.ts";
 import { byMeaning, meaningAs, meaningKey, meaningOf, notesOf, quotedExamples, wordingsOf, wordsDiffer } from "../meanings.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
-import { app, baseVariety, infoTip, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, relatedChip, selectTab, SEP, shownTags, showStatus, variantItem, varietyTag, wordLink } from "../ui.ts";
+import { annotationHtml, app, baseVariety, infoTip, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, relatedChip, selectTab, SEP, shownTags, showStatus, variantItem, varietyTag, wordLink } from "../ui.ts";
 import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { timelineHtml } from "../timeline.ts";
 import { showView } from "../views.ts";
@@ -166,15 +166,18 @@ const MAX_SPLIT = 4;
  */
 function readingHtml(f: SiteForm, d: number, recs?: Recordings, variety = f[2]): string {
   const one = (p: string, dim: number[] = []) => `${playButton(clipsOf(recs, f[0], p), `播放「${f[0]}」${p}`, "before")}${pinyinHtml(p, d, variety, dim)}`;
+  const note = annotationHtml(d, f[2], f[0], f[1]);
   const alts = f[1].includes("/") ? pinyinAlternatives(f[1], hanziLength(f[0])) : [];
-  if (alts.length < 2 || alts.length > MAX_SPLIT) return one(f[1]);
+  if (alts.length < 2 || alts.length > MAX_SPLIT) return one(f[1]) + note;
   const first = alts[0]!.split(" ");
-  return alts
-    .map((p, k) => {
-      const ss = p.split(" ");
-      return `<span class="rd-alt">${one(p, k && ss.length === first.length ? ss.flatMap((x, i) => (x === first[i] ? [i] : [])) : [])}</span>`;
-    })
-    .join(SEP);
+  return (
+    alts
+      .map((p, k) => {
+        const ss = p.split(" ");
+        return `<span class="rd-alt">${one(p, k && ss.length === first.length ? ss.flatMap((x, i) => (x === first[i] ? [i] : [])) : [])}</span>`;
+      })
+      .join(SEP) + note
+  );
 }
 
 /** One row of 各腔對照: the dialect, the word's readings (發音), the other wordings (其他說法). */
