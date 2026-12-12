@@ -43,6 +43,8 @@ import { mentionGloss, newExamples, splitGloss } from "../src/gloss.ts";
 import { relatedOfEntry } from "../src/related.ts";
 import { dialectLexicon, exampleSplits } from "../src/example-places.ts";
 import { hanziNote, hasAll } from "../src/hanzi-notes.ts";
+import { readingLabels, readingNote } from "../src/entry-notes.ts";
+import { hanziLength, pinyinAlternatives } from "../src/notation.ts";
 import { editions, editionYears, linkSnapshots, previousState, readOverrides } from "../src/link.ts";
 import { conceptKey, groupConcepts, parseIds, splitByWord, wordKey } from "../src/merge.ts";
 import { packIndex, unpackIndex, type PackedIndex } from "../src/pack-index.ts";
@@ -70,6 +72,7 @@ import type {
   ExampleAudio,
   SiteHanziNote,
   SiteAnnotation,
+  SiteReadingLabels,
   ExtraWord,
   RelatedRow,
   RelatedWord,
@@ -653,6 +656,29 @@ const annotations = readTsv("data/mapping/annotations.tsv").map((r): SiteAnnotat
   return [dIdx.get(e.dialect)!, r.variety ?? "", f.hanzi, pinyinOfForm(e, f), r.note];
 });
 
+// What the latest lists' 備註 say of readings (src/entry-notes.ts: 本讀 and 口語, readings the 標音 lacks), by each wording's
+// readings as the word pages show them: the alternatives apart where there are 2 to MAX_SPLIT (site/pages/entry.ts).
+const MAX_SPLIT = 4;
+const readingLabelRows: SiteReadingLabels[] = [];
+for (const c of concepts) {
+  for (const e of c.entries) {
+    const note = e.note ? readingNote(e.note) : undefined;
+    if (!note) continue;
+    let any = false;
+    for (const f of e.forms) {
+      const pinyin = pinyinOfForm(e, f);
+      if (!pinyin) continue;
+      const alts = pinyin.includes("/") ? pinyinAlternatives(pinyin, hanziLength(f.hanzi)) : [];
+      const shown = alts.length >= 2 && alts.length <= MAX_SPLIT ? alts : [pinyin];
+      const r = readingLabels(note, f.hanzi, shown);
+      if (!r) continue;
+      any = true;
+      readingLabelRows.push([dIdx.get(e.dialect)!, f.variety ?? "", f.hanzi, pinyin, r.labels, r.extra]);
+    }
+    if (!any) console.warn(`site data: 備註 of readings fits no reading: ${e.dialect} ${e.level} ${e.code} ${e.note}`);
+  }
+}
+
 // 歷年用字: the hanzi each edition's words and wordings swapped against the lists before it, whether
 // or not the latest lists still have the word, the most words first. Not those only of words of which
 // one of two wordings was left out (wordingsApart: 無幾多時【無一多時】).
@@ -1016,6 +1042,7 @@ const index: SiteIndex = {
   mentionGlosses,
   hanziNotes: [...notesOfHanzi.values()],
   annotations,
+  readingLabels: readingLabelRows,
   charFixes,
   snapshots: [...snapshots].map(([y, es]): Snapshot => {
     const levels = [...new Set(es.map((e) => e.level))].sort((a, b) => a - b);

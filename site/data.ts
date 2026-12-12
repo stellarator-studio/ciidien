@@ -6,7 +6,7 @@
 import { fixChars, type CharFixes } from "../src/char-fixes.ts";
 import { getOr, pushTo } from "../src/collections.ts";
 import { unpackIndex, type PackedIndex } from "../src/pack-index.ts";
-import { SYNONYM_BIT, type DetailChunk, type ExtraWord, type DetailEntry, type HistoryBranch, type HistoryChunk, type IndexWord, type OldHanzi, type PackedHistoryStep, type SiteExample, type SiteHanziNote, type SiteIndex, type YearLists } from "../src/site-data.ts";
+import { SYNONYM_BIT, type DetailChunk, type ExtraWord, type DetailEntry, type HistoryBranch, type HistoryChunk, type IndexWord, type OldHanzi, type PackedHistoryStep, type SiteExample, type SiteHanziNote, type SiteIndex, type SiteReadingLabels, type YearLists } from "../src/site-data.ts";
 import { makeLexicon, type HomographRule, type LexWord, type Lexicon } from "./analyze.ts";
 import type { HistoryContext } from "./history.ts";
 import { BASE } from "./html.ts";
@@ -52,6 +52,10 @@ export const hanziNotes = new Map<string, SiteHanziNote[]>();
 const annotations = new Map<string, string>();
 /** The site's note on a reading of the latest lists (data/mapping/annotations.tsv), if any. */
 export const annotationOf = (d: number, variety: string, hanzi: string, pinyin: string) => annotations.get(`${d}|${variety}|${hanzi}|${pinyin}`);
+/** "dialect index|variety|hanzi|pinyin" → what the lists' 備註 say of that reading (SiteIndex.readingLabels) */
+const readingLabelsBy = new Map<string, SiteReadingLabels>();
+/** What the lists' 備註 say of a reading (本讀, 口語, 又讀: src/entry-notes.ts), if anything. */
+export const readingLabelsOf = (d: number, variety: string, hanzi: string, pinyin: string) => readingLabelsBy.get(`${d}|${variety}|${hanzi}|${pinyin}`);
 let byHanzi: Map<string, IndexWord[]> | undefined;
 /** The words written each way, by level, those without one last: built when first asked for. */
 export function wordsByHanzi(): Map<string, IndexWord[]> {
@@ -150,6 +154,7 @@ export function useIndex(index: SiteIndex) {
   for (const [id, g] of idx.mentionGlosses) mentionGlosses.set(id, g);
   for (const r of idx.hanziNotes) pushTo(hanziNotes, r[0], r);
   for (const [d, v, h, p, note] of idx.annotations ?? []) annotations.set(`${d}|${v}|${h}|${p}`, note);
+  for (const r of idx.readingLabels ?? []) readingLabelsBy.set(`${r[0]}|${r[1]}|${r[2]}|${r[3]}`, r);
   for (const x of idx.extraWords ?? []) extraWords.set(x[0], x);
   for (const [id, hanzi] of idx.relatedWords ?? []) relatedWords.set(id, hanzi);
   for (const [id, rows] of idx.siteHomographs ?? []) siteHomographs.set(id, rows);

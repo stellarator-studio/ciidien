@@ -20,6 +20,7 @@ import {
   loadExamples,
   loadUses,
   listedIn,
+  readingLabelsOf,
   loadHistory,
   oldHanzi,
   posOfWord,
@@ -40,7 +41,7 @@ import { matchRanges } from "../example-search.ts";
 import { examplesHtml, examplesUsing, type ExampleRow, type ExampleUse } from "../examples.ts";
 import { expandSteps, historyHtml, versionOf, versionsHtml, type HistoryInput } from "../history.ts";
 import { BASE, dialectChip, esc, linesHtml, wordHref } from "../html.ts";
-import { hanziNote } from "../../src/hanzi-notes.ts";
+import { noteKind } from "../../src/entry-notes.ts";
 import { byMeaning, meaningAs, meaningKey, meaningOf, notesOf, quotedExamples, wordingsOf, wordsDiffer } from "../meanings.ts";
 import { addRecent, selectedDialects } from "../prefs.ts";
 import { annotationHtml, app, baseVariety, infoTip, levelBadge, levelChip, loadForPage, oldHanziItem, pinyinHtml, posBadge, relatedChip, selectTab, SEP, shownTags, showStatus, variantItem, varietyTag, wordLink } from "../ui.ts";
@@ -168,16 +169,22 @@ const MAX_SPLIT = 4;
 function readingHtml(f: SiteForm, d: number, recs?: Recordings, variety = f[2]): string {
   const one = (p: string, dim: number[] = []) => `${playButton(clipsOf(recs, f[0], p), `播放「${f[0]}」${p}`, "before")}${pinyinHtml(p, d, variety, dim)}`;
   const note = annotationHtml(d, f[2], f[0], f[1]);
+  // What the lists' 備註 say of the readings, in grey: 本讀 or 口語 after each, and the readings the 標音 lacks after them.
+  const said = readingLabelsOf(d, f[2], f[0], f[1]);
+  const label = (k: number) => (said?.[4][k] ? `<span class="rd-label">${esc(said[4][k]!)}</span>` : "");
+  const extra = (said?.[5] ?? []).map(([l, p]) => `<span class="rd-extra"><span class="rd-label">${esc(l)}</span>${pinyinHtml(p, d, variety)}</span>`).join("");
   const alts = f[1].includes("/") ? pinyinAlternatives(f[1], hanziLength(f[0])) : [];
-  if (alts.length < 2 || alts.length > MAX_SPLIT) return one(f[1]) + note;
+  if (alts.length < 2 || alts.length > MAX_SPLIT) return one(f[1]) + label(0) + extra + note;
   const first = alts[0]!.split(" ");
   return (
     alts
       .map((p, k) => {
         const ss = p.split(" ");
-        return `<span class="rd-alt">${one(p, k && ss.length === first.length ? ss.flatMap((x, i) => (x === first[i] ? [i] : [])) : [])}</span>`;
+        return `<span class="rd-alt">${one(p, k && ss.length === first.length ? ss.flatMap((x, i) => (x === first[i] ? [i] : [])) : [])}${label(k)}</span>`;
       })
-      .join(SEP) + note
+      .join(SEP) +
+    extra +
+    note
   );
 }
 
@@ -302,6 +309,18 @@ function wordRows(cis: number[], x: IndexWord, details: DetailEntry[][], merged:
 const mentionedIn = (detail: DetailEntry[], hanzi: string) =>
   detail.filter((e) => !e[1].some((f) => f[0] === hanzi) && e[2].includes(`「${hanzi}`)).map((e) => e[0]);
 
+/** What the lists' 備註 of an entry say of the word's use (src/entry-notes.ts), if that is what it says: under the meaning. */
+const useNote = (e: DetailEntry) => (e[5] && noteKind(e[5], e[1].map((f) => f[0])) === "use" ? e[5] : undefined);
+
+/** A note on use as HTML, the words of dialect `d` it quotes linked (「異…」: the word 異, written without the …), not `self`. */
+function useLinked(text: string, d: number, self: IndexWord): string {
+  const wordOf = (h: string) => (wordsByHanzi().get(h) ?? []).find((y) => y !== self && dialectsOf(y).includes(d));
+  return linesHtml(text).replace(/「([^「」<>]+)」/g, (all, h: string) => {
+    const x = wordOf(h) ?? wordOf(h.replaceAll("…", ""));
+    return x ? `「${wordLink(x[0], h, "", "", d)}」` : all;
+  });
+}
+
 /**
  * Gloss of the word's concepts, without the examples and other wordings quoted in it (they are among the examples and 其他說法)
  * and with its notes on other wordings under it (notesOf), so dialects quoting their own wordings there share the meaning;
@@ -321,22 +340,22 @@ function glossHtml(w: IndexWord, cis: number[], details: DetailEntry[][], also: 
     const hs = (wordsByConcept.get(ci) ?? []).filter((x) => x !== w && roleIn(x, ci).heads.includes(e[0]));
     return hs.length ? hs.map(quotedLink).join("") : `「${esc(e[1][0]?.[0] ?? e[6][0])}」`;
   };
-  const own: { g: string; d: number; ci: number; labels: string[]; notes: GlossNote[] }[] = [];
-  const borrowed: { g: string; d: number; ci: number; heads: string; alt: boolean; notes: GlossNote[] }[] = [];
+  const own: { g: string; d: number; ci: number; labels: string[]; notes: GlossNote[]; use?: string }[] = [];
+  const borrowed: { g: string; d: number; ci: number; heads: string; alt: boolean; notes: GlossNote[]; use?: string }[] = [];
   cis.forEach((ci, k) => {
     const r = roleIn(w, ci);
     for (const e of details[k]!) {
       const d = e[0];
-      if (r.heads.includes(d)) own.push({ g: meaningOf(e), d, ci, labels: [dialectName(d)], notes: notesOf(e) });
-      else if (r.varieties.includes(d)) own.push({ g: meaningOf(e), d, ci, labels: varietyLabels(ci, d), notes: notesOf(e) });
-      else if (r.synonyms.includes(d)) own.push({ g: meaningOf(e), d, ci, labels: [dialectName(d)], notes: notesOf(e) });
+      if (r.heads.includes(d)) own.push({ g: meaningOf(e), d, ci, labels: [dialectName(d)], notes: notesOf(e), use: useNote(e) });
+      else if (r.varieties.includes(d)) own.push({ g: meaningOf(e), d, ci, labels: varietyLabels(ci, d), notes: notesOf(e), use: useNote(e) });
+      else if (r.synonyms.includes(d)) own.push({ g: meaningOf(e), d, ci, labels: [dialectName(d)], notes: notesOf(e), use: useNote(e) });
       else {
         const alt = r.mentioned.includes(d) || e[1].some((f) => f[0] === w[1]);
         if (alt && !certified(w)) {
           own.push({ g: meaningAs(e, w[1]), d, ci, labels: [dialectName(d)], notes: [] });
           continue;
         }
-        borrowed.push({ g: meaningOf(e), d, ci, heads: headsIn(ci, e), alt, notes: notesOf(e) });
+        borrowed.push({ g: meaningOf(e), d, ci, heads: headsIn(ci, e), alt, notes: notesOf(e), use: useNote(e) });
       }
     }
   });
@@ -370,9 +389,11 @@ function glossHtml(w: IndexWord, cis: number[], details: DetailEntry[][], also: 
   };
   // The notes (「赴毋著」即為來不及…, and asides) under the meanings, the other words' too, each once, with the dialects
   // saying it where not all do; the related words they name linked.
-  const notes = [...own, ...borrowed.map((x) => ({ ...x, labels: [dialectName(x.d)] }))].flatMap((x) =>
-    x.notes.map((n) => ({ n: n.text, html: notesLinked(n, x.ci, x.d), d: x.d, labels: x.labels })),
-  );
+  // What the lists' 備註 say of the word's use (src/entry-notes.ts) last of an entry's, the words it quotes linked.
+  const notes = [...own, ...borrowed.map((x) => ({ ...x, labels: [dialectName(x.d)] }))].flatMap((x) => [
+    ...x.notes.map((n) => ({ n: n.text, html: notesLinked(n, x.ci, x.d), d: x.d, labels: x.labels })),
+    ...(x.use ? [{ n: x.use, html: useLinked(x.use, x.d, w), d: x.d, labels: x.labels }] : []),
+  ]);
   const glossDialects = new Set([...own, ...borrowed].map((x) => x.d));
   const noteTexts = eachOnce(notes.map((x) => x.n));
   const noteItem = (n: string) => {
@@ -573,23 +594,6 @@ function wireUsesSection(hits: ExampleUse[], id: number) {
   });
   sec.addEventListener("tab", draw);
   draw();
-}
-
-/** 備註 of each dialect, each once; not those about a hanzi, which are with it (charLinks, 單字 pages). */
-function notesHtml(details: DetailEntry[][]): string {
-  const notes = new Map<number, string[]>();
-  for (const detail of details) {
-    for (const e of detail) {
-      if (!e[5] || hanziNote(e[5], e[1].map((f) => f[0]))) continue;
-      const list = getOr(notes, e[0], () => []);
-      if (!list.includes(e[5])) list.push(e[5]);
-    }
-  }
-  if (!notes.size) return "";
-  return `<section><h2>備註</h2><ul class="per-dialect">${[...notes]
-    .sort((a, b) => a[0] - b[0])
-    .map(([d, l]) => `<li><span class="dn">${esc(dialectName(d))}</span><span>${l.map(esc).join("<br>")}</span></li>`)
-    .join("")}</ul></section>`;
 }
 
 /**
@@ -829,7 +833,6 @@ export async function renderEntry(id: number, at?: number) {
       <section><h2>華語詞義</h2>${glossHtml(w, cis, details, also, alsoDetails)}</section>
       ${entryExamplesHtml(w, cis, details, at)}
       <section><h2>各腔對照</h2>${groups}</section>
-      ${notesHtml(details)}
       <section class="source"><h2>資料來源</h2>${sources}${past.scope ? `<p class="hist-scope">${esc(past.scope)}</p>` : ""}</section>
       <p class="id">ID：${id}</p>
     </article>`;
