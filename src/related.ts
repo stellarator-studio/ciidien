@@ -10,8 +10,8 @@ import { formatTsv, parseTsv } from "./tsv.ts";
 export const RELATED_FIRST_ID = 80001;
 
 /** The related words an entry's gloss names, each once, in its order. */
-export const relatedOfEntry = (e: Pick<Entry, "gloss" | "forms">): string[] => [
-  ...new Set(splitGloss(e.gloss, e.forms.map((f) => f.hanzi)).notes.flatMap((n) => n.related)),
+export const relatedOfEntry = (e: Pick<Entry, "gloss" | "forms">, split = splitGloss): string[] => [
+  ...new Set(split(e.gloss, e.forms.map((f) => f.hanzi)).notes.flatMap((n) => n.related)),
 ];
 
 export interface RelatedId {

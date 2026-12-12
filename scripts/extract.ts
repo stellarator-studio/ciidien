@@ -348,7 +348,7 @@ function main(): void {
     // Related words (相關詞) that are no word of the lists get IDs of their own; one that has become a word keeps its ID unused.
     if (year === latest) {
       const written = new Set(concepts.flatMap((c) => c.words.map((w) => w.hanzi)));
-      const related = sortEntries([...entries]).flatMap(relatedOfEntry).filter((h) => !written.has(h));
+      const related = sortEntries([...entries]).flatMap((e) => relatedOfEntry(e)).filter((h) => !written.has(h));
       const addedRelated = assignRelatedIds(relatedIds, related);
       for (const r of relatedIds) if (!related.includes(r.hanzi)) issues.push({ where: "related-ids.tsv", kind: "unused related id", detail: `${r.id} ${r.hanzi}` });
       console.log(`  related words: ${new Set(related).size} (${addedRelated} new IDs)`);

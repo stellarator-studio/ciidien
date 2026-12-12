@@ -39,7 +39,7 @@ import { learnCorrespondence } from "../src/sound-correspondence.ts";
 import { ERRATUM_KINDS, parseErrata, type Erratum } from "../src/errata.ts";
 import { fingerprint } from "../src/fingerprint.ts";
 import { branchesOf, buildHistory, fieldValue, HISTORY_FIELDS, hanziSwaps, replacedWords, rewrittenForms, sameSound, stepsByYear, unpublishedIn, wordingsApart, type HistoryStep } from "../src/history.ts";
-import { mentionGloss, newExamples, splitGloss } from "../src/gloss.ts";
+import { mentionGloss, newExamples, splitGloss, type GlossParts } from "../src/gloss.ts";
 import { relatedOfEntry } from "../src/related.ts";
 import { dialectLexicon, exampleSplits } from "../src/example-places.ts";
 import { hanziNote, hasAll } from "../src/hanzi-notes.ts";
@@ -48,7 +48,7 @@ import { hanziLength, pinyinAlternatives } from "../src/notation.ts";
 import { editions, editionYears, linkSnapshots, previousState, readOverrides } from "../src/link.ts";
 import { conceptKey, groupConcepts, parseIds, splitByWord, wordKey } from "../src/merge.ts";
 import { packIndex, unpackIndex, type PackedIndex } from "../src/pack-index.ts";
-import { rareHanIn, type FontCoverage } from "../src/rare-han.ts";
+import { addRareHan, RARE_HAN_FILES, type FontCoverage } from "../src/rare-han.ts";
 import { readSnapshot, readSources, snapshotYears } from "../src/snapshots.ts";
 import { parseTsv } from "../src/tsv.ts";
 import { correctedInSource, LOOKALIKES, lookalikesCorrected, lookalikesIn, unicodeFixes } from "../src/unicode-fixes.ts";
@@ -100,7 +100,12 @@ const FONT_COVERAGE = join(ROOT, "site/public/fonts/han-ext.json");
 const STAMP = join(ROOT, "node_modules/.cache/site-data.txt");
 
 const built = new Date().toISOString().slice(0, 10);
-const input = fingerprint([join(ROOT, "data"), join(ROOT, "src"), new URL(import.meta.url).pathname, FONT_COVERAGE], built);
+// The text files of data/ as the fingerprint reads them, for the rare hanzi in them (once, below).
+let dataTexts: Buffer[] | undefined = [];
+const DATA = join(ROOT, "data");
+const input = fingerprint([DATA, join(ROOT, "src"), new URL(import.meta.url).pathname, FONT_COVERAGE], built, (path, bytes) => {
+  if (path.startsWith(DATA + "/") && RARE_HAN_FILES.test(path)) dataTexts!.push(bytes);
+});
 const stamp = () => `${input}\n${fingerprint([OUT])}\n`;
 if (existsSync(STAMP) && readFileSync(STAMP, "utf8") === stamp()) {
   console.log("site data: nothing changed, kept");
@@ -115,7 +120,10 @@ if (!year) throw new Error("no snapshots in data/snapshots");
 {
   const font = JSON.parse(readFileSync(FONT_COVERAGE, "utf8")) as FontCoverage;
   const known = new Set([...font.covered, ...font.missing]);
-  const lacking = [...rareHanIn(join(ROOT, "data"))].map((c) => String.fromCodePoint(c)).filter((c) => !known.has(c));
+  const rare = new Set<number>();
+  for (const bytes of dataTexts) addRareHan(bytes.toString("utf8"), rare);
+  dataTexts = undefined;
+  const lacking = [...rare].map((c) => String.fromCodePoint(c)).filter((c) => !known.has(c));
   if (lacking.length) throw new Error(`fallback font lacks ${lacking.join("")}; run npm run font (needs .work/fonts/src, see scripts/build-font.ts)`);
 }
 
@@ -210,18 +218,22 @@ const placedExamples = (e: Entry): SiteExampleRow[] =>
 // readings the source tells apart in the gloss): the glosses, a row each, and the reading kept where given. Rows
 // with an ID are a homograph of the site's (同形詞: the same code and parts of speech, another meaning and reading).
 const glossOverrides = readTsv("data/mapping/gloss-overrides.tsv");
+/** gloss-overrides.tsv's rows of the list's words (not the homographs'), by "level|code|dialect". */
+const overridesAt = new Map<string, Record<string, string>[]>();
+for (const r of glossOverrides) if (!r.id) pushTo(overridesAt, `${Number(r.level)}|${r.code}|${r.dialect}`, r);
 /** An entry's rows of the list's word (not a homograph's). */
 const overridesOf = (e: Entry) =>
-  e.year === Number(year)
-    ? glossOverrides.filter((r) => !r.id && Number(r.level) === e.level && r.code === e.code && r.dialect === e.dialect && e.forms.some((f) => f.hanzi === r.hanzi))
-    : [];
+  e.year === Number(year) ? (overridesAt.get(`${e.level}|${e.code}|${e.dialect}`) ?? []).filter((r) => e.forms.some((f) => f.hanzi === r.hanzi)) : [];
+/** splitGloss, once for each gloss and wordings: an entry's gloss is split for several files. */
+const splitCache = new Map<string, GlossParts>();
+const splitGlossOnce = (gloss: string, wordings: string[]) => getOr(splitCache, `${gloss}\u0000${wordings.join("\u0001")}`, () => splitGloss(gloss, wordings));
 /** An entry's gloss, as the site has it (gloss-overrides.tsv). */
 const glossOfEntry = (e: Entry) => overridesOf(e)[0]?.gloss || e.gloss;
 /** A form's reading, as the site has it (gloss-overrides.tsv: the reading of the glosses kept). */
 const pinyinOfForm = (e: Entry, f: Form) => overridesOf(e).find((r) => r.pinyin && r.hanzi === f.hanzi)?.pinyin || f.pinyin;
 
 /** An entry's gloss apart from the examples quoted in it. */
-const glossParts = (e: Entry) => splitGloss(glossOfEntry(e), e.forms.map((f) => f.hanzi));
+const glossParts = (e: Entry) => splitGlossOnce(glossOfEntry(e), e.forms.map((f) => f.hanzi));
 
 /** The categories of some entries, each once, by number (「1人體與醫療」). */
 const categoriesOf = (es: Entry[]) => [...new Set(es.map((e) => e.category).filter(Boolean))].sort((a, b) => parseInt(a) - parseInt(b) || a.localeCompare(b));
@@ -641,7 +653,7 @@ const exampleHanzi = [...new Set(oldHanzi.flatMap((r) => [...r[1]]))].filter((c)
 const mentionGlosses = words.flatMap((w): [number, string][] => {
   // The site's homographs (槓 of 「兩槓𣛮」): theirs.
   const homograph = siteHomographs.find(([id]) => id === w[0]);
-  if (homograph) return [[w[0], splitGloss(homograph[1][0]![2], [w[1]]).meaning]];
+  if (homograph) return [[w[0], splitGlossOnce(homograph[1][0]![2], [w[1]]).meaning]];
   if (w[3].length || !w[6]?.length) return [];
   const text = concepts[w[2]]!.entries.map((e) => mentionGloss(e.gloss, headHanzi(e), w[1])).find(Boolean);
   return text ? [[w[0], text]] : [];
@@ -820,7 +832,7 @@ const yearLists: YearLists[] = [...yearsOf].slice(0, -1).map(([y, ys]) => {
     const later = c.entries.map((e) => latestOf.get(e)).find(Boolean);
     const lci = later ? conceptOfEntry.get(later)!.ci : -1;
     // As the source has it: the lists are the source's (not gloss-overrides.tsv's).
-    const gloss = splitGloss(c.entries[0]!.gloss, c.entries[0]!.forms.map((f) => f.hanzi)).meaning;
+    const gloss = splitGlossOnce(c.entries[0]!.gloss, c.entries[0]!.forms.map((f) => f.hanzi)).meaning;
     return [c.level, c.code, cats.indexOf(c.entries[0]!.category), lci >= 0 && indexConcepts[lci]![3] === gloss ? null : gloss, lci, rows];
   });
   return {
@@ -979,7 +991,7 @@ const related: RelatedRow[] = [];
 concepts.forEach((c, ci) => {
   for (const e of c.entries) {
     const d = dIdx.get(e.dialect)!;
-    for (const h of relatedOfEntry(e)) {
+    for (const h of relatedOfEntry(e, splitGlossOnce)) {
       const id = listWordFor(h, d) ?? relatedIds.get(h);
       if (id === undefined) throw new Error(`no ID for the related word ${h}; run npm run extract`);
       related.push([ci, d, id]);
@@ -991,7 +1003,7 @@ const relatedUsed = new Set(related.map(([, , id]) => id));
 // The notes under the concepts' meanings, each dialect's, as the source has them (not gloss-overrides.tsv's): for the lists and search.
 const conceptNotes: [number, number, string][] = concepts.flatMap((c, ci) =>
   c.entries.flatMap((e): [number, number, string][] => {
-    const texts = splitGloss(e.gloss, e.forms.map((f) => f.hanzi)).notes.map((n) => n.text);
+    const texts = splitGlossOnce(e.gloss, e.forms.map((f) => f.hanzi)).notes.map((n) => n.text);
     return texts.length ? [[ci, dIdx.get(e.dialect)!, texts.join("\n")]] : [];
   }),
 );
@@ -1001,7 +1013,7 @@ const sourceAsIs: SourceAsIs[] = concepts.flatMap((c, ci): SourceAsIs[] => {
   const es = c.entries.filter((e) => overridesOf(e).length);
   if (!es.length) return [];
   const first = c.entries[0]!;
-  return [[ci, splitGloss(first.gloss, first.forms.map((f) => f.hanzi)).meaning, es.flatMap((e) => e.forms.filter((f) => pinyinOfForm(e, f) !== f.pinyin).map((f): [number, string, string] => [dIdx.get(e.dialect)!, f.hanzi, f.pinyin]))]];
+  return [[ci, splitGlossOnce(first.gloss, first.forms.map((f) => f.hanzi)).meaning, es.flatMap((e) => e.forms.filter((f) => pinyinOfForm(e, f) !== f.pinyin).map((f): [number, string, string] => [dIdx.get(e.dialect)!, f.hanzi, f.pinyin]))]];
 });
 for (const r of glossOverrides)
   if (!concepts.some((c) => c.level === Number(r.level) && c.code === r.code && c.entries.some((e) => e.dialect === r.dialect && e.forms.some((f) => f.hanzi === r.hanzi))))
@@ -1020,11 +1032,13 @@ for (const c of cuts) {
 if (new Set(cuts.map((c) => c.replaceAll("|", ""))).size !== cuts.length) throw new Error("segmentation.tsv: a phrase twice");
 
 // Which of the words written the same an example means (data/mapping/homographs.tsv).
+const writtenAs = (w?: IndexWord) => w?.[1].replaceAll("…", "");
+const wordsWrittenAs = new Map<string, number>();
+for (const w of words) wordsWrittenAs.set(writtenAs(w)!, (wordsWrittenAs.get(writtenAs(w)!) ?? 0) + 1);
 const homographs = readTsv("data/mapping/homographs.tsv").map((r): HomographRow => {
   const id = finalTarget(Number(r.id));
-  const written = (w?: IndexWord) => w?.[1].replaceAll("…", "");
-  if (written(wordById.get(id)) !== r.hanzi) throw new Error(`homographs.tsv: ${r.id} is not ${r.hanzi}`);
-  if (words.filter((w) => written(w) === r.hanzi).length < 2) throw new Error(`homographs.tsv: ${r.hanzi} is one word only`);
+  if (writtenAs(wordById.get(id)) !== r.hanzi) throw new Error(`homographs.tsv: ${r.id} is not ${r.hanzi}`);
+  if ((wordsWrittenAs.get(r.hanzi ?? "") ?? 0) < 2) throw new Error(`homographs.tsv: ${r.hanzi} is one word only`);
   const row: HomographRow = [id, r.before ?? "", r.after ?? "", r.translation ?? ""];
   for (const x of row.slice(1)) new RegExp(x as string, "u");
   while (row.length > 1 && !row.at(-1)) row.pop();
