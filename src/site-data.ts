@@ -135,6 +135,13 @@ export type SiteHanziNote = [string, string, [number, number[]][]];
 export type SiteAnnotation = [number, string, string, string, string];
 
 /**
+ * What the lists' 備註 say of a reading (src/entry-notes.ts: 本讀, 口語, 又讀), shown in grey by it: [dialect index, variety,
+ * hanzi, pinyin as the site has it, the label of each alternative shown apart (the whole reading where it is not split;
+ * "" = none), the readings the 標音 lacks [label, pinyin][]].
+ */
+export type SiteReadingLabels = [number, string, string, string, string[], [string, string][]];
+
+/**
  * hanzi.json (歷年用字), one hanzi an edition swapped for another in its words and wordings, read the
  * same: [edition (its last year), earlier hanzi, hanzi instead, words], each word [word ID of the
  * latest year it continues as (0 = none), as written before, as the edition writes it, dialect indices].
@@ -221,6 +228,8 @@ export interface SiteIndex {
   hanziNotes: SiteHanziNote[];
   /** the site's notes on readings (SiteAnnotation) */
   annotations?: SiteAnnotation[];
+  /** what the lists' 備註 say of readings (SiteReadingLabels) */
+  readingLabels?: SiteReadingLabels[];
   /** [造字 or 注音符號 of the source files, hanzi instead ("" = deleted)] (src/char-fixes.ts) */
   charFixes: [string, string][];
 }

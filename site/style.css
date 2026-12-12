@@ -980,6 +980,26 @@ a.fh {
   color: var(--muted);
 }
 
+/* What the lists' 備註 say of a reading (src/entry-notes.ts): 本讀, 口語 after it, a reading the 標音 lacks, in grey. */
+.rd-label {
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-left: 0.25rem;
+  font-weight: normal;
+}
+.rd-extra {
+  margin-left: 0.6rem;
+  white-space: nowrap;
+}
+.rd-extra .rd-label {
+  margin: 0 0.2rem 0 0;
+}
+.rd-extra .fp,
+.mainrd .rd-extra .fp {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 /* The site's note on a reading (data/mapping/annotations.tsv): small red, on a line of its own under it. */
 .annot {
   display: block;
