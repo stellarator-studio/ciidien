@@ -6,7 +6,7 @@
 import { fixChars, type CharFixes } from "../src/char-fixes.ts";
 import { getOr, pushTo } from "../src/collections.ts";
 import { unpackIndex, type PackedIndex } from "../src/pack-index.ts";
-import { SYNONYM_BIT, type DetailChunk, type ExtraWord, type DetailEntry, type HistoryBranch, type HistoryChunk, type IndexWord, type OldHanzi, type PackedHistoryStep, type SiteExample, type SiteHanziNote, type SiteIndex, type SiteReadingLabels, type YearLists } from "../src/site-data.ts";
+import { SYNONYM_BIT, type DetailChunk, type ExtraWord, type DetailEntry, type HistoryBranch, type HistoryChunk, type IndexWord, type OldHanzi, type PackedHistoryStep, type SiteExample, type SiteHanziNote, type SiteHomographRow, type SiteIndex, type SiteReadingLabels, type YearLists } from "../src/site-data.ts";
 import { makeLexicon, type HomographRule, type LexWord, type Lexicon } from "./analyze.ts";
 import type { HistoryContext } from "./history.ts";
 import { BASE } from "./html.ts";
@@ -36,8 +36,8 @@ export const relatedByConcept = new Map<number, [number, number][]>();
 export const relatedOf = new Map<number, [number, number][]>();
 /** "concept index|dialect index" → the notes under the meaning (SiteIndex.conceptNotes) */
 export const conceptNotes = new Map<string, string[]>();
-/** the site's homographs (SiteIndex.siteHomographs): word ID → [dialect index, pinyin, gloss][] */
-export const siteHomographs = new Map<number, [number, string, string][]>();
+/** the site's homographs (SiteIndex.siteHomographs): word ID → its dialects */
+export const siteHomographs = new Map<number, SiteHomographRow[]>();
 /** The hanzi of a word of any kind (the lists', the site's, a related one). */
 export const hanziOfId = (id: number) => wordsById.get(id)?.[1] ?? extraWords.get(id)?.[1] ?? relatedWords.get(id);
 /** "concept index|hanzi" → certified word of another concept that an other wording was folded into */
@@ -115,26 +115,43 @@ export function cachedOnce<V>(load: () => Promise<V>): () => Promise<V> {
 
 /**
  * A concept's entries as word `w`'s page has them: of a homograph of the site's (槓 of 「兩槓𣛮」), its dialects with its
- * reading and gloss (the source's gloss kept for 資料來源, DetailEntry); of another word, without the dialects whose
- * headword there is another word written the same (槓 of 詔安).
+ * gloss, its examples and, where given, its reading and parts of speech (the source's gloss kept for 資料來源, DetailEntry);
+ * of another word, without the dialects whose headword there is another word written the same (槓 of 詔安), nor the examples
+ * the site's homographs written the same have (打胎 稻麥含苞).
  */
 export function entriesFor(w: IndexWord, ci: number, detail: DetailEntry[]): DetailEntry[] {
   const rows = siteHomographs.get(w[0]);
-  if (!rows)
-    return detail.filter((e) => {
-      const head = headwordOf(ci, e[0]);
-      return !head || head === w || head[1] !== w[1];
-    });
+  if (!rows) {
+    const others = (wordsByConcept.get(ci) ?? []).filter((x) => x[1] === w[1] && siteHomographs.has(x[0]));
+    return detail
+      .filter((e) => {
+        const head = headwordOf(ci, e[0]);
+        return !head || head === w || head[1] !== w[1];
+      })
+      .map((e) => {
+        const taken = new Set(others.flatMap((x) => siteHomographs.get(x[0])!.filter(([d]) => d === e[0]).flatMap((r) => r[3])));
+        return taken.size ? withExamples(e, (_, i) => !taken.has(i)) : e;
+      });
+  }
   return detail.flatMap((e): DetailEntry[] => {
     const r = rows.find(([d]) => d === e[0]);
     if (!r) return [];
-    const x = [...e] as DetailEntry;
-    x[1] = e[1].map((f) => (f[0] === w[1] ? [f[0], r[1], f[2], f[3]] : f));
+    const x = withExamples(e, (_, i) => r[3].includes(i));
+    if (r[1]) x[1] = e[1].map((f) => (f[0] === w[1] ? [f[0], r[1], f[2], f[3]] : f));
     x[2] = r[2];
-    x[7] = e[7] ?? null;
+    if (r[4]) x[4] = r[4];
     x[8] = e[8] ?? e[2];
     return [x];
   });
+}
+
+/** An entry showing only the examples `keep` keeps (DetailEntry[9]; the rest stay, for their recordings' numbers). */
+function withExamples(e: DetailEntry, keep: (x: DetailEntry[3][number], i: number) => boolean): DetailEntry {
+  const x = [...e] as DetailEntry;
+  x[7] = e[7] ?? null;
+  x[8] = e[8] ?? null;
+  x[9] = e[3].flatMap((y, i) => (keep(y, i) ? [i] : []));
+  return x;
 }
 
 /** Loads index.json and builds the lookups on it. */

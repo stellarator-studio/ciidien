@@ -522,6 +522,7 @@ function entryExamplesHtml(w: IndexWord, cis: number[], details: DetailEntry[][]
     for (const e of detail) {
       const list = getOr(examples, e[0], () => []);
       e[3].forEach((x, i) => {
+        if (e[9] && !e[9].includes(i)) return;
         if (usesWording(x[0], w[1], e[1]) && !list.some((y) => y[0] === x[0])) list.push([x[0], x[1], x[2], exampleReadings(cis[k]!, e, i), x[3]]);
       });
       for (const x of quotedExamples(e)) {

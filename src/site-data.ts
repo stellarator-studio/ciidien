@@ -97,12 +97,17 @@ export type RelatedWord = [number, string];
 export type SourceAsIs = [number, string, [number, string, string][]];
 
 /**
- * A homograph of the site's (data/mapping/gloss-overrides.tsv rows with an ID: 槓 of 「兩槓𣛮」, 材 of 1 立方英呎), a
- * word of its concept (IndexWord, its gloss in SiteIndex.mentionGlosses) with the same code and parts of speech
- * as the list's word written the same, another meaning and reading: [id, [dialect index, pinyin, gloss][]], what
- * its page says instead of the concept's entries (site/pages/entry.ts).
+ * A homograph of the site's (data/mapping/gloss-overrides.tsv rows with an ID: 槓 of 「兩槓𣛮」, 材 of 1 立方英呎, 打胎 稻麥含苞), a
+ * word of its concept (IndexWord, its gloss in SiteIndex.mentionGlosses) with the same code as the list's word written the
+ * same, another meaning: [id, rows], what its page says instead of the concept's entries (site/data.ts entriesFor).
  */
-export type SiteHomograph = [number, [number, string, string][]];
+export type SiteHomograph = [number, SiteHomographRow[]];
+
+/**
+ * A dialect of a homograph of the site's: [dialect index, pinyin ("" = the entry's), gloss, its examples (their numbers in the
+ * entry, which the list's word leaves out), parts of speech (when not the entry's)?].
+ */
+export type SiteHomographRow = [number, string, string, number[], string[]?];
 
 /**
  * Bit of a list row (YearLists, the site's list rows) for a wording in （） beside the headword of
@@ -277,9 +282,11 @@ export type SiteExampleRow = [string, string, string, Split[]?];
  *   read (0 = the first; 四縣 and 饒平 read some again for other places, clipReaders). Trailing
  *   examples without any are left out; the whole is left out (null when a source gloss follows) when the entry has none.
  * - source gloss: the gloss as the source has it, where the site's differs (data/mapping/gloss-overrides.tsv): what
- *   資料來源 shows and compares
+ *   資料來源 shows and compares (null: none, the shown examples following)
+ * - shown examples: on the site only (site/data.ts entriesFor), the numbers of the examples a word's page shows, when not all
+ *   (the site's homographs share an entry's examples out: 打胎 of 稻麥含苞 has the second)
  */
-export type DetailEntry = [number, SiteForm[], string, SiteExampleRow[], string[], string, [string, string], ([number, number[]] | null)?, string?];
+export type DetailEntry = [number, SiteForm[], string, SiteExampleRow[], string[], string, [string, string], ([number, number[]] | null)?, (string | null)?, number[]?];
 
 /** One chunk file: the entries of each concept in the chunk, in concept order. */
 export type DetailChunk = DetailEntry[][];

@@ -154,4 +154,9 @@ describe("pickHomograph", () => {
     expect(pickHomograph(words, (id) => id === 3, all, rules, at("有", "？"))?.id).toBe(3);
     expect(pickHomograph(words, none, (id) => id !== 2, rules, at("", "人"))?.id).toBe(1);
   });
+  it("among several own words, the rules tell them apart", () => {
+    const own = (id: number) => id !== 1;
+    expect(pickHomograph(words, own, all, rules, at("", "，", "不然"))?.id).toBe(3);
+    expect(pickHomograph(words, own, all, rules, at("有", "？"))?.id).toBe(2);
+  });
 });
