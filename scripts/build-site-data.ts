@@ -892,9 +892,29 @@ const extraWords: ExtraWord[] = readTsv("data/mapping/extra-words.tsv").map((r):
     if (d === undefined) throw new Error(`extra-words.tsv: unknown dialect ${n} for ${hanzi}`);
     return d;
   });
-  return [id, hanzi, ds.sort((a, b) => a - b)];
+  const x: ExtraWord = [id, hanzi, ds.sort((a, b) => a - b)];
+  if (r.note) x[4] = r.note;
+  return x;
 });
 if (new Set(extraWords.map(([id]) => id)).size !== extraWords.length) throw new Error("extra-words.tsv: an id twice");
+// Words of the same meaning (`same`: hanzi of other words of the file, 夜市仔 → 夜市), other wordings of each other, both ways.
+{
+  const rows = readTsv("data/mapping/extra-words.tsv");
+  const byHanzi = new Map(extraWords.map((x) => [x[1], x]));
+  for (const r of rows) {
+    for (const h of (r.same ?? "").split("、").filter(Boolean)) {
+      const a = byHanzi.get(r.hanzi ?? "")!;
+      const b = byHanzi.get(h);
+      if (!b || b === a) throw new Error(`extra-words.tsv: same ${h} of ${r.hanzi} is no other word of the file`);
+      for (const [x, y] of [[a, b], [b, a]] as const) {
+        const ys = (x[3] ??= []);
+        if (!ys.includes(y[0])) ys.push(y[0]);
+      }
+    }
+  }
+  // Keep the note at index 4 where only it was set.
+  for (const x of extraWords) if (x[4] !== undefined && !x[3]) x[3] = [];
+}
 
 // Related words (相關詞) the glosses name (src/related.ts): a word of the lists where one is written so (the one the dialect
 // has as headword, then as a reading, then any certified one), else one of data/related-ids.tsv.

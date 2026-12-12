@@ -76,10 +76,10 @@ export type VariantRow = [number, number, number, number, string];
 
 /**
  * A word added by this site, not on the word lists, for words the examples use (data/mapping/
- * extra-words.tsv): [id, hanzi, dialect indices]. No reading or gloss; its IDs are apart from the
- * lists' words (90001 on).
+ * extra-words.tsv): [id, hanzi, dialect indices, IDs of the site's words of the same meaning (其他說法: 夜市, 夜市仔),
+ * the site's note on it]. No reading or gloss; its IDs are apart from the lists' words (90001 on).
  */
-export type ExtraWord = [number, string, number[]];
+export type ExtraWord = [number, string, number[], number[]?, string?];
 
 /**
  * A related word (相關詞) a concept's gloss names in a dialect (src/related.ts): [concept index, dialect index, word ID].
