@@ -10,6 +10,7 @@ import {
   dialectsOf,
   entriesFor,
   homographsIn,
+  posIn,
   homographGloss,
   homographRows,
   DOWNLOAD_PAGE,
@@ -18,6 +19,7 @@ import {
   extraWords,
   headwordOf,
   idx,
+  annotationOf,
   latestLists,
   LEVEL_SHORT,
   levelName,
@@ -316,12 +318,12 @@ function listPageHtml(year: number, level: number, d: number, v: number, n: numb
       ${places}
       <div class="lv-bar">
         <nav class="chips small lv-row" aria-label="級別">${levelGroup(publishedLevels(year).map((l) => chip(listHref(l, d, v, year), LEVEL_SHORT[l]!, l === level, idx.levels[l])))}${latest ? chip(listHref(UNLEVELED, d), UNLEVELED_NAME, level === UNLEVELED, UNLEVELED_TITLE) : ""}</nav>
-        ${sections.length ? `<div class="bar-tools">${printButton(d, `${level === UNLEVELED ? year : listYear(year, level)} 年度 ${title}詞表`, level)}</div>` : ""}
+        ${sections.length ? `<div class="bar-tools">${printButton(d, level === UNLEVELED ? `${title}（非認證詞彙）` : `${listYear(year, level)} 年度 ${title}詞表`, level)}</div>` : ""}
       </div>
-      <p class="status">${level === UNLEVELED ? year : listYear(year, level)} 年度・${n} ${level === UNLEVELED ? "個詞" : v ? `個${esc(differsFrom(d, v))}的詞條` : "個詞條"}${
+      <p class="status">${level === UNLEVELED ? `${n} 個詞，不是客語能力認證詞彙（出自 ${year} 年度詞表的詞義說明、地方說法和例句）` : `${listYear(year, level)} 年度・${n} ${v ? `個${esc(differsFrom(d, v))}的詞條` : "個詞條"}`}${
         v && latest ? `；${esc(varietyName(d, v))}的完整詞表在<a href="${learnHref(d, v, level, "words")}">學習</a>頁` : ""
       }${latest ? "" : `。詞連到 ${idx.year} 年度的詞條頁；沒有連結的詞 ${idx.year} 年度已不在詞表上`}</p>
-      ${printNote()}
+      ${printNote(level === UNLEVELED)}
       ${sections.join("") || `<p class="status">${v && level !== UNLEVELED ? `沒有${esc(differsFrom(d, v))}的詞條。` : "沒有這份詞表。"}</p>`}
     </article>`;
 }
@@ -362,25 +364,31 @@ function renderUnleveledList(d: number) {
     const [, code, , gloss] = idx.concepts[ci]!;
     const p = readingIn(w, d);
     const head = headwordOf(ci, d) ?? (wordsByConcept.get(ci) ?? []).find(certified);
+    const ofText = head ? `「${esc(head[1])}」的其他說法` : "";
     const of = head ? `<span class="of">「<a href="${wordHref(head[0], d)}">${esc(head[1])}</a>」的其他說法</span>` : "";
-    const rd = p ? pinyinHtml(p, d) : w[6]?.includes(d) ? `<span class="fp none">見於詞義說明</span>` : pinyinHtml("", d);
+    const mentioned = !p && w[6]?.includes(d);
+    const rd = p ? pinyinHtml(p, d) : mentioned ? `<span class="fp none hw-note">見於詞義說明</span>` : pinyinHtml("", d);
+    // Where it is from: after the word on the screen, under the gloss on paper (paperNotes).
+    const from = [mentioned ? "見於詞義說明" : "", ofText].filter(Boolean).join("，");
     out.add(
       `出自${idx.levels[idx.concepts[ci]![0]] ?? "?"}詞義`,
-      `<li><span class="code">${esc(code)}</span><div><a class="hw" href="${wordHref(w[0], d)}">${esc(w[1])}</a>${rd}${of}</div><span class="gl">${esc(gloss)}</span></li>`,
+      `<li><span class="code">${esc(code)}</span><div class="hwline"><a class="hw" href="${wordHref(w[0], d)}">${esc(w[1])}</a>${rd}<span class="hw-note">${of}</span></div><span class="gl">${esc(gloss)}</span>${paperNotes([], from ? [from] : [])}</li>`,
     );
     n++;
   }
   for (const [id, hanzi, ds, same = []] of extraWords.values()) {
     if (!ds.includes(d)) continue;
+    // Its other wordings (extra-words.tsv `same`, those the dialect's examples use too): in （） beside it, as a list's
+    // entry has its own (屁（屁卵）), on paper too, as the word page's 各腔對照 has them under 其他說法.
     const others = same.flatMap((x) => {
       const o = extraWords.get(x);
-      return o?.[2].includes(d) ? [`<a href="${wordHref(x, d)}">${esc(o[1])}</a>`] : [];
+      return o?.[2].includes(d) ? [`<a class="hw syn" href="${wordHref(x, d)}">${esc(o[1])}</a>`] : [];
     });
     out.add(
       SUPPLEMENT_NAME,
-      `<li><span class="code"></span><div><a class="hw" href="${wordHref(id, d)}">${esc(hanzi)}</a>${levelChip(SUPPLEMENT)}${
-        others.length ? `<span class="of">又說${others.join("、")}</span>` : ""
-      }</div></li>`,
+      `<li><span class="code"></span><div class="hwline"><a class="hw" href="${wordHref(id, d)}">${esc(hanzi)}</a>${
+        others.length ? `<span class="syns" title="${esc(SAME_TITLE)}">（${others.join(SEP)}）</span>` : ""
+      }${levelChip(SUPPLEMENT)}</div></li>`,
     );
     n++;
   }
@@ -486,10 +494,14 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
     // A variant writing (異寫) is the word of a headword beside it, read the same: no reading of its own, as the list has it.
     const headIds = new Set(heads.map((r) => r[5]));
     const place = local ? varietyName(d, v) : "";
+    /** The site's notes on the readings of the headword line, each after its wording; on paper under the gloss instead (paperNotes). */
+    const annotated: string[] = [];
     /** A wording with its reading after it; on paper, the reading over each hanzi where it has a syllable for each. */
     const read = (h: string, id: number, pinyin: string, cls = "hw", chip = "") => {
-      // The site's note on the reading (the latest lists' only): after the reading, on paper too.
+      // The site's note on the reading (the latest lists' only): after the reading on the screen.
       const note = latest ? annotationHtml(d, place, h, pinyin) : "";
+      const said = latest ? annotationOf(d, place, h, pinyin) : undefined;
+      if (said) annotated.push(`<span class="annot">${esc(h)}：${esc(said)}</span>`);
       const plain = `${word(h, id, cls)}${chip}${pinyinHtml(pinyin, d, place)}`;
       const ruby = rubyHtml(h, pinyin, d, place);
       return ruby ? `<span class="hw-plain">${plain}${note}</span><span class="hw-ruby">${word(h, id, cls, ruby)}${chip}${note}</span>` : plain + note;
@@ -524,11 +536,16 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
       : "";
     // The latest list's notes under the dialect's meaning (歇後語, 相反詞為「…」), small and grey.
     const notes = latest ? (conceptNotes.get(`${ci}|${d}`) ?? []) : [];
-    const notesHtml = notes.length ? `<span class="gn">${notes.map(esc).join("　")}</span>` : "";
+    const notesHtml = paperNotes(notes.map(esc), annotated);
     // A dialect whose headword is a site's homograph (槓 of 詔安, only 「兩槓𣛮」's; 詔安 無成 沒有成功): its meaning.
     const own = latest && heads.length === 1 && homographRows(heads[0]![5], ci) ? wordsById.get(heads[0]![5]) : undefined;
     const gloss = own ? homographGloss(own, ci) : conceptGloss;
-    const glHtml = `<span class="gl">${relatedHtml ? `<span class="gt">${esc(gloss)}</span>${relatedHtml}` : esc(gloss)}</span>`;
+    // The latest list's parts of speech of a meaning, at the right end of its line: on paper only.
+    const posHtml = (w?: IndexWord) => {
+      const ps = latest ? posIn(ci, d, w) : [];
+      return ps.length ? `<span class="ps">${ps.map(esc).join("・")}</span>` : "";
+    };
+    const glHtml = `<span class="gl"><span class="gt">${esc(gloss)}</span>${relatedHtml}${posHtml(own)}</span>`;
     // The site's homographs split from the entry (打胎 稻麥含苞): the entry's row lists its meanings, numbered, each with its
     // examples (data-w: whose, entriesFor); a meaning's number links to its word, with the reading where it is another (材 caiˇ).
     // ▶ reads the whole entry through, as the source has it.
@@ -544,7 +561,7 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
           const n = `<a class="sn" href="${wordHref(w[0], d)}" title="${esc(`${w[1]}（${g}）的詞條`)}">${i + 1}</a>`;
           const rd = pinyin === main[4] ? "" : pinyinHtml(pinyin, d, place);
           const reads = i ? "" : ` data-reads="${esc(allReads)}" data-all="1"`;
-          return `<div class="sense"><span class="gl">${n}${rd}<span class="gt">${esc(g)}</span>${i ? "" : relatedHtml}</span><div class="lex" data-ci="${ci}" data-hw="${esc(w[1])}" data-ids="${w[0]}" data-w="${w[0]}"${reads}${at}></div></div>`;
+          return `<div class="sense"><span class="gl">${n}${rd}<span class="gt">${esc(g)}</span>${i ? "" : relatedHtml}${posHtml(i ? w : undefined)}</span><div class="lex" data-ci="${ci}" data-hw="${esc(w[1])}" data-ids="${w[0]}" data-w="${w[0]}"${reads}${at}></div></div>`;
         })
         .join("");
       body = `<div class="senses">${html}</div>${notesHtml}`;
@@ -568,6 +585,20 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
   return { sections: out.done(), n, items: [] };
 }
 
+/** Where the site's own words' synonyms are from (extra-words.tsv `same`). */
+const SAME_TITLE = "其他說法：原資料沒有，本站整理，例句裡這幾個本站補充的詞意思相同（例如附近仔、附近）";
+
+/**
+ * The small grey line under a list row's gloss: the list's notes (歇後語, 相反詞為「…」), then what is said beside the
+ * headword on the screen (`paper`: the site's notes on readings, where an unleveled word is from), on paper only: the
+ * headword's tinted band has the words alone.
+ */
+function paperNotes(notes: string[], paper: string[]): string {
+  if (!notes.length && !paper.length) return "";
+  const html = [...notes, ...paper.map((x) => `<span class="pn">${x}</span>`)].join("　");
+  return `<span class="gn${notes.length ? "" : " paper-only"}">${html}</span>`;
+}
+
 const PRINTER = `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M7 9V3.5h10V9M7 17.5H4.5V9h15v8.5H17M7 14h10v6.5H7z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" /></svg>`;
 
 /**
@@ -588,9 +619,14 @@ function rubyHtml(hanzi: string, pinyin: string, d: number, place: string): stri
 export const printButton = (d: number, title: string, lv?: number) =>
   `<button type="button" class="print-list" data-d="${d}"${lv === undefined ? "" : ` data-lv="${lv}"`} data-print-title="${esc(title)}" title="列印這份詞表（或存成 PDF）：按下後才載入例句、排成列印的版面，請稍候" aria-label="列印這份詞表">${PRINTER}</button>`;
 
-/** On paper only, under a list page's count: where it is from, the site's version, when it was printed, the address. */
-export const printNote = () =>
-  `<p class="print-note">客家委員會客語能力認證基本詞彙，植碘 ciidien 整理 v${esc(__APP_VERSION__)}・${new Date().toLocaleDateString("zh-TW")} 列印・${esc(location.host + BASE)}</p>`;
+/**
+ * On paper only, under a list page's count: where it is from, the site's version, when it was printed, the address.
+ * 未分級 (`unleveled`) is not certified vocabulary: what it is instead.
+ */
+export const printNote = (unleveled = false) =>
+  `<p class="print-note">${
+    unleveled ? `不是客語能力認證詞彙：${esc(UNLEVELED_TITLE)}，和本站補充的詞` : "客家委員會客語能力認證基本詞彙"
+  }，植碘 ciidien 整理 v${esc(__APP_VERSION__)}・${new Date().toLocaleDateString("zh-TW")} 列印・${esc(location.host + BASE)}</p>`;
 
 /** The page's title on paper: its 列印 button's (year, level, place: 「115 年度 基礎級・四縣（苗栗）詞表」), else the document's. */
 const printTitle = () => app().querySelector<HTMLElement>("[data-print-title]")?.dataset.printTitle ?? document.title.replace(/｜植碘 ciidien$/, "");
@@ -598,7 +634,8 @@ const printTitle = () => app().querySelector<HTMLElement>("[data-print-title]")?
 /**
  * A level's sheets in its colour, as its badge (.badge.lv0…4 in site/style.css): the ink (headings,
  * bands, the title and number in the margins), its soft ground, a word's band, the lines in the
- * margins and by the examples, the dashes between examples. Others in the site's green (site/style.css @media print).
+ * margins and by the examples, the dashes between examples; 未分級 (UNLEVELED) in greys, as its dashed grey badge. Others in
+ * the site's green (site/style.css @media print).
  */
 const PAPER: Record<string, [ink: string, soft: string, band: string, rule: string, dash: string]> = {
   "0": ["#1b4f72", "#e6f2fb", "#eef5fb", "#9dbfd9", "#c9dbe8"],
@@ -606,6 +643,7 @@ const PAPER: Record<string, [ink: string, soft: string, band: string, rule: stri
   "2": ["#6b4e00", "#fff6dc", "#fdf7e6", "#d9c27f", "#e8dcb5"],
   "3": ["#7a3a0c", "#fdebdc", "#fdf1e8", "#ddb08e", "#ecd2bf"],
   "4": ["#6d1f4d", "#f6e3ef", "#f9eef5", "#d3a3c1", "#e8cddd"],
+  [UNLEVELED]: ["#474c52", "#eceef0", "#f2f3f5", "#b3b8be", "#d5d9dd"],
 };
 
 /** The style giving each printed sheet the page's title, and a level's list its colour (site/style.css @page has the rest). */
@@ -849,5 +887,5 @@ function orderSenses(box: HTMLElement) {
     if (n) n.textContent = String(i + 1);
   });
   const gl = order[0]!.querySelector(".gl");
-  if (related) gl?.append(related);
+  if (related) gl?.insertBefore(related, gl.querySelector(":scope > .ps"));
 }

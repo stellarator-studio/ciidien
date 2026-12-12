@@ -1730,6 +1730,11 @@ a.fh {
   color: var(--muted);
   line-height: 1.45;
 }
+/* What the screen says beside the headword (the site's notes on readings, where an unleveled word is from): under the gloss on paper only. */
+.wordlist .gn.paper-only,
+.wordlist .gn .pn {
+  display: none;
+}
 .wordlist li:has(> .gn):has(> .lex) {
   grid-template-rows: auto auto auto 1fr;
 }
@@ -1797,6 +1802,10 @@ a.fh {
   flex-shrink: 0;
   margin-left: auto;
   padding-left: 0.6rem;
+}
+/* A meaning's parts of speech: on paper only, at the right end of its line. */
+.wordlist .gl .ps {
+  display: none;
 }
 .wordlist .rel-words .badge {
   margin-right: 0.3rem;
@@ -4291,12 +4300,6 @@ button.check.cool {
   opacity: 0.5;
   cursor: progress;
 }
-/* Not on phones: their browsers print a page poorly, if at all (user's decision). */
-@media (max-width: 40rem) {
-  .print-list {
-    display: none;
-  }
-}
 /* Tablets, after a long load: the examples are in, a tap prints (setupPrint). */
 .print-list.ready {
   width: auto;
@@ -4486,6 +4489,11 @@ button.check.cool {
     column-gap: 7mm;
     column-rule: 0.5pt solid var(--line);
   }
+  /* A long category (30 entries or more, pages of them) fills a sheet's left column, then its right, rather than
+     balancing the two: Chrome balanced pages of columns again and again, minutes for 高級 (its 712 entries of 10). */
+  .fold-card > .wordlist:has(> li:nth-child(30)) {
+    column-fill: auto;
+  }
   /* An entry: its code, headword and gloss on a tinted card; the examples under it, without.
      Under it a hair of padding, the rest of the space a margin: with the margin alone, Chrome balancing the columns
      of a few short entries put the third of three (美濃 基礎級 6-12) on the next sheet; with padding alone, the
@@ -4540,7 +4548,24 @@ button.check.cool {
   .wordlist .gn {
     grid-row: 3;
     padding: 0.3mm 2mm 0 0;
-    font-size: 7.5pt;
+    font-size: 6.5pt;
+    color: #8e9993;
+  }
+  /* Notes out of the headword's band: under the gloss (paperNotes), grey as the others, the site's own too. */
+  .wordlist .gn.paper-only,
+  .wordlist .gn .pn {
+    display: inline;
+  }
+  .wordlist .gn.paper-only {
+    display: block;
+  }
+  .wordlist .gn .annot {
+    display: inline;
+    font-size: inherit;
+    color: inherit;
+  }
+  .wordlist .hwline :is(.annot, .hw-note) {
+    display: none;
   }
   .wordlist li:has(> .gn) > .lex {
     grid-row: 4;
@@ -4551,7 +4576,28 @@ button.check.cool {
   }
   .wordlist .senses .gl {
     white-space: normal;
+    overflow: visible;
     font-size: 9pt;
+  }
+  /* Each meaning as the one of a row: 「詞義」 at its left, no number. */
+  .wordlist .sn {
+    display: none;
+  }
+  /* The gloss, its related words, then its parts of speech at the right end of the first line. */
+  .wordlist .gl {
+    display: flex;
+    align-items: baseline;
+  }
+  .wordlist .gl .ps {
+    display: block;
+    flex-shrink: 0;
+    margin-left: auto;
+    padding-left: 2mm;
+    font-size: 7.5pt;
+    white-space: nowrap;
+  }
+  .wordlist .gl .rel-words + .ps {
+    margin-left: 0;
   }
   .wordlist .hw {
     font-size: 11pt;
@@ -4616,9 +4662,10 @@ button.check.cool {
     color: transparent;
   }
   /* 「詞義」 at the left of the gloss, on its first line (the same baseline), the gloss where it was. */
-  .wordlist li > .gl::before {
+  .wordlist :is(li > .gl, .sense > .gl)::before {
     content: "詞義";
     display: inline-block;
+    flex-shrink: 0;
     width: 7mm;
     margin: 0 1.5mm 0 -8.5mm;
     border-radius: 1mm;
