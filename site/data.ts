@@ -38,6 +38,16 @@ export const relatedOf = new Map<number, [number, number][]>();
 export const conceptNotes = new Map<string, string[]>();
 /** the site's homographs (SiteIndex.siteHomographs): word ID → its dialects */
 export const siteHomographs = new Map<number, SiteHomographRow[]>();
+/** the same by the word whose page shows them and the concept, "word ID|concept": a homograph folded into a word of another concept, that word's */
+const homographAt = new Map<string, SiteHomographRow[]>();
+/** The rows of a homograph of the site's word `id` shows for concept `ci` (its own, or one folded into it). */
+export const homographRows = (id: number, ci: number) => homographAt.get(`${id}|${ci}`);
+const homographIdAt = new Map<string, number>();
+/** "concept|text" (or "concept|\u0001translation") of an example of a homograph of the site's → the word showing it */
+const exampleHomograph = new Map<string, number>();
+/** The site's homograph an example of concept `ci` is of (打胎 稻麥含苞 of 4-1-54), by its text or else its translation. */
+export const homographOfExample = (ci: number, text: string, translation = "") =>
+  exampleHomograph.get(`${ci}|${text}`) ?? (translation ? exampleHomograph.get(`${ci}|\u0001${translation}`) : undefined);
 /** The hanzi of a word of any kind (the lists', the site's, a related one). */
 export const hanziOfId = (id: number) => wordsById.get(id)?.[1] ?? extraWords.get(id)?.[1] ?? relatedWords.get(id);
 /** "concept index|hanzi" → certified word of another concept that an other wording was folded into */
@@ -120,16 +130,16 @@ export function cachedOnce<V>(load: () => Promise<V>): () => Promise<V> {
  * the site's homographs written the same have (打胎 稻麥含苞).
  */
 export function entriesFor(w: IndexWord, ci: number, detail: DetailEntry[]): DetailEntry[] {
-  const rows = siteHomographs.get(w[0]);
+  const rows = homographRows(w[0], ci);
   if (!rows) {
-    const others = (wordsByConcept.get(ci) ?? []).filter((x) => x[1] === w[1] && siteHomographs.has(x[0]));
+    const others = (wordsByConcept.get(ci) ?? []).filter((x) => x[1] === w[1] && homographRows(x[0], ci));
     return detail
       .filter((e) => {
         const head = headwordOf(ci, e[0]);
         return !head || head === w || head[1] !== w[1];
       })
       .map((e) => {
-        const taken = new Set(others.flatMap((x) => siteHomographs.get(x[0])!.filter(([d]) => d === e[0]).flatMap((r) => r[3])));
+        const taken = new Set(others.flatMap((x) => homographRows(x[0], ci)!.filter(([d]) => d === e[0]).flatMap((r) => r[3])));
         return taken.size ? withExamples(e, (_, i) => !taken.has(i)) : e;
       });
   }
@@ -148,7 +158,7 @@ export function entriesFor(w: IndexWord, ci: number, detail: DetailEntry[]): Det
 /** The concepts the site's homographs are split from (打胎 of 4-1-54). */
 const splitConcepts = (() => {
   let s: Set<number> | undefined;
-  return () => (s ??= new Set([...siteHomographs.keys()].flatMap((id) => (wordsById.has(id) ? [wordsById.get(id)![2]] : []))));
+  return () => (s ??= new Set([...homographAt.keys()].map((k) => Number(k.split("|")[1]))));
 })();
 
 /**
@@ -158,7 +168,7 @@ const splitConcepts = (() => {
 export const homographsIn = (ci: number, d: number, heads: { hanzi: string; id: number }[]): IndexWord[] =>
   splitConcepts().has(ci)
     ? (wordsByConcept.get(ci) ?? []).filter(
-        (w) => siteHomographs.get(w[0])?.some(([x]) => x === d) && heads.some((h) => h.hanzi === w[1]) && !heads.some((h) => h.id === w[0]),
+        (w) => homographRows(w[0], ci)?.some(([x]) => x === d) && heads.some((h) => h.hanzi === w[1]) && !heads.some((h) => h.id === w[0]),
       )
     : [];
 
@@ -191,7 +201,15 @@ export function useIndex(index: SiteIndex) {
   for (const r of idx.readingLabels ?? []) readingLabelsBy.set(`${r[0]}|${r[1]}|${r[2]}|${r[3]}`, r);
   for (const x of idx.extraWords ?? []) extraWords.set(x[0], x);
   for (const [id, hanzi] of idx.relatedWords ?? []) relatedWords.set(id, hanzi);
-  for (const [id, rows] of idx.siteHomographs ?? []) siteHomographs.set(id, rows);
+  for (const [id, rows, ci, into, exs] of idx.siteHomographs ?? []) {
+    siteHomographs.set(id, rows);
+    for (const [text, translation] of exs) {
+      exampleHomograph.set(`${ci}|${text}`, into ?? id);
+      if (translation) exampleHomograph.set(`${ci}|\u0001${translation}`, into ?? id);
+    }
+    homographAt.set(`${into ?? id}|${ci}`, rows);
+    homographIdAt.set(`${into ?? id}|${ci}`, id);
+  }
   for (const [ci, d, text] of idx.conceptNotes ?? []) conceptNotes.set(`${ci}|${d}`, text.split("\n"));
   for (const [ci, d, id] of idx.related ?? []) {
     pushTo(relatedByConcept, ci, [d, id]);
@@ -302,15 +320,19 @@ export const listedIn = (x: IndexWord, ci: number) => {
   return [...new Set([...r.heads, ...r.varieties, ...r.synonyms])];
 };
 
-/** Parts of speech of the word: those of the dialects listing it, in each of its concepts. */
+/** Parts of speech of the word: those of the dialects listing it, in each of its concepts (a homograph of the site's: its own, where given). */
 export function posOfWord(w: IndexWord): string[] {
   const out = new Set<string>();
-  for (const ci of listedConcepts(w)) {
-    const pos = idx.concepts[ci]![4];
-    const perDialect = Array.isArray(pos[0]);
-    for (const d of listedIn(w, ci)) for (const p of (perDialect ? (pos as number[][])[d] : (pos as number[])) ?? []) out.add(idx.pos[p]!);
-  }
+  for (const ci of listedConcepts(w)) for (const d of listedIn(w, ci)) for (const p of posIn(ci, d, w)) out.add(p);
   return [...out];
+}
+
+/** Parts of speech of dialect d's entry of concept ci; of the site's homograph `w` (作當 抵押), its own where given. */
+export function posIn(ci: number, d: number, w?: IndexWord): string[] {
+  const own = w && homographRows(w[0], ci)?.find(([x]) => x === d)?.[4];
+  if (own) return own;
+  const pos = idx.concepts[ci]![4];
+  return ((Array.isArray(pos[0]) ? (pos as number[][])[d] : (pos as number[])) ?? []).map((p) => idx.pos[p]!);
 }
 
 /** Every dialect that has the word: as headword, other wording, or gloss mention. */
@@ -361,6 +383,9 @@ function mainReadingIn(w: IndexWord, ci: number, d: number): string {
 
 /** The word's gloss: that of its own concept, or what is said of it there. */
 export const glossOf = (w: IndexWord) => mentionGlosses.get(w[0]) ?? idx.concepts[w[2]]![3];
+
+/** The gloss of the site's homograph word `w` shows for concept `ci` (its own, or that of one folded into it). */
+export const homographGloss = (w: IndexWord, ci: number) => mentionGlosses.get(homographIdAt.get(`${w[0]}|${ci}`) ?? w[0]) ?? glossOf(w);
 
 /** Levels of every concept where the word is on the list of the dialects (empty = every dialect). */
 export function levelsIn(w: IndexWord, ds: Set<number>): number[] {

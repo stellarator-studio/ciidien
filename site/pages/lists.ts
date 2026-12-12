@@ -9,9 +9,9 @@ import {
   dialectName,
   dialectsOf,
   entriesFor,
-  glossOf,
   homographsIn,
-  siteHomographs,
+  homographGloss,
+  homographRows,
   DOWNLOAD_PAGE,
   editionLabel,
   editionSnapshots,
@@ -526,8 +526,8 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
     const notes = latest ? (conceptNotes.get(`${ci}|${d}`) ?? []) : [];
     const notesHtml = notes.length ? `<span class="gn">${notes.map(esc).join("　")}</span>` : "";
     // A dialect whose headword is a site's homograph (槓 of 詔安, only 「兩槓𣛮」's; 詔安 無成 沒有成功): its meaning.
-    const own = latest && heads.length === 1 && siteHomographs.has(heads[0]![5]) ? wordsById.get(heads[0]![5]) : undefined;
-    const gloss = own ? glossOf(own) : conceptGloss;
+    const own = latest && heads.length === 1 && homographRows(heads[0]![5], ci) ? wordsById.get(heads[0]![5]) : undefined;
+    const gloss = own ? homographGloss(own, ci) : conceptGloss;
     const glHtml = `<span class="gl">${relatedHtml ? `<span class="gt">${esc(gloss)}</span>${relatedHtml}` : esc(gloss)}</span>`;
     // The site's homographs split from the entry (打胎 稻麥含苞): the entry's row lists its meanings, numbered, each with its
     // examples (data-w: whose, entriesFor); a meaning's number links to its word, with the reading where it is another (材 caiˇ).
@@ -537,7 +537,7 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
     let body = `${glHtml}${notesHtml}${ex}`;
     if (main) {
       const at = `${v ? ` data-place="${esc(varietyName(d, v))}"` : ""}${varietyName(d, v) ? ` data-at="${esc(varietyName(d, v))}"` : ""}`;
-      const senses: [IndexWord, string, string][] = [[wordsById.get(main[5])!, main[4], gloss], ...splits.map((w): [IndexWord, string, string] => [w, readingIn(w, d), glossOf(w)])];
+      const senses: [IndexWord, string, string][] = [[wordsById.get(main[5])!, main[4], gloss], ...splits.map((w): [IndexWord, string, string] => [w, readingIn(w, d), homographGloss(w, ci)])];
       const allReads = [...new Set([...heads, ...syns].map((r) => `${r[3]}\u0001${r[4]}`).concat(splits.map((w) => `${w[1]}\u0001${readingIn(w, d)}`)))].join("\u0002");
       const html = senses
         .map(([w, pinyin, g], i) => {
