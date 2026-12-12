@@ -1,13 +1,17 @@
 /** The 詞表 pages: the overview of a year's lists (/lists) and one list (/list/…). */
 import { getOr } from "../../src/collections.ts";
 import { categoryName, type DialectId } from "../../src/model.ts";
-import type { DetailEntry } from "../../src/site-data.ts";
+import type { DetailEntry, IndexWord } from "../../src/site-data.ts";
 import {
   certified,
   changeYears,
   chunkOf,
   dialectName,
   dialectsOf,
+  entriesFor,
+  glossOf,
+  homographsIn,
+  siteHomographs,
   DOWNLOAD_PAGE,
   editionLabel,
   editionSnapshots,
@@ -429,7 +433,7 @@ interface ListOptions {
   heard?: (key: string) => number;
   /**
    * how many of the dialect's examples use each word (data.ts loadUses): the entries by that, most
-   * first, in bands (USE_BANDS) instead of categories, each with its count (the 學習 page)
+   * first, in bands (USE_BANDS) instead of categories; the counts not shown (the 學習 page)
    */
   uses?: Map<number, number>;
   /** the categories (categoryName) in this order, those not in it after; code order within each (the 學習 page) */
@@ -463,7 +467,7 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
   /** [heading, row, examples using it, key] of each entry, in code order */
   const rows: [string, string, number, string][] = [];
   let n = 0;
-  p.concepts.forEach(([l, code, cat, gloss], ci) => {
+  p.concepts.forEach(([l, code, cat, conceptGloss], ci) => {
     if (l !== level || (only && !placeOwn(p, ci, d, v)) || (pick && !pick.has(entryKey(year, l, code)))) return;
     const base = listBase(p, ci, d);
     const local = v ? listWordings(p, ci, d, v) : undefined;
@@ -511,9 +515,8 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
         }${varietyName(d, v) ? ` data-at="${esc(varietyName(d, v))}"` : ""}></div>`
       : "";
     const key = entryKey(year, l, code);
-    // Examples using the entry: those using the word of it most of them do.
+    // Examples using the entry: those using the word of it most of them do (for the order only, not shown).
     const used = uses ? Math.max(0, ...listed.map((r) => uses.get(r[5]) ?? 0)) : 0;
-    const usedHtml = uses ? `<span class="used" title="${esc(`${dialectName(d)}的例句有 ${used} 句用到`)}">${used} 句</span>` : "";
     // The latest list's related words (相關詞) the dialect's gloss names, after the gloss.
     const related = latest ? (relatedByConcept.get(ci) ?? []).filter(([x]) => x === d).map(([, id]) => id) : [];
     const relatedHtml = related.length
@@ -522,9 +525,33 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
     // The latest list's notes under the dialect's meaning (歇後語, 相反詞為「…」), small and grey.
     const notes = latest ? (conceptNotes.get(`${ci}|${d}`) ?? []) : [];
     const notesHtml = notes.length ? `<span class="gn">${notes.map(esc).join("　")}</span>` : "";
+    // A dialect whose headword is a site's homograph (槓 of 詔安, only 「兩槓𣛮」's; 詔安 無成 沒有成功): its meaning.
+    const own = latest && heads.length === 1 && siteHomographs.has(heads[0]![5]) ? wordsById.get(heads[0]![5]) : undefined;
+    const gloss = own ? glossOf(own) : conceptGloss;
+    const glHtml = `<span class="gl">${relatedHtml ? `<span class="gt">${esc(gloss)}</span>${relatedHtml}` : esc(gloss)}</span>`;
+    // The site's homographs split from the entry (打胎 稻麥含苞): the entry's row lists its meanings, numbered, each with its
+    // examples (data-w: whose, entriesFor); a meaning's number links to its word, with the reading where it is another (材 caiˇ).
+    // ▶ reads the whole entry through, as the source has it.
+    const splits = latest ? homographsIn(ci, d, heads.map((r) => ({ hanzi: r[3], id: r[5] }))) : [];
+    const main = splits.length ? heads.find((r) => r[3] === splits[0]![1]) : undefined;
+    let body = `${glHtml}${notesHtml}${ex}`;
+    if (main) {
+      const at = `${v ? ` data-place="${esc(varietyName(d, v))}"` : ""}${varietyName(d, v) ? ` data-at="${esc(varietyName(d, v))}"` : ""}`;
+      const senses: [IndexWord, string, string][] = [[wordsById.get(main[5])!, main[4], gloss], ...splits.map((w): [IndexWord, string, string] => [w, readingIn(w, d), glossOf(w)])];
+      const allReads = [...new Set([...heads, ...syns].map((r) => `${r[3]}\u0001${r[4]}`).concat(splits.map((w) => `${w[1]}\u0001${readingIn(w, d)}`)))].join("\u0002");
+      const html = senses
+        .map(([w, pinyin, g], i) => {
+          const n = `<a class="sn" href="${wordHref(w[0], d)}" title="${esc(`${w[1]}（${g}）的詞條`)}">${i + 1}</a>`;
+          const rd = pinyin === main[4] ? "" : pinyinHtml(pinyin, d, place);
+          const reads = i ? "" : ` data-reads="${esc(allReads)}" data-all="1"`;
+          return `<div class="sense"><span class="gl">${n}${rd}<span class="gt">${esc(g)}</span>${i ? "" : relatedHtml}</span><div class="lex" data-ci="${ci}" data-hw="${esc(w[1])}" data-ids="${w[0]}" data-w="${w[0]}"${reads}${at}></div></div>`;
+        })
+        .join("");
+      body = `<div class="senses">${html}</div>${notesHtml}`;
+    }
     rows.push([
       uses ? "" : categoryName(p.categories[cat] ?? "") || "未分類",
-      `<li data-k="${esc(key)}"${heard ? ` data-heard="${heard(key)}"` : ""}><span class="code">${esc(code)}${latest ? `<span class="lplay"></span>` : ""}${extra?.(key) ?? ""}</span><div class="hwline">${hw}${others}</div><span class="gl">${usedHtml}${relatedHtml ? `<span class="gt">${esc(gloss)}</span>${relatedHtml}` : esc(gloss)}</span>${notesHtml}${ex}</li>`,
+      `<li data-k="${esc(key)}"${heard ? ` data-heard="${heard(key)}"` : ""}><span class="code">${esc(code)}${latest ? `<span class="lplay"></span>` : ""}${extra?.(key) ?? ""}</span><div class="hwline">${hw}${others}</div>${body}</li>`,
       used,
       key,
     ]);
@@ -739,7 +766,7 @@ function otherPlacesHtml(p: YearListsData, ci: number, d: number, v: number, sho
 function entryPlay(ci: number, e: DetailEntry, wordings: [string, string][], place?: string): [Clip[], string] | undefined {
   const recs = recordingsOf([[ci, e]]);
   const words = [...new Set(wordings.flatMap(([h, p]) => clipsOf(recs, h, p)))];
-  const examples = e[3].flatMap(([text, , , splits], i) => placeReading(text, e[0], splits, exampleReadings(ci, e, i), place)?.[1] ?? []);
+  const examples = e[3].flatMap(([text, , , splits], i) => (e[9] && !e[9].includes(i) ? [] : placeReading(text, e[0], splits, exampleReadings(ci, e, i), place)?.[1] ?? []));
   const clips = [...words, ...examples];
   if (!clips.length) return undefined;
   const what = words.length && examples.length ? "詞彙和例句" : words.length ? "詞彙" : "例句";
@@ -771,23 +798,56 @@ export async function fillExamples(root: HTMLElement, d: number, plain = false) 
   }
   for (const x of slots) {
     const ci = Number(x.dataset.ci);
-    const entry = chunks.get(chunkOf(ci))?.[ci % idx.chunkSize]?.find((e) => e[0] === d);
+    const found = chunks.get(chunkOf(ci))?.[ci % idx.chunkSize]?.find((e) => e[0] === d);
     // As the list's place reads them (the others' wordings on the words' cards), without a ▶ each:
     // the entry's own reads them through.
-    const own = (entry?.[3] ?? []).map((x): ExampleRow => [x[0], x[1], x[2], undefined, x[3]]);
+    // A row of an entry the site splits a homograph from (data-w): that word's examples only (entriesFor).
+    const w = x.dataset.w ? wordsById.get(Number(x.dataset.w)) : undefined;
+    const entry = w && found ? entriesFor(w, ci, [found])[0] : found;
+    const shown = (entry?.[3] ?? []).flatMap((_, i) => (entry![9] && !entry![9].includes(i) ? [] : [i]));
+    const own = shown.map((i): ExampleRow => {
+      const y = entry![3][i]!;
+      return [y[0], y[1], y[2], undefined, y[3]];
+    });
+    // Where its first example is in the entry, for the order of the meanings (orderSenses).
+    if (w) x.dataset.first = shown.length ? String(shown[0]) : "";
     const examples: ExampleRow[] = entry ? [...own, ...quotedExamples(entry)] : [];
     // Split into words, the entry's headwords marked.
     const hanzi = (x.dataset.hw ?? "").split("|").filter(Boolean);
     const ids = (x.dataset.ids ?? "").split(",").map(Number).filter(Boolean);
     x.innerHTML = examples.length ? examplesHtml(examples, d, hanzi, ids, "list-ex", "", x.dataset.at, plain) : "";
     // The entry read through: its wordings on this list, then its examples.
-    const slot = x.closest("li")?.querySelector<HTMLElement>(".lplay");
+    // A meaning of an entry split into homographs: the first reads the whole entry (data-all), the others none.
+    const slot = x.dataset.reads === undefined ? null : x.closest("li")?.querySelector<HTMLElement>(".lplay");
     if (slot && entry) {
       const reads = (x.dataset.reads ?? "").split("\u0002").filter(Boolean).map((r) => r.split("\u0001") as [string, string]);
-      const play = entryPlay(ci, entry, reads, x.dataset.place);
+      const play = entryPlay(ci, x.dataset.all ? found! : entry, reads, x.dataset.place);
       // On the 學習 page, how often it was listened to in it.
       const heard = Number(x.closest<HTMLElement>("li")?.dataset.heard ?? 0);
       slot.innerHTML = play ? playButton(...play, "", heard ? String(heard) : "") : "";
     }
   }
+  for (const box of new Set(slots.flatMap((x) => x.closest<HTMLElement>(".senses") ?? []))) orderSenses(box);
+}
+
+/**
+ * The meanings of an entry split into homographs in the order of their examples in the entry, as ▶ reads them (見人: 不管什麼人
+ * first, its example the entry's first); those without examples stay where they are. Numbered again.
+ */
+function orderSenses(box: HTMLElement) {
+  const senses = [...box.querySelectorAll<HTMLElement>(":scope > .sense")];
+  const firstOf = (x: HTMLElement) => x.querySelector<HTMLElement>(".lex")?.dataset.first ?? "";
+  const withExamples = senses.filter((x) => firstOf(x) !== "").sort((a, b) => Number(firstOf(a)) - Number(firstOf(b)));
+  let k = 0;
+  const order = senses.map((x) => (firstOf(x) === "" ? x : withExamples[k++]!));
+  if (order.every((x, i) => x === senses[i])) return;
+  // The related words: on the first line.
+  const related = box.querySelector(".gl .rel-words");
+  order.forEach((x, i) => {
+    box.append(x);
+    const n = x.querySelector(".sn");
+    if (n) n.textContent = String(i + 1);
+  });
+  const gl = order[0]!.querySelector(".gl");
+  if (related) gl?.append(related);
 }

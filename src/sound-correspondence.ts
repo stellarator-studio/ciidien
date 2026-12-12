@@ -41,7 +41,7 @@ export interface CorrespondenceData {
 /** Hanzi two places must both read one way only, sharing a word, for their correspondences to be known. */
 export const MIN_CHARS = 150;
 /** A syllable is rare in a place that this many hanzi at most read. */
-export const RARE_SYLLABLE = 2;
+const RARE_SYLLABLE = 2;
 /** readingParts as CorrespondenceData.rare keys it */
 export const syllableKey = (p: { I: string; F: string; T: string }) => `${p.I}|${p.F}|${p.T}`;
 

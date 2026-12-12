@@ -145,6 +145,23 @@ export function entriesFor(w: IndexWord, ci: number, detail: DetailEntry[]): Det
   });
 }
 
+/** The concepts the site's homographs are split from (打胎 of 4-1-54). */
+const splitConcepts = (() => {
+  let s: Set<number> | undefined;
+  return () => (s ??= new Set([...siteHomographs.keys()].flatMap((id) => (wordsById.has(id) ? [wordsById.get(id)![2]] : []))));
+})();
+
+/**
+ * The site's homographs of concept `ci` on dialect d's list beside `heads` (written as one of them, not one of them): 打胎
+ * 稻麥含苞 beside 打胎 墮胎. The latest list's row of the entry lists them as meanings of it (site/pages/lists.ts).
+ */
+export const homographsIn = (ci: number, d: number, heads: { hanzi: string; id: number }[]): IndexWord[] =>
+  splitConcepts().has(ci)
+    ? (wordsByConcept.get(ci) ?? []).filter(
+        (w) => siteHomographs.get(w[0])?.some(([x]) => x === d) && heads.some((h) => h.hanzi === w[1]) && !heads.some((h) => h.id === w[0]),
+      )
+    : [];
+
 /** An entry showing only the examples `keep` keeps (DetailEntry[9]; the rest stay, for their recordings' numbers). */
 function withExamples(e: DetailEntry, keep: (x: DetailEntry[3][number], i: number) => boolean): DetailEntry {
   const x = [...e] as DetailEntry;
@@ -542,8 +559,10 @@ export function latestLists(): YearListsData {
     if (w) addListRow(byEntry, [ci, d, bits | SYNONYM_BIT, hanzi, mainReadingIn(w, ci, d), id]);
   }
   const concepts = idx.concepts.map(([l, code, cat, gloss]): [number, string, number, string] => [l, code, cat, gloss]);
-  // Glosses the site says otherwise (槓, 材): the lists as the source has them, the concept's meaning and the readings.
+  // Glosses the site says otherwise: the lists as the source has them, the concept's meaning and the readings; not where the
+  // site splits off a homograph (打胎 稻麥含苞, 槓 of 「兩槓𣛮」): the entry's meanings as the site has them (homographsIn).
   for (const [ci, meaning, readings] of idx.sourceAsIs ?? []) {
+    if (splitConcepts().has(ci)) continue;
     concepts[ci]![3] = meaning;
     for (const [d, hanzi, pinyin] of readings)
       for (const row of byEntry.get(`${ci}|${d}`) ?? []) if (row[3] === hanzi && !(row[2] & SYNONYM_BIT)) row[4] = pinyin;
