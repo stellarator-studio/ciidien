@@ -2780,8 +2780,7 @@ sup.sd:not(.num) {
 .cgroups > li:last-child {
   border-bottom: none;
 }
-.cgr,
-.cother {
+.cgr {
   display: flex;
   align-items: baseline;
   gap: 0.1rem 0.9rem;
@@ -2803,14 +2802,9 @@ sup.sd:not(.num) {
 }
 /* between a place's alternative readings: chidˊ/chudˊ */
 .cgr .alt,
-.cother .alt,
 .charcard .alt {
   color: var(--muted);
   margin: 0 0.05rem;
-}
-.cother {
-  font-size: 0.85rem;
-  margin-top: 0.1rem;
 }
 /* A reading that corresponds to none of its group's (site/char-groups.ts regular): 特殊, a dashed tag. */
 .charpage .odd {
@@ -2822,9 +2816,6 @@ sup.sd:not(.num) {
   color: var(--muted);
   vertical-align: 0.1em;
   cursor: help;
-}
-.cother .lbl {
-  color: var(--muted);
 }
 .charpage .rd .cplace + .cplace,
 .charcard .cplace + .cplace {

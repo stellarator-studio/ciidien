@@ -45,6 +45,7 @@ import { pinyinSpan, rhyme, toneHtml, toneValueHtml } from "./pinyin.ts";
 import { sandhiGraphSvg, toneSvg } from "./sandhi-graph.ts";
 import { bandKinds, toneFlowSvg, type FlowTone } from "./tone-flow.ts";
 import { changedYear, chipGroup, infoTip, labelTip, placeClass, placeColumns, placeHeads, selectTab, SEP, tipLine } from "./ui.ts";
+import { viewShown } from "./views.ts";
 import { entryBar } from "./share.ts";
 
 /** A column of the tables: a dialect, or one of its places (苗栗 六堆 美濃, 新竹 卓蘭 平鎮). */
@@ -1043,7 +1044,7 @@ const allPanel = (c: string, groups: CharGroup[], odd: Odd) =>
     .map((g) => `<li><div class="cgr">${groupReadingsHtml(g.readings, false, odd)}${countHtml(g.words.length)}</div>${wordsHtml(c, g.words)}</li>`)
     .join("")}</ul>`;
 
-/** One dialect: the groups it reads, its readings with their parts, the others' after 「他腔」, its words. */
+/** One dialect: the groups it reads, its readings with their parts, its words (not the other dialects' readings: 全部 has them). */
 function dialectPanel(c: string, groups: CharGroup[], d: number, odd: Odd): string {
   const items = groups
     .map((g) => {
@@ -1054,12 +1055,7 @@ function dialectPanel(c: string, groups: CharGroup[], d: number, odd: Odd): stri
     .filter((x) => x.own.length)
     .sort((a, b) => b.words.length - a.words.length);
   return `<ul class="cgroups">${items
-    .map(({ g, own, words }) => {
-      const others = g.readings.filter(([x]) => x !== d);
-      return `<li><div class="cgr">${dialectReadingsHtml(d, own, true, odd)}${countHtml(words.length)}</div>${
-        others.length ? `<div class="cother"><span class="lbl">他腔</span>${groupReadingsHtml(others, false, odd)}</div>` : ""
-      }${wordsHtml(c, words, d)}</li>`;
-    })
+    .map(({ own, words }) => `<li><div class="cgr">${dialectReadingsHtml(d, own, true, odd)}${countHtml(words.length)}</div>${wordsHtml(c, words, d)}</li>`)
     .join("")}</ul>`;
 }
 
@@ -1144,14 +1140,24 @@ function usageHtml(c: string): string {
   return rows.length ? `<h2>用字</h2><ul class="char-changes">${rows.join("")}</ul>` : "";
 }
 
-/** Each tab of `root` shows its panel when pressed. */
-function setupTabs(root: HTMLElement) {
-  root.querySelectorAll<HTMLElement>("[data-tab]").forEach((b) => b.addEventListener("click", () => selectTab(root, b.dataset.tab!)));
+/**
+ * Each tab of `root` shows its panel when pressed. On the 單字 page of `c` it is kept in the address
+ * (?d=), so that coming back to the page from a word opens it again.
+ */
+function setupTabs(root: HTMLElement, c?: string) {
+  root.querySelectorAll<HTMLElement>("[data-tab]").forEach((b) =>
+    b.addEventListener("click", () => {
+      selectTab(root, b.dataset.tab!);
+      if (c === undefined) return;
+      history.replaceState(history.state, "", `${charHref(c)}?d=${b.dataset.tab}`);
+      viewShown();
+    }),
+  );
 }
 
 /**
  * The 單字 page: the readings of `c` grouped across dialects (site/char-groups.ts), a tab for all
- * dialects and one for each; `prefer`: the dialect whose tab opens first (else 全部).
+ * dialects and one for each; `prefer`: the dialect whose tab opens first (else, or -1, 全部).
  */
 export function charPageHtml(chars: SiteChars, corr: CorrespondenceData, c: string, prefer?: number): { html: string; ready: (root: HTMLElement) => void } {
   const rows = readingsOf(chars, c);
@@ -1175,7 +1181,7 @@ export function charPageHtml(chars: SiteChars, corr: CorrespondenceData, c: stri
       ${usageHtml(c)}
       <p class="status"><a href="${BASE}?q=${encodeURIComponent(c)}">搜尋含「${esc(c)}」的詞</a></p>
     </article>`;
-  return { html, ready: (root) => setupTabs(root.querySelector<HTMLElement>("article.charpage")!) };
+  return { html, ready: (root) => setupTabs(root.querySelector<HTMLElement>("article.charpage")!, c) };
 }
 
 const CARD_GROUPS = 3;
