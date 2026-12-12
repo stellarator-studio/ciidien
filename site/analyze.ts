@@ -336,8 +336,8 @@ export interface WordContext {
 
 /**
  * The one word meant by homographs, as far as can be told: one `own` says is the sentence's own (an
- * example of 落「幢」 is about that one); of those read in the dialect (`reads`; of all when none is) the
- * first of the `rules` that fits; then a certified one before others, the lowest level first, the site's
+ * example of 落「幢」 is about that one); of those read in the dialect (`reads`; of all when none is), the
+ * sentence's own when there are several (打胎 墮胎 and 稻麥含苞), the first of the `rules` that fits; then a certified one before others, the lowest level first, the site's
  * own words last, earlier hanzi after the present ones.
  */
 export function pickHomograph(
@@ -353,7 +353,8 @@ export function pickHomograph(
   };
   const pool = first(words, own);
   const read = first(pool, reads);
-  if (read.length > 1 && !read.some((w) => own(w.id))) {
+  // The rules: among words of other concepts, or among those of the example's own (打胎 墮胎 and 稻麥含苞).
+  if (read.length > 1 && read.filter((w) => own(w.id)).length !== 1) {
     const fits = (r: HomographRule) => (!r.before || r.before.test(at.before)) && (!r.after || r.after.test(at.after)) && (!r.translation || r.translation.test(at.translation));
     for (const r of rules) {
       const w = read.find((x) => x.id === r.id);

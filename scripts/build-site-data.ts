@@ -78,6 +78,7 @@ import type {
   RelatedWord,
   SourceAsIs,
   SiteHomograph,
+  SiteHomographRow,
   HomographRow,
   SiteIndex,
   Snapshot,
@@ -525,13 +526,35 @@ for (const hid of [...new Set(glossOverrides.map((r) => r.id).filter(Boolean))].
   if ([...ids.values()].includes(hid) || words.some((w) => w[0] === hid)) throw new Error(`gloss-overrides.tsv: id ${hid} is not free`);
   const dOf = (r: Record<string, string>) => dIdx.get(r.dialect as DialectId)!;
   const ds = rows.map(dOf).sort((a, b) => a - b);
+  // The reading: the row's, else the entry's (of the form written so: the dialect's own, else a local variety's, 牌 of 卓蘭).
+  const entryOf = (r: Record<string, string>) => concepts[ci]!.entries.find((e) => e.dialect === r.dialect);
+  const pinyinOf = (r: Record<string, string>) => {
+    const e = entryOf(r);
+    const f = e?.forms.find((x) => x.hanzi === r.hanzi && !x.variety) ?? e?.forms.find((x) => x.hanzi === r.hanzi);
+    if (!e || !f) throw new Error(`gloss-overrides.tsv: no ${r.hanzi} in ${r.dialect} ${r.level}:${r.code}`);
+    return r.pinyin || f.pinyin;
+  };
+  // Its examples: their numbers in the entry (0 = the first), each there.
+  const examplesOf = (r: Record<string, string>) => {
+    const ns = (r.examples ?? "").split(",").filter(Boolean).map(Number);
+    const n = entryOf(r)!.examples.length;
+    for (const x of ns) if (!(Number.isInteger(x) && x >= 0 && x < n)) throw new Error(`gloss-overrides.tsv: ${hid} ${r.dialect} has no example ${x} (${n})`);
+    return ns;
+  };
   // The dialects whose rows say the list's word too.
   const mainDs = new Set(glossOverrides.filter((r) => !r.id && Number(r.level) === Number(r0.level) && r.code === r0.code && r.hanzi === r0.hanzi).map(dOf));
   const keep = (d: number) => mainDs.has(d) || !ds.includes(d);
   main[3] = main[3].filter(([d]) => keep(d));
   main[5] = main[5].filter(keep);
-  words.push([hid, r0.hanzi!, ci, rows.map((r): [number, string] => [dOf(r), r.pinyin!]).sort((a, b) => a[0] - b[0]), [], ds]);
-  siteHomographs.push([hid, rows.map((r): [number, string, string] => [dOf(r), r.pinyin!, r.gloss!])]);
+  if (rows.some((r) => r.hanzi !== r0.hanzi)) throw new Error(`gloss-overrides.tsv: ${hid} is written two ways`);
+  words.push([hid, r0.hanzi!, ci, rows.map((r): [number, string] => [dOf(r), pinyinOf(r)]).sort((a, b) => a[0] - b[0]), [], ds]);
+  siteHomographs.push([
+    hid,
+    rows.map((r): SiteHomographRow => {
+      const pos = (r.pos ?? "").split("/").filter(Boolean);
+      return pos.length ? [dOf(r), r.pinyin ?? "", r.gloss!, examplesOf(r), pos] : [dOf(r), r.pinyin ?? "", r.gloss!, examplesOf(r)];
+    }),
+  ]);
 }
 const wordById = new Map(words.map((w) => [w[0], w]));
 const wordIds = new Set(wordById.keys());
