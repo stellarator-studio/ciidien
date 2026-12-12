@@ -5,7 +5,7 @@
  * query is in the text, marked.
  */
 import { analyze, pickHomograph, type WordToken } from "./analyze.ts";
-import { dialectId, extraWords, homographRules, inConcept, lexiconFor, relatedWords, wordsById } from "./data.ts";
+import { dialectId, extraWords, homographOfExample, homographRows, homographRules, inConcept, lexiconFor, relatedWords, wordsById } from "./data.ts";
 import { dialectsOfBits, matchRanges, type ExampleHit } from "./example-search.ts";
 import type { SiteExample } from "../src/site-data.ts";
 import { esc, exampleItem, wordHref } from "./html.ts";
@@ -49,7 +49,10 @@ export const markedText = (text: string, marks: [number, number][]) => marked(te
 function linkedWord(t: WordToken, d: number | undefined, ci: number | undefined, text: string, translation = ""): number | undefined {
   const words = t.words.filter((w) => wordsById.has(w.id) || extraWords.has(w.id) || relatedWords.has(w.id));
   if (words.length < 2) return words[0]?.id;
-  const own = (id: number) => ci !== undefined && wordsById.has(id) && inConcept(wordsById.get(id)!, ci);
+  // An example of a homograph of the site's, of the concept: that word; another example of it: not one of them.
+  const mine = ci === undefined ? undefined : homographOfExample(ci, text, translation);
+  if (mine !== undefined && words.some((w) => w.id === mine)) return mine;
+  const own = (id: number) => ci !== undefined && wordsById.has(id) && inConcept(wordsById.get(id)!, ci) && !homographRows(id, ci);
   const reads = (id: number) => d !== undefined && !!wordsById.get(id)?.[3].some(([x]) => x === d);
   return pickHomograph(words, own, reads, homographRules().get(t.text), { before: text.slice(0, t.start), after: text.slice(t.end), translation })?.id;
 }

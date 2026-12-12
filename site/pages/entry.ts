@@ -36,6 +36,8 @@ import {
   wordsByHanzi,
   wordsById,
   entriesFor,
+  homographGloss,
+  homographRows,
 } from "../data.ts";
 import { matchRanges } from "../example-search.ts";
 import { examplesHtml, examplesUsing, type ExampleRow, type ExampleUse } from "../examples.ts";
@@ -777,7 +779,8 @@ export async function renderEntry(id: number, at?: number) {
   };
   // By meaning where a dialect says its concepts with different words (site/meanings.ts), the
   // concepts where the word is another wording among them.
-  const conceptGloss = (ci: number) => idx.concepts[ci]![3];
+  // A homograph of the site's there (its own, or one folded into the word): its meaning.
+  const conceptGloss = (ci: number) => (homographRows(w[0], ci) ? homographGloss(w, ci) : idx.concepts[ci]![3]);
   const detailsOf = new Map([...cis.map((ci, k) => [ci, details[k]!] as const), ...also.map((ci, i) => [ci, alsoDetails[i]!] as const)]);
   const split = wordsDiffer(byMeaning(cis, conceptGloss).map((g) => g.flatMap((ci) => detailsOf.get(ci)!)));
   const meaningGroup = (g: number[]) => {

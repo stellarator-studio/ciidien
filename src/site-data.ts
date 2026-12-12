@@ -99,9 +99,12 @@ export type SourceAsIs = [number, string, [number, string, string][]];
 /**
  * A homograph of the site's (data/mapping/gloss-overrides.tsv rows with an ID: 槓 of 「兩槓𣛮」, 材 of 1 立方英呎, 打胎 稻麥含苞), a
  * word of its concept (IndexWord, its gloss in SiteIndex.mentionGlosses) with the same code as the list's word written the
- * same, another meaning: [id, rows], what its page says instead of the concept's entries (site/data.ts entriesFor).
+ * same, another meaning: [id, rows, its concept, the word it is folded into?], what its page says instead of the concept's
+ * entries (site/data.ts entriesFor), its examples [text, translation][] (site/examples.ts linkedWord: the word there links to
+ * it). Folded into a word of another concept that means the same (data/mapping/same-word.tsv: 見人 不管什麼人 of 2-11-54 into
+ * 饒平 2-12-34's), that word's page says it for the concept.
  */
-export type SiteHomograph = [number, SiteHomographRow[]];
+export type SiteHomograph = [number, SiteHomographRow[], number, number | undefined, [string, string][]];
 
 /**
  * A dialect of a homograph of the site's: [dialect index, pinyin ("" = the entry's), gloss, its examples (their numbers in the

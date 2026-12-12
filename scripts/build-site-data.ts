@@ -231,6 +231,11 @@ const splitGlossOnce = (gloss: string, wordings: string[]) => getOr(splitCache, 
 const glossOfEntry = (e: Entry) => overridesOf(e)[0]?.gloss || e.gloss;
 /** A form's reading, as the site has it (gloss-overrides.tsv: the reading of the glosses kept). */
 const pinyinOfForm = (e: Entry, f: Form) => overridesOf(e).find((r) => r.pinyin && r.hanzi === f.hanzi)?.pinyin || f.pinyin;
+/** An entry's parts of speech, as the site has them (gloss-overrides.tsv: those of the meaning kept, where its homographs took the others). */
+const posOfEntry = (e: Entry) => {
+  const pos = (overridesOf(e).find((r) => r.pos)?.pos ?? "").split("、").filter(Boolean);
+  return pos.length ? pos : e.pos;
+};
 
 /** An entry's gloss apart from the examples quoted in it. */
 const glossParts = (e: Entry) => splitGlossOnce(glossOfEntry(e), e.forms.map((f) => f.hanzi));
@@ -335,8 +340,8 @@ function variantsOf(e: Entry, v: number): Form[] {
 concepts.forEach((c, ci) => {
   const first = c.entries[0]!;
   // Parts of speech: one list when the dialects agree (all but a few concepts), else one per dialect.
-  const posOf = (e: Entry | undefined) => (e?.pos ?? []).map((p) => posIdx.get(p)!);
-  const pos = c.entries.every((e) => e.pos.join() === first.pos.join())
+  const posOf = (e: Entry | undefined) => (e ? posOfEntry(e) : []).map((p) => posIdx.get(p)!);
+  const pos = c.entries.every((e) => posOfEntry(e).join() === posOfEntry(first).join())
     ? posOf(first)
     : DIALECTS.map((d) => posOf(c.entries.find((e) => e.dialect === d.id)));
   indexConcepts.push([c.level, c.code, catIdx.get(first.category) ?? -1, glossParts(first).meaning, pos]);
@@ -421,7 +426,7 @@ concepts.forEach((c, ci) => {
       e.forms.map((f) => [f.hanzi, pinyinOfForm(e, f), f.variety ?? "", f.variantOf ? 2 : f.synonym ? 1 : 0]),
       glossOfEntry(e),
       placedExamples(e),
-      e.pos,
+      posOfEntry(e),
       e.note,
       [e.raw.headword, e.raw.pinyin],
     ];
@@ -474,58 +479,6 @@ for (const [key, ys] of yearsOf) {
   );
 }
 
-// Fold words into the certified word they equal (data/mapping/same-word.tsv): other wordings
-// (also in, field 7) and certified headwords of another concept (also headword in, field 8), a
-// local variety's headword included (with no headword dialects).
-const varietyCertified = new Set(varietyRows.filter((r) => r[5]).map((r) => r[3]));
-const byId = new Map(words.map((w) => [w[0], w]));
-const finalTarget = (id: number): number => {
-  const seen = new Set<number>();
-  while (sameWord.has(id)) {
-    if (seen.has(id)) throw new Error(`same-word.tsv: cycle at ${id}`);
-    seen.add(id);
-    id = sameWord.get(id)!;
-  }
-  return id;
-};
-for (const from of sameWord.keys()) {
-  const to = finalTarget(from);
-  const src = byId.get(from);
-  const dst = byId.get(to);
-  if (!src || !dst) throw new Error(`same-word.tsv: unknown id ${src ? to : from}`);
-  if (!dst[5].length || src[1] !== dst[1]) throw new Error(`same-word.tsv: ${from} ${src[1]} → ${to} ${dst[1]} must be the same hanzi, into a certified headword`);
-  for (const r of src[3]) if (!dst[3].some(([d, p]) => d === r[0] && p === r[1])) dst[3].push(r);
-  for (const a of src[4]) if (!dst[4].some(([d, h]) => d === a[0] && h === a[1])) dst[4].push(a);
-  dst[6] ??= [];
-  dst[7] ??= [];
-  // Main reading of each headword dialect there: the first of the dialect in the word's own readings.
-  const main = src[5].flatMap((d) => src[3].filter(([x]) => x === d).slice(0, 1));
-  if (src[5].length || varietyCertified.has(from)) (dst[8] ??= []).push([src[2], src[5], src[6] ?? [], main]);
-  else dst[7].push(src[2]);
-  aliases.push([from, to]);
-}
-words.splice(0, words.length, ...words.filter((w) => !sameWord.has(w[0])));
-for (const r of varietyRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
-for (const r of synonymRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
-for (const r of variantRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
-for (const w of words) if (w[7]?.length === 0 && !w[8]) w.length = w[6]?.length ? 7 : 6;
-for (const list of errata.values()) for (const e of list) if (e[9]) e[9] = finalTarget(e[9]);
-
-// Word lists of the earlier years. Each entry links to the word of the latest year it continues as:
-// its own hanzi there when the latest concept still has it (as headword or other wording), else
-// that entry's headword.
-const latestOf = new Map<Entry, Entry>();
-/** an earlier entry that was split: the one it goes on as first; only what was split off when that is gone */
-const offshootOf = new Map<Entry, Entry>();
-for (const [e, steps] of history) {
-  const off: boolean[] = [];
-  steps.forEach((s, i) => {
-    off[i] = !!s.offshoot || (s.parent >= 0 && off[s.parent]!);
-    (off[i] ? offshootOf : latestOf).set(s.entry, e);
-  });
-}
-for (const [x, e] of offshootOf) if (!latestOf.has(x)) latestOf.set(x, e);
-const conceptOfEntry = new Map(concepts.flatMap((c, ci) => c.entries.map((e) => [e, { c, ci }] as const)));
 // The site's homographs (gloss-overrides.tsv rows with an ID): words of the concept, after the list's word
 // written the same, which keeps the dialects it has rows for or none at all (槓 of 詔安 is 「兩槓𣛮」's only).
 const siteHomographs: SiteHomograph[] = [];
@@ -563,11 +516,69 @@ for (const hid of [...new Set(glossOverrides.map((r) => r.id).filter(Boolean))].
   siteHomographs.push([
     hid,
     rows.map((r): SiteHomographRow => {
-      const pos = (r.pos ?? "").split("/").filter(Boolean);
+      const pos = (r.pos ?? "").split("、").filter(Boolean);
       return pos.length ? [dOf(r), r.pinyin ?? "", r.gloss!, examplesOf(r), pos] : [dOf(r), r.pinyin ?? "", r.gloss!, examplesOf(r)];
     }),
+    ci,
+    undefined,
+    rows.flatMap((r) => examplesOf(r).map((n): [string, string] => [entryOf(r)!.examples[n]!.text, entryOf(r)!.examples[n]!.translation])),
   ]);
 }
+
+// Fold words into the certified word they equal (data/mapping/same-word.tsv): other wordings
+// (also in, field 7) and certified headwords of another concept (also headword in, field 8), a
+// local variety's headword included (with no headword dialects).
+const varietyCertified = new Set(varietyRows.filter((r) => r[5]).map((r) => r[3]));
+const byId = new Map(words.map((w) => [w[0], w]));
+const finalTarget = (id: number): number => {
+  const seen = new Set<number>();
+  while (sameWord.has(id)) {
+    if (seen.has(id)) throw new Error(`same-word.tsv: cycle at ${id}`);
+    seen.add(id);
+    id = sameWord.get(id)!;
+  }
+  return id;
+};
+for (const from of sameWord.keys()) {
+  const to = finalTarget(from);
+  const src = byId.get(from);
+  const dst = byId.get(to);
+  if (!src || !dst) throw new Error(`same-word.tsv: unknown id ${src ? to : from}`);
+  if (!dst[5].length || src[1] !== dst[1]) throw new Error(`same-word.tsv: ${from} ${src[1]} → ${to} ${dst[1]} must be the same hanzi, into a certified headword`);
+  for (const r of src[3]) if (!dst[3].some(([d, p]) => d === r[0] && p === r[1])) dst[3].push(r);
+  for (const a of src[4]) if (!dst[4].some(([d, h]) => d === a[0] && h === a[1])) dst[4].push(a);
+  dst[6] ??= [];
+  dst[7] ??= [];
+  // Main reading of each headword dialect there: the first of the dialect in the word's own readings.
+  const main = src[5].flatMap((d) => src[3].filter(([x]) => x === d).slice(0, 1));
+  if (src[5].length || varietyCertified.has(from)) (dst[8] ??= []).push([src[2], src[5], src[6] ?? [], main]);
+  else dst[7].push(src[2]);
+  aliases.push([from, to]);
+}
+words.splice(0, words.length, ...words.filter((w) => !sameWord.has(w[0])));
+for (const r of varietyRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
+for (const r of synonymRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
+for (const r of variantRows) if (sameWord.has(r[3])) r[3] = finalTarget(r[3]);
+for (const w of words) if (w[7]?.length === 0 && !w[8]) w.length = w[6]?.length ? 7 : 6;
+for (const list of errata.values()) for (const e of list) if (e[9]) e[9] = finalTarget(e[9]);
+// A homograph folded into a word of another concept (同形同義: 見人 不管什麼人 of 2-11-54 into 饒平 2-12-34's): shown on that word's page.
+for (const h of siteHomographs) if (sameWord.has(h[0])) h[3] = finalTarget(h[0]);
+
+// Word lists of the earlier years. Each entry links to the word of the latest year it continues as:
+// its own hanzi there when the latest concept still has it (as headword or other wording), else
+// that entry's headword.
+const latestOf = new Map<Entry, Entry>();
+/** an earlier entry that was split: the one it goes on as first; only what was split off when that is gone */
+const offshootOf = new Map<Entry, Entry>();
+for (const [e, steps] of history) {
+  const off: boolean[] = [];
+  steps.forEach((s, i) => {
+    off[i] = !!s.offshoot || (s.parent >= 0 && off[s.parent]!);
+    (off[i] ? offshootOf : latestOf).set(s.entry, e);
+  });
+}
+for (const [x, e] of offshootOf) if (!latestOf.has(x)) latestOf.set(x, e);
+const conceptOfEntry = new Map(concepts.flatMap((c, ci) => c.entries.map((e) => [e, { c, ci }] as const)));
 const wordById = new Map(words.map((w) => [w[0], w]));
 const wordIds = new Set(wordById.keys());
 const latestWord = (e: Entry, hanzi: string): number => {
@@ -658,6 +669,8 @@ const mentionGlosses = words.flatMap((w): [number, string][] => {
   const text = concepts[w[2]]!.entries.map((e) => mentionGloss(e.gloss, headHanzi(e), w[1])).find(Boolean);
   return text ? [[w[0], text]] : [];
 });
+// Those folded into a word of another concept: theirs too, for that word's row of the concept (site/data.ts homographGloss).
+for (const [id, rows, , into] of siteHomographs) if (into) mentionGlosses.push([id, splitGlossOnce(rows[0]![2], [wordById.get(into)![1]]).meaning]);
 
 // What 備註 say of single hanzi, and of which words: the entry's wordings with all the hanzi named.
 const notesOfHanzi = new Map<string, SiteHanziNote>();
