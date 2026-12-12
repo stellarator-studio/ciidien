@@ -1757,6 +1757,28 @@ a.fh {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* An entry the site splits into homographs (打胎: 墮胎；稻麥含苞): its meanings under the headword, numbered, each with
+   its examples; the number links to that meaning's word. */
+.wordlist .senses {
+  grid-column: 2;
+}
+.wordlist .sense + .sense {
+  margin-top: 0.3rem;
+}
+.wordlist .sn {
+  display: inline-block;
+  min-width: 1.15rem;
+  margin-right: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  line-height: 1.15rem;
+  text-align: center;
+  text-decoration: none;
+}
+.wordlist .sense .gl .fp {
+  margin-right: 0.4rem;
+}
 /* The headword with its reading as ruby: on paper only (a trial). */
 .wordlist .hw-ruby {
   display: none;
@@ -1778,16 +1800,6 @@ a.fh {
 }
 .wordlist .rel-words .badge {
   margin-right: 0.3rem;
-}
-/* 學習 by examples using the entries: how many, before the gloss. */
-.wordlist .gl .used {
-  display: inline-block;
-  margin-right: 0.45rem;
-  padding: 0 0.4rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  font-size: 0.75rem;
-  line-height: 1.4;
 }
 /* 詞表, 學習: the levels at the left, the tools at the right (學習's 排列, 列印), of one height. */
 .lv-bar {
@@ -4533,17 +4545,16 @@ button.check.cool {
   .wordlist li:has(> .gn) > .lex {
     grid-row: 4;
   }
+  .wordlist .senses {
+    grid-row: 2;
+    padding: 1mm 2mm 0 0;
+  }
+  .wordlist .senses .gl {
+    white-space: normal;
+    font-size: 9pt;
+  }
   .wordlist .hw {
     font-size: 11pt;
-  }
-  .wordlist .gl .used {
-    margin-right: 0;
-    padding: 0;
-    border: 0;
-    font-size: 7.5pt;
-  }
-  .wordlist .gl .used::after {
-    content: "・";
   }
   /* Examples: under the card, a thin green rule at their left, a dashed line between two. */
   .wordlist .list-ex {
