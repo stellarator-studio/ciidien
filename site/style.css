@@ -4317,6 +4317,10 @@ button.check.cool {
 .print-note {
   display: none;
 }
+.print-toc,
+.sheets {
+  display: none;
+}
 
 /* A sheet: A4, the page's title at its top left (site/pages/lists.ts sheetTitle), the site at the
    right, its number and the count of sheets under it. */
@@ -4438,6 +4442,69 @@ button.check.cool {
     color: var(--muted);
     font-size: 7.5pt;
   }
+  /* The sheets 列印 laid out (site/paginate.ts), in place of the categories: each part of a category its two columns
+     side by side, a rule between them. */
+  .paged > details.fold-card {
+    display: none !important;
+  }
+  .sheets {
+    display: block;
+  }
+  .sheet {
+    break-after: page;
+  }
+  .sheet:last-child {
+    break-after: auto;
+  }
+  .seg-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 7mm;
+    align-items: start;
+    background: linear-gradient(var(--line), var(--line)) center / 0.5pt 100% no-repeat;
+  }
+  .seg-cols > .wordlist {
+    margin: 0;
+  }
+  /* 目錄 (site/pages/lists.ts printToc): the categories in two columns, each with its sheet at the right. */
+  .print-toc {
+    display: block;
+    margin: 0 0 6mm;
+    break-inside: avoid;
+  }
+  .print-toc h2 {
+    margin: 0 0 2mm;
+    padding-bottom: 1mm;
+    border-bottom: 0.5pt solid var(--accent);
+    color: var(--accent);
+    font-size: 11pt;
+  }
+  .print-toc ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    column-count: 2;
+    column-gap: 7mm;
+    font-size: 8.5pt;
+  }
+  .print-toc a {
+    display: flex;
+    gap: 2mm;
+    align-items: baseline;
+    padding: 0.6mm 0;
+    border-bottom: 0.3pt dotted var(--line);
+    color: inherit;
+    text-decoration: none;
+    break-inside: avoid;
+  }
+  .print-toc .toc-name {
+    flex: 1;
+  }
+  .print-toc .toc-page {
+    min-width: 2em;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
   .fold-card {
     margin: 0 0 1rem;
     border: 0;
@@ -4493,6 +4560,13 @@ button.check.cool {
      balancing the two: Chrome balanced pages of columns again and again, minutes for 高級 (its 712 entries of 10). */
   .fold-card > .wordlist:has(> li:nth-child(30)) {
     column-fill: auto;
+  }
+  /* Safari printed those in one column, the right one empty (2026-12-13): balanced there as before. Safari (WebKit)
+     alone knows the -apple-system-body font. */
+  @supports (font: -apple-system-body) {
+    .fold-card > .wordlist:has(> li:nth-child(30)) {
+      column-fill: balance;
+    }
   }
   /* An entry: its code, headword and gloss on a tinted card; the examples under it, without.
      Under it a hair of padding, the rest of the space a margin: with the margin alone, Chrome balancing the columns
@@ -4588,13 +4662,24 @@ button.check.cool {
     display: flex;
     align-items: baseline;
   }
+  /* Each part of speech a chip of its own: outlined, apart from the gloss and from the solid 「詞義」. */
   .wordlist .gl .ps {
-    display: block;
+    display: flex;
+    gap: 0.8mm;
     flex-shrink: 0;
     margin-left: auto;
     padding-left: 2mm;
-    font-size: 7.5pt;
     white-space: nowrap;
+  }
+  .wordlist .gl .ps > span {
+    padding: 0 1mm;
+    border: 0.5pt solid var(--p-rule);
+    border-radius: 1mm;
+    background: #fff;
+    color: var(--accent);
+    font-size: 6.5pt;
+    font-weight: 600;
+    line-height: 1.45;
   }
   .wordlist .gl .rel-words + .ps {
     margin-left: 0;
