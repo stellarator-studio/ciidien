@@ -63,8 +63,14 @@ function quotesAt(s: string): { examples: [string, string][]; length: number } |
  * Gloss phrases that introduce another wording with the same meaning. Excluded on
  * purpose: 又如「詐睡」為裝睡 (other words), 又「頓空仔」即鑿洞 / 亦可用「㸐人」表示…
  * (other meanings), 亦有說「春天面時時變」 (variant of a quoted saying), 亦叫「一掖」 (a usage).
+ * 同「…」 counts only starting a sentence or clause (。同「攞攞合合」), not in 不同於「挲草」.
  */
-const SAME_MEANING = /(?:亦可說|也可以說|也可說|亦可作|亦可做|也可做|又寫作|也寫做|也叫做|也可稱為|又稱為|也稱|又作|亦作|也有說|也有人用|亦有|另言|[同近]義詞[如為有]|另(?=「[^「」]+」亦同義))\s*「/g;
+const SAME_MEANING = /(?:亦可說|也可以說|也可說|亦可作|亦可做|也可做|又寫作|也寫做|也叫做|也可稱為|又稱為|也稱|又作|亦作|也有說|也有人用|亦有|另言|[同近]義詞[如為有]|另(?=「[^「」]+」亦同義)|義同|(?<=[。；，]\s*)同|基本上和)\s*「/g;
+
+/**
+ * Quoted after 同 but Mandarin, not a wording of the headword: 同「殺雞取卵」 (放火燒屋攔老鼠).
+ */
+const NOT_WORDINGS = new Set(["殺雞取卵"]);
 
 /**
  * 另言「…」 names a wording of the same meaning only when nothing follows but the end of the
@@ -96,6 +102,7 @@ export function glossMentions(gloss: string): string[] {
     if (!quotes) continue;
     if (m[0].startsWith("另言") && !SAME_AFTER_LINGYAN.test(tail.slice(quotes[0].length))) continue;
     for (const q of quotes[0].matchAll(/「([^」]+)」/g)) {
+      if (NOT_WORDINGS.has(q[1]!)) continue;
       for (const part of q[1]!.split("、")) {
         for (const w of expandAlternatives(part.trim())) if (hanziLength(w) > 0 && !out.includes(w)) out.push(w);
       }
@@ -109,7 +116,7 @@ export function glossMentions(gloss: string): string[] {
  * (「；形容梯田亦可說「高低碫」、「高低巖」」, 「。亦可說「甘甘」，強調甘的滋味」). 反義詞 after them are the headword's.
  */
 const MENTION = new RegExp(
-  `([。，；！？])\\s*(?:因而)?([^「」。，；！？]*?)${SAME_MEANING.source}[^「」]+」(?:\\s*[、或]\\s*「[^「」]+」)*(?:一說|來稱呼|，?意[思義]相同|亦同義)?(?:，(?!反義詞)([^「」。；]+))?(?=[。；]|，反義詞|$)`,
+  `([。，；！？])\\s*(?:因而)?([^「」。，；！？]*?)${SAME_MEANING.source}[^「」]+」(?:\\s*[、或]\\s*「[^「」]+」)*(?:一說|來稱呼|，?意[思義]相同|亦同義|(?:和[^「」。，；！？]*)?是相同意思)?(?:，(?!反義詞)([^「」。；]+))?(?=[。；]|，反義詞|$)`,
   "g",
 );
 
@@ -123,7 +130,7 @@ const closed = (stop: string, atEnd: boolean) => (/[！？]/.test(stop) || (atEn
 const withoutMentions = (gloss: string, head = "") =>
   gloss
     .replace(MENTION, (part: string, stop: string, _before: string, _after: string | undefined, at: number) =>
-      glossMentions(part).includes(head) ? part : closed(stop, at + part.length >= gloss.length),
+      glossMentions(part).includes(head) || !glossMentions(part).length ? part : closed(stop, at + part.length >= gloss.length),
     )
     .replace(/(?<=[！？])。/g, "");
 

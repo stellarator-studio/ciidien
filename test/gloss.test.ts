@@ -34,6 +34,10 @@ describe("splitGloss", () => {
     expect(split("跳腳，氣急敗壞的樣子；同義詞有「蹦飆」、「蹦蹦跳」。")).toEqual(["跳腳，氣急敗壞的樣子。"]);
     expect(split("跳腳，氣急敗壞的樣子；近義詞有「蹦飆」。")).toEqual(["跳腳，氣急敗壞的樣子。"]);
     expect(split("形容很生氣的樣子。另「火屎𤊶天」亦同義。")).toEqual(["形容很生氣的樣子。"]);
+    expect(split("混合在一起。同「攞攞合合」。")).toEqual(["混合在一起。"]);
+    expect(split("老是做錯；義同「三做四毋著」。")).toEqual(["老是做錯。"]);
+    expect(split("包得緊緊的、包得密密的。基本上和「包塞塞」和包密密是相同意思。")).toEqual(["包得緊緊的、包得密密的。"]);
+    expect(split("用火燒房子的方式驅趕老鼠，指小題大作，得不償失，同「殺雞取卵」。")).toEqual(["用火燒房子的方式驅趕老鼠，指小題大作，得不償失。", "※同「殺雞取卵」。"]);
     expect(split("沾水使溼；另言「搵溼」即沾溼。")).toEqual(["沾水使溼。", "※另言「搵溼」即沾溼。"]);
   });
 
@@ -145,6 +149,11 @@ describe("glossMentions", () => {
     expect(glossMentions("沾水使溼；另言「搵溼」即沾溼。")).toEqual([]);
     expect(glossMentions("比較起來好多了，同義詞如「還較（過）正」、「還較（過）好」。")).toEqual(["還較正", "還過正", "還較好", "還過好"]);
     expect(glossMentions("形容很生氣的樣子。另「火屎轟天、火屎擘壢著」亦同義。")).toEqual(["火屎轟天", "火屎擘壢著"]);
+    expect(glossMentions("混合在一起。同「攞攞合合」。")).toEqual(["攞攞合合"]);
+    expect(glossMentions("老是做錯；義同「三做四毋著」。")).toEqual(["三做四毋著"]);
+    expect(glossMentions("包得緊緊的、包得密密的。基本上和「包塞塞」是相同意思。")).toEqual(["包塞塞"]);
+    expect(glossMentions("指小題大作，得不償失，同「殺雞取卵」。")).toEqual([]);
+    expect(glossMentions("以腳部除田草，不同於「挲草」，「挲草」表用手除草。")).toEqual([]);
     // Other words or meanings, not the headword's synonyms.
     expect(glossMentions("裝死；又如「詐睡」為裝睡")).toEqual([]);
     expect(glossMentions("鑿井。又「頓空仔」即鑿洞。")).toEqual([]);
