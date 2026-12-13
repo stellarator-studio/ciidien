@@ -48,6 +48,14 @@ const exampleHomograph = new Map<string, number>();
 /** The site's homograph an example of concept `ci` is of (打胎 稻麥含苞 of 4-1-54), by its text or else its translation. */
 export const homographOfExample = (ci: number, text: string, translation = "") =>
   exampleHomograph.get(`${ci}|${text}`) ?? (translation ? exampleHomograph.get(`${ci}|\u0001${translation}`) : undefined);
+/** "concept|meaning" → the site's homographs of the concept meaning it, a dialect's written its way (基礎級 3-28 探望: 看, 饒平詔安 䀴) */
+const sameSense = new Map<string, number[]>();
+/** "homograph ID|concept" → its key in sameSense */
+const senseAt = new Map<string, string>();
+/** A homograph's meaning as one with another dialect's: its gloss without the examples it quotes (。如「…」) and the full stop. */
+const senseKey = (gloss: string) => gloss.split(/。(?:如|例)「/)[0]!.replace(/[。\s]+$/, "");
+/** The site's homographs of concept `ci` meaning what homograph `id` there does, written otherwise in other dialects (看 探望: 饒平詔安 䀴 探望). */
+export const senseSiblings = (id: number, ci: number): number[] => (sameSense.get(senseAt.get(`${id}|${ci}`) ?? "") ?? []).filter((x) => x !== id);
 /** The hanzi of a word of any kind (the lists', the site's, a related one). */
 export const hanziOfId = (id: number) => wordsById.get(id)?.[1] ?? extraWords.get(id)?.[1] ?? relatedWords.get(id);
 /** "concept index|hanzi" → certified word of another concept that an other wording was folded into */
@@ -143,11 +151,16 @@ export function entriesFor(w: IndexWord, ci: number, detail: DetailEntry[]): Det
         return taken.size ? withExamples(e, (_, i) => !taken.has(i)) : e;
       });
   }
+  // With the dialects of the homographs meaning the same, written otherwise (饒平詔安 䀴 on 看 探望's page).
+  const all = [
+    ...rows.map((r) => [r, w[1]] as const),
+    ...senseSiblings(w[0], ci).flatMap((s) => (homographRows(s, ci) ?? []).filter(([d]) => !rows.some(([x]) => x === d)).map((r) => [r, wordsById.get(s)![1]] as const)),
+  ];
   return detail.flatMap((e): DetailEntry[] => {
-    const r = rows.find(([d]) => d === e[0]);
+    const [r, hanzi] = all.find(([[d]]) => d === e[0]) ?? [];
     if (!r) return [];
     const x = withExamples(e, (_, i) => r[3].includes(i));
-    if (r[1]) x[1] = e[1].map((f) => (f[0] === w[1] ? [f[0], r[1], f[2], f[3]] : f));
+    if (r[1]) x[1] = e[1].map((f) => (f[0] === hanzi ? [f[0], r[1], f[2], f[3]] : f));
     x[2] = r[2];
     if (r[4]) x[4] = r[4];
     x[8] = e[8] ?? e[2];
@@ -209,6 +222,12 @@ export function useIndex(index: SiteIndex) {
     }
     homographAt.set(`${into ?? id}|${ci}`, rows);
     homographIdAt.set(`${into ?? id}|${ci}`, id);
+    // (not folded into another word: null in index.json)
+    if ((into ?? null) === null && rows[0]) {
+      const k = `${ci}|${senseKey(rows[0][2])}`;
+      senseAt.set(`${id}|${ci}`, k);
+      pushTo(sameSense, k, id);
+    }
   }
   for (const [ci, d, text] of idx.conceptNotes ?? []) conceptNotes.set(`${ci}|${d}`, text.split("\n"));
   for (const [ci, d, id] of idx.related ?? []) {
@@ -339,7 +358,11 @@ export function posIn(ci: number, d: number, w?: IndexWord): string[] {
 export const dialectsOf = (w: IndexWord) => [...new Set([...w[5], ...w[3].map(([d]) => d), ...(w[6] ?? [])])].sort((a, b) => a - b);
 
 /** Word of one of the concepts written with `hanzi`, or the certified word it was folded into. */
-export function conceptWord(cis: number[], hanzi: string): IndexWord | undefined {
+export function conceptWord(cis: number[], hanzi: string, of?: number): IndexWord | undefined {
+  // On a homograph's page, another dialect's homograph of the same meaning (饒平 䀴 探望 on 看 探望's).
+  if (of !== undefined)
+    for (const ci of cis)
+      for (const s of senseSiblings(of, ci)) if (wordsById.get(s)?.[1] === hanzi) return wordsById.get(s);
   for (const ci of cis) {
     const x = (wordsByConcept.get(ci) ?? []).find((y) => y[1] === hanzi) ?? foldedInto.get(`${ci}|${hanzi}`);
     if (x) return x;
