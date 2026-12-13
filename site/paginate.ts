@@ -72,15 +72,19 @@ async function measure(root: HTMLElement, cards: HTMLElement[]): Promise<Measure
     const doc = frame.contentDocument!;
     const html = document.documentElement;
     doc.open();
+    // Each category's entries in one column of a sheet's column's width, to measure one by one: so from the start,
+    // as CSS columns (style.css) took most of the time laying them out, balancing them again and again.
+    const oneColumn = `.fold-card > .wordlist { column-count: auto !important; width: calc((100% - ${GAP}px) / 2); }`;
     doc.write(
-      `<!DOCTYPE html><html class="${html.className}" lang="${html.lang}"><head><base href="${document.baseURI}"><style>${paperCss()}</style></head><body><main id="app">${root.innerHTML}</main></body></html>`,
+      `<!DOCTYPE html><html class="${html.className}" lang="${html.lang}"><head><base href="${document.baseURI}"><style>${paperCss()}</style><style>${oneColumn}</style></head><body></body></html>`,
     );
     doc.close();
+    // The site's fonts (style.css @font-face) loaded before the page is put in: each that came in later had the whole
+    // frame laid out again, seconds each.
+    await Promise.all([...doc.fonts].map((f) => f.load().catch(() => undefined)));
+    doc.body.innerHTML = `<main id="app">${root.innerHTML}</main>`;
     await doc.fonts.ready;
     const copies = cards.map((c) => doc.getElementById(c.id)!);
-    const width = copies[0]!.getBoundingClientRect().width;
-    const col = (width - GAP) / 2;
-    doc.head.insertAdjacentHTML("beforeend", `<style>.fold-card > .wordlist { column-count: auto !important; width: ${col}px; }</style>`);
     const y = (x: Element) => x.getBoundingClientRect().top;
     const after = (x: Element) => parseFloat(doc.defaultView!.getComputedStyle(x).marginBottom) || 0;
     // The 目錄's rows over sheets, as the browser breaks them (a row not split).
