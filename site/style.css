@@ -4574,7 +4574,8 @@ button.check.cool {
   .wordlist li {
     position: relative;
     isolation: isolate;
-    grid-template-columns: 3.2rem minmax(0, 1fr);
+    /* Room for the longest code, 「10-501」, on one line: at 3.2rem it broke after the hyphen. */
+    grid-template-columns: 3.7rem minmax(0, 1fr);
     column-gap: 0.4rem;
     margin-bottom: 1.95mm;
     padding: 0 0 0.05mm;
@@ -4598,6 +4599,11 @@ button.check.cool {
     padding: 1.6mm 0 0 2mm;
     font-size: 7.5pt;
     color: var(--accent);
+    white-space: nowrap;
+  }
+  /* 本站補充 needs no chip on every row on paper: the category's band says it. */
+  .wordlist .badge.lvx {
+    display: none;
   }
   /* The card: the code and the headword; the gloss, its related words and notes under it, before the examples. */
   .wordlist li > .code + div {
