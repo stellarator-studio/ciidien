@@ -881,7 +881,7 @@ button.share svg {
   font-size: 0.95rem;
 }
 
-/* Under the tags: what a word this site adds is. */
+/* A note in grey under a heading (the 音韻 page's). */
 .meta-note {
   margin: 0.35rem 0 0;
   color: var(--muted);

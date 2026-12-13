@@ -601,36 +601,43 @@ function wireUsesSection(hits: ExampleUse[], id: number) {
 }
 
 /**
- * 各腔對照 of a word this site adds with others of the same meaning (extra-words.tsv `same`: 夜市, 夜市仔): a row for each
- * dialect whose examples use one of them (uses.json; offline without it, the dialects the file names), whether it uses
- * this one (no reading: the lists have none) and the others it uses.
+ * 各腔對照 of a word of no list (本站補充, 相關詞), as a word's (renderEntry): a row for each dialect `rows` names, whether it
+ * says this word (no reading: the lists have none) and its other wordings; the 其他說法 column only where a dialect has some.
  */
-async function extraComparisonHtml(id: number, others: number[]): Promise<string> {
-  if (!others.length) return "";
-  const uses = await loadUses().catch(() => undefined);
-  const usedIn = (w: number, d: number) => (uses ? (uses[d]?.get(w) ?? 0) > 0 : !!extraWords.get(w)?.[2].includes(d));
-  const rows = idx.dialects
-    .map((_, d) => {
-      const own = usedIn(id, d);
-      const said = others.filter((w) => usedIn(w, d));
-      if (!own && !said.length) return "";
-      const reading = `<span class="fp none">${own ? "原資料未標音" : "—"}</span>`;
-      return readingRow(d, [reading], said.map((w, i) => `<span class="form">${wordLink(w, extraWords.get(w)![1], "fh")}${i < said.length - 1 ? SEP : ""}</span>`).join(""));
-    })
-    .join("");
-  const cols = `<li class="cols"><span class="dn"></span><span class="rdcol">發音</span><span class="wdcol">其他說法</span></li>`;
-  return rows ? `<section><h2>各腔對照</h2><div class="word-group"><ul class="readings two">${cols}${rows}</ul></div></section>` : "";
+function unlistedComparisonHtml(rows: [d: number, own: boolean, wordings: string][]): string {
+  if (!rows.length) return "";
+  const two = rows.some(([, , w]) => w);
+  const cols = two ? `<li class="cols"><span class="dn"></span><span class="rdcol">發音</span><span class="wdcol">其他說法</span></li>` : "";
+  const lis = rows.map(([d, own, w]) => readingRow(d, [`<span class="fp none">${own ? "原資料未標音" : "—"}</span>`], w)).join("");
+  return `<section><h2>各腔對照</h2><div class="word-group"><ul class="readings${two ? " two" : ""}">${cols}${lis}</ul></div></section>`;
 }
 
 /**
- * The page of a word this site adds (data/mapping/extra-words.tsv): its hanzi, dialects, what the site says of it (in red,
- * as the site's notes on readings), the words of the same meaning, and the examples where the 分析 segmentation finds it,
- * the word marked in them. No readings or gloss: the word lists have none for it.
+ * 各腔對照 rows of a word this site adds: each dialect whose examples use it or the others of the same meaning (extra-words.tsv
+ * `same`: 夜市, 夜市仔; uses.json; offline without it, the dialects the file names), whether it uses this one and the
+ * others it uses.
+ */
+async function extraComparison(id: number, others: number[]): Promise<[number, boolean, string][]> {
+  const uses = await loadUses().catch(() => undefined);
+  const usedIn = (w: number, d: number) => (uses ? (uses[d]?.get(w) ?? 0) > 0 : !!extraWords.get(w)?.[2].includes(d));
+  return idx.dialects.flatMap((_, d): [number, boolean, string][] => {
+    const own = usedIn(id, d);
+    const said = others.filter((w) => usedIn(w, d));
+    if (!own && !said.length) return [];
+    return [[d, own, said.map((w, i) => `<span class="form">${wordLink(w, extraWords.get(w)![1], "fh")}${i < said.length - 1 ? SEP : ""}</span>`).join("")]];
+  });
+}
+
+/**
+ * The page of a word this site adds (data/mapping/extra-words.tsv), laid out as a word's (renderEntry): what it is, what the
+ * site says of it (in red, as the site's notes on readings), the examples where the 分析 segmentation finds it, the word
+ * marked in them, and the dialects using it with the words of the same meaning. No readings or gloss: the word lists have
+ * none for it.
  */
 async function renderExtraEntry([id, hanzi, ds, others = [], note]: ExtraWord, at?: number) {
   const examples = await loadForPage(loadExamples, "例句");
   if (!examples) return;
-  const comparison = await extraComparisonHtml(id, others);
+  const comparison = unlistedComparisonHtml(await extraComparison(id, others));
   const levelOf = (ci: number) => idx.concepts[ci]![0];
   const addr = here();
   const found = await examplesUsing(examples, id, [hanzi], levelOf, undefined, () => here() === addr);
@@ -642,13 +649,14 @@ async function renderExtraEntry([id, hanzi, ds, others = [], note]: ExtraWord, a
     <article class="entry">
       ${entryBar(`w/${id}`, `客語「${hanzi}」`)}
       <header>
-        ${titleHtml(hanzi, `<p class="meta">${levelChip(SUPPLEMENT)}${ds.map((d) => dialectChip(dialectName(d))).join("")}</p>`)}
-        <p class="annot">不在認證詞彙表上，是本站依例句補充的詞：例句用到它，詞表沒有收。原資料沒有它的讀音和詞義。</p>
+        ${titleHtml(hanzi, `<p class="meta">${levelChip(SUPPLEMENT)}</p>`)}
+        <p class="meta other">本站依例句補充的詞，不是認證詞彙表上的詞目：例句用到它，詞表沒有收。原資料沒有它的讀音和詞義。</p>
         ${note ? `<p class="annot">${esc(note)}</p>` : ""}
         ${factsHtml([["單字", charLinks(hanzi)]])}
       </header>
-      ${comparison}
       ${usesSection(hits, ds, at) || `<section><h2>例句</h2><p class="status">沒有例句</p></section>`}
+      ${comparison}
+      <section class="source"><h2>資料來源</h2><p class="status">本站補充，客委會的詞表沒有這個詞。例句的出處標在各句下方。</p></section>
       <p class="id">ID：${id}</p>
     </article>`;
   wireUsesSection(hits, id);
@@ -657,9 +665,10 @@ async function renderExtraEntry([id, hanzi, ds, others = [], note]: ExtraWord, a
 }
 
 /**
- * The page of a related word that is no word of the lists (src/related.ts): its hanzi, and for each concept whose gloss
- * names it, whose related word it is (「上想」的相關詞) with what the notes say of it, the dialects saying it where not all do.
- * No reading: the lists give none.
+ * The page of a related word that is no word of the lists (src/related.ts), laid out as a word's (renderEntry): whose related
+ * word it is (「上想」的相關詞), for each concept whose gloss names it what the notes say of it, the dialects saying it where
+ * not all do; the examples using it; the dialects naming it; the list entries naming it as 資料來源. No reading: the lists
+ * give none.
  */
 async function renderRelatedEntry(id: number, hanzi: string, at?: number) {
   const places = relatedOf.get(id) ?? [];
@@ -672,9 +681,10 @@ async function renderRelatedEntry(id: number, hanzi: string, at?: number) {
   const found = await examplesUsing(examples, id, [hanzi], (ci) => idx.concepts[ci]![0], undefined, () => here() === addr);
   if (!found) return;
   const ds = [...new Set(places.map(([, d]) => d))].sort((a, b) => a - b);
+  const naming = (ci: number) => places.filter(([c]) => c === ci).map(([, d]) => d);
   const heads = new Set<number>();
   const items = cis.map((ci, k) => {
-    const mine = places.filter(([c]) => c === ci).map(([, d]) => d);
+    const mine = naming(ci);
     const headWords = (wordsByConcept.get(ci) ?? []).filter((x) => mine.some((d) => roleIn(x, ci).heads.includes(d)));
     for (const x of headWords) heads.add(x[0]);
     const notes = details[k]!.filter((e) => mine.includes(e[0])).flatMap((e) =>
@@ -690,20 +700,32 @@ async function renderRelatedEntry(id: number, hanzi: string, at?: number) {
     });
     return `<li class="borrowed"><p class="also-title">${headWords.map(quotedLink).join("")}的相關詞${mine.map((d) => dialectChip(dialectName(d))).join("")}</p><ul class="gloss-notes">${lines.join("")}</ul></li>`;
   });
+  const headLinks = [...heads].map((x) => wordsById.get(x)!);
+  // 資料來源: the list entries whose glosses name it, of the dialects naming it, as a word's other-wording concepts.
+  const hctx = historyContext();
+  const sources = cis
+    .map((ci, k) => {
+      const [level, code] = idx.concepts[ci]!;
+      const mine = naming(ci);
+      return versionsHtml(hctx, { year: idx.year, level, code }, "（相關詞）", details[k]!.filter((e) => mine.includes(e[0])).map(versionOf));
+    })
+    .join("");
   document.title = `${hanzi}｜植碘 ciidien`;
   app().innerHTML = `
     <article class="entry">
       ${entryBar(`w/${id}`, `客語「${hanzi}」`)}
       <header>
-        ${titleHtml(hanzi, `<p class="meta">${relatedChip()}${ds.map((d) => dialectChip(dialectName(d))).join("")}</p>`)}
-        <p class="meta-note">不在認證詞彙表上，是詞義說明裡提到的相關說法。原資料沒有它的讀音。</p>
+        ${titleHtml(hanzi, `<p class="meta">${relatedChip()}</p>`)}
+        <p class="meta other">${headLinks.map(quotedLink).join("")}詞義說明提到的相關說法，不是認證詞彙表上的詞目。原資料沒有它的讀音。</p>
         ${factsHtml([
           ["單字", charLinks(hanzi)],
-          ["相關詞", [...heads].map((x) => `<a href="${BASE}w/${x}">${esc(hanziOfId(x) ?? "")}</a>`).join("、")],
+          ["相關詞", headLinks.map((x) => `<a href="${BASE}w/${x[0]}">${esc(x[1])}</a>`).join("、"), "詞義說明裡提到的相關說法"],
         ])}
       </header>
       <section><h2>華語詞義</h2><ul class="glosses">${items.join("")}</ul></section>
       ${usesSection(found, ds, at)}
+      ${unlistedComparisonHtml(ds.map((d) => [d, true, ""]))}
+      <section class="source"><h2>資料來源</h2>${sources}</section>
       <p class="id">ID：${id}</p>
     </article>`;
   wireUsesSection(found, id);
