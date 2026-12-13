@@ -518,6 +518,27 @@ function usesWording(text: string, hanzi: string, forms: SiteForm[]): boolean {
  * they use none of its wordings as such (竵竵: 面竵過去). A dialect with none left has its tab disabled. The tab
  * open first: dialect `at` (the page reached from its example), else one chosen in the filter.
  */
+/** The example panels of the entry page entryExamplesHtml left empty, by dialect: drawn when their tab is first shown. */
+let pendingPanels = new Map<number, () => string>();
+
+/** The entry page's example tabs: switched on a click, a panel left empty drawn when its tab is first shown. */
+function wireExampleTabs(sec: HTMLElement) {
+  const pending = pendingPanels;
+  sec.addEventListener("tab", () => {
+    const d = Number(sec.dataset.cur);
+    const html = pending.get(d);
+    const empty = sec.querySelector(`ul.examples[data-panel="${d}"]`);
+    if (!html || !empty) return;
+    pending.delete(d);
+    empty.insertAdjacentHTML("afterend", html());
+    empty.remove();
+  });
+  sec.querySelector(".tabs")!.addEventListener("click", (ev) => {
+    const b = (ev.target as Element).closest<HTMLButtonElement>("button[data-tab]");
+    if (b) selectExampleTab(sec, Number(b.dataset.tab));
+  });
+}
+
 function entryExamplesHtml(w: IndexWord, cis: number[], details: DetailEntry[][], at?: number): string {
   const examples = new Map<number, ExampleRow[]>();
   details.forEach((detail, k) => {
@@ -541,8 +562,15 @@ function entryExamplesHtml(w: IndexWord, cis: number[], details: DetailEntry[][]
     (at !== undefined && exDialects.includes(at) ? at : undefined) ??
     exDialects.find((d) => ds.has(d) && mine.includes(d)) ?? exDialects.find((d) => mine.includes(d)) ?? exDialects[0];
   const tabs = tabDialects.map((d) => exampleTab(d, exDialects.includes(d), d === firstTab)).join("");
+  // Only the tab shown first is segmented now; the others when first shown (wireExampleTabs): each dialect has a lexicon of its own.
+  pendingPanels = new Map();
   const panels = exDialects
-    .map((d) => examplesHtml(examples.get(d)!, d, [w[1]], [w[0]], "examples", ` data-panel="${d}"${d === firstTab ? "" : " hidden"}`))
+    .map((d) => {
+      const panel = (hidden: boolean) => examplesHtml(examples.get(d)!, d, [w[1]], [w[0]], "examples", ` data-panel="${d}"${hidden ? " hidden" : ""}`);
+      if (d === firstTab) return panel(false);
+      pendingPanels.set(d, () => panel(false));
+      return `<ul class="examples" data-panel="${d}" hidden></ul>`;
+    })
     .join("");
   // 其他例句 (showOtherExamples): the tab's dialect's, under its examples. With no examples of its
   // own the section shows only when the word has some there.
@@ -873,10 +901,7 @@ export async function renderEntry(id: number, at?: number) {
 
   markReachedFrom(at);
   const sec = app().querySelector<HTMLElement>(".ex-sec");
-  sec?.querySelector(".tabs")!.addEventListener("click", (ev) => {
-    const b = (ev.target as Element).closest<HTMLButtonElement>("button[data-tab]");
-    if (b) selectExampleTab(sec, Number(b.dataset.tab));
-  });
+  if (sec) wireExampleTabs(sec);
   await showView();
   void showOtherExamples(w, cis, at);
 }
