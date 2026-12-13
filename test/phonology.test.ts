@@ -152,6 +152,8 @@ describe("sandhi (客語變調規則)", () => {
     expect(run("zhaoan", "ngiedˋ simˇ")).toEqual(["3", undefined]);
     expect(run("zhaoan", "zien^ teuˋ mˇ")).toEqual(["11", "33", undefined]);
     expect(run("zhaoan", "lenˇ lenˇ")).toEqual(["55", undefined]);
+    // AABB: the general rules, not AA's
+    expect(run("zhaoan", "ngi ngi ngia ngia")).toEqual(["33", "33", "33", undefined]);
     expect(run("zhaoan", "henˋ nginˋ")).toEqual([undefined, "33"]);
     expect(run("zhaoan", "hoo^ moˋ")).toEqual([undefined, "11"]);
   });
