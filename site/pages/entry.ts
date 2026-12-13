@@ -567,14 +567,15 @@ function selectExampleTab(sec: HTMLElement, d: number) {
 /**
  * The examples using a word of no list (本站補充, 相關詞), as a word's 例句 are: a tab for each dialect
  * of `ds`, each listing the examples of the dialect with the word marked, read as there (drawn when its
- * tab is first shown, wireUsesSection). Empty without any.
+ * tab is first shown, wireUsesSection); open first, as a word's (entryExamplesHtml): dialect `at`, else one chosen in
+ * the filter. Empty without any.
  */
-function usesSection(hits: ExampleUse[], ds: number[]): string {
+function usesSection(hits: ExampleUse[], ds: number[], at?: number): string {
   const has = (d: number) => hits.some((h) => h.dialects.includes(d));
   const shown = ds.filter(has);
   if (!shown.length) return "";
   const chosen = selectedDialects();
-  const first = shown.find((d) => chosen.has(d)) ?? shown[0]!;
+  const first = (at !== undefined && shown.includes(at) ? at : undefined) ?? shown.find((d) => chosen.has(d)) ?? shown[0]!;
   const tabs = ds.map((d) => exampleTab(d, has(d), d === first)).join("");
   const panels = shown.map((d) => `<ul class="examples" data-panel="${d}"${d === first ? "" : " hidden"}></ul>`).join("");
   return `<section class="ex-sec" data-cur="${first}"><h2>例句</h2><div class="tabs" role="tablist">${tabs}</div>${panels}</section>`;
@@ -626,7 +627,7 @@ async function extraComparisonHtml(id: number, others: number[]): Promise<string
  * as the site's notes on readings), the words of the same meaning, and the examples where the 分析 segmentation finds it,
  * the word marked in them. No readings or gloss: the word lists have none for it.
  */
-async function renderExtraEntry([id, hanzi, ds, others = [], note]: ExtraWord) {
+async function renderExtraEntry([id, hanzi, ds, others = [], note]: ExtraWord, at?: number) {
   const examples = await loadForPage(loadExamples, "例句");
   if (!examples) return;
   const comparison = await extraComparisonHtml(id, others);
@@ -647,10 +648,11 @@ async function renderExtraEntry([id, hanzi, ds, others = [], note]: ExtraWord) {
         ${factsHtml([["單字", charLinks(hanzi)]])}
       </header>
       ${comparison}
-      ${usesSection(hits, ds) || `<section><h2>例句</h2><p class="status">沒有例句</p></section>`}
+      ${usesSection(hits, ds, at) || `<section><h2>例句</h2><p class="status">沒有例句</p></section>`}
       <p class="id">ID：${id}</p>
     </article>`;
   wireUsesSection(hits, id);
+  markReachedFrom(at);
   await showView();
 }
 
@@ -659,7 +661,7 @@ async function renderExtraEntry([id, hanzi, ds, others = [], note]: ExtraWord) {
  * names it, whose related word it is (「上想」的相關詞) with what the notes say of it, the dialects saying it where not all do.
  * No reading: the lists give none.
  */
-async function renderRelatedEntry(id: number, hanzi: string) {
+async function renderRelatedEntry(id: number, hanzi: string, at?: number) {
   const places = relatedOf.get(id) ?? [];
   const cis = [...new Set(places.map(([ci]) => ci))];
   const details = await loadForPage(() => Promise.all(cis.map(conceptDetail)));
@@ -701,11 +703,17 @@ async function renderRelatedEntry(id: number, hanzi: string) {
         ])}
       </header>
       <section><h2>華語詞義</h2><ul class="glosses">${items.join("")}</ul></section>
-      ${usesSection(found, ds)}
+      ${usesSection(found, ds, at)}
       <p class="id">ID：${id}</p>
     </article>`;
   wireUsesSection(found, id);
+  markReachedFrom(at);
   await showView();
+}
+
+/** The dialect a word's page was reached from (an example's): its rows in 各腔對照 marked. */
+function markReachedFrom(at?: number) {
+  if (at !== undefined) app().querySelectorAll(`.word-group .readings > li[data-d="${at}"]`).forEach((li) => li.classList.add("at"));
 }
 
 /** A word's page; `at`: the dialect it was reached from (an example's), its tab and row shown. */
@@ -718,12 +726,12 @@ export async function renderEntry(id: number, at?: number) {
   const extra = extraWords.get(id);
   if (extra) {
     addRecent(id);
-    return renderExtraEntry(extra);
+    return renderExtraEntry(extra, at);
   }
   const related = relatedWords.get(id);
   if (related !== undefined) {
     addRecent(id);
-    return renderRelatedEntry(id, related);
+    return renderRelatedEntry(id, related, at);
   }
   const w = wordsById.get(id);
   if (!w) {
@@ -841,8 +849,7 @@ export async function renderEntry(id: number, at?: number) {
       <p class="id">ID：${id}</p>
     </article>`;
 
-  // The dialect reached from: its rows in 各腔對照 marked.
-  if (at !== undefined) app().querySelectorAll(`.word-group .readings > li[data-d="${at}"]`).forEach((li) => li.classList.add("at"));
+  markReachedFrom(at);
   const sec = app().querySelector<HTMLElement>(".ex-sec");
   sec?.querySelector(".tabs")!.addEventListener("click", (ev) => {
     const b = (ev.target as Element).closest<HTMLButtonElement>("button[data-tab]");

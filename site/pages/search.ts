@@ -261,7 +261,9 @@ export function exampleHitHtml({ example: [ci, bits, text, translation, tag, aud
   const a = at === undefined ? undefined : audio?.find((x) => x[0] === at);
   const d = a && (dialectId(a[0]) as DialectId);
   const readings = a && d ? readingsOf(ci, d, a[1], a[2], [...clipReaders(d, []), ...(a[4] ? a[4].split("|") : [])]) : [];
-  const shown = (x: string, diffs: Diff[] = []) => segmentedHtml(x, new Set(ds), { marks: x === text ? inText : [], self, at: open, ci, translation, diffs });
+  // In one dialect, split and its words' cards as a word's own examples have them (examplesHtml): that dialect's only.
+  const shown = (x: string, diffs: Diff[] = []) =>
+    segmentedHtml(x, new Set(at === undefined ? ds : [at]), { marks: x === text ? inText : [], self, at: open, ci, translation, diffs });
   const [body, cls] = at === undefined ? [shown(text), ""] : exampleBodyHtml(text, at, a?.[3] || undefined, readings, shown);
   return exampleItem(body, tag ?? "", translation ? markedText(translation, inTranslation) : "", src, cls);
 }
