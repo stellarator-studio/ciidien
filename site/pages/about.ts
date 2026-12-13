@@ -1,5 +1,5 @@
 /** 關於 (/about): sources, licences, using the site offline, the version and what each version changed. */
-import { RELEASES, type Release } from "../changelog.ts";
+import { CHANGELOG_URL, type Release } from "../changelog.ts";
 import { DOWNLOAD_PAGE, idx, pastYears, yearRange } from "../data.ts";
 import { BASE, esc } from "../html.ts";
 import { RAOPING_SANDHI_SOURCE } from "../sounds.ts";
@@ -9,21 +9,14 @@ import { showView } from "../views.ts";
 /** 「v0.1.2（abc1234）」 */
 export const versionText = () => `v${__APP_VERSION__}${__APP_COMMIT__ ? `（${__APP_COMMIT__}）` : ""}`;
 
-/** Releases shown one by one before the rest are folded together. */
-const RECENT = 10;
-
 const releaseHtml = (r: Release, open = false) =>
   `<details${open ? " open" : ""}><summary><b>v${esc(r.v)}</b><span class="rel-date">${esc(r.date)}</span></summary><ul>${r.items
     .map((t) => `<li>${esc(t)}</li>`)
     .join("")}</ul></details>`;
 
-/** 更新紀錄: the newest open, the next ones folded, and past ten the rest in one fold. */
-function releasesHtml(): string {
-  const recent = RELEASES.slice(0, RECENT).map((r, i) => releaseHtml(r, i === 0));
-  const older = RELEASES.slice(RECENT);
-  if (!older.length) return recent.join("");
-  return `${recent.join("")}<details class="rel-older"><summary><b>更早的版本</b><span class="rel-date">v${esc(older.at(-1)!.v)}–v${esc(older[0]!.v)}，${older.length} 版</span></summary>${older.map((r) => releaseHtml(r)).join("")}</details>`;
-}
+/** 更新紀錄: the newest releases (CHANGELOG.md's, as many as RECENT_RELEASES), the newest open; the rest in the repo's file. */
+const releasesHtml = () =>
+  `${__RELEASES__.map((r, i) => releaseHtml(r, i === 0)).join("")}<p class="rel-more">更早的版本見 <a href="${CHANGELOG_URL}" target="_blank" rel="noopener">GitHub 上的完整更新紀錄</a>。</p>`;
 
 export function renderAbout() {
   document.title = "關於｜植碘 ciidien";

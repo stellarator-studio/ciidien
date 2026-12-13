@@ -58,6 +58,8 @@ npm test
 npm run typecheck
 ```
 
+各版的更新紀錄在 [CHANGELOG.md](CHANGELOG.md)。
+
 資料處理流程（原始檔 → `data/` → 網站）、`data/` 各檔案的格式、罕用字字型、網址與頁面檔，見 [docs/development.md](docs/development.md)。
 
 GitHub Pages 由 `.github/workflows/pages.yml` 在推送到 `main` 時自動建置，只使用已提交的 `data/`。
