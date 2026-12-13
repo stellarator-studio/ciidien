@@ -510,6 +510,9 @@ const ZHAOAN_LATER: [string, string, string, string][] = [
   ["落來", "loo", "loiˋ", "11"],
 ];
 
+/** Whether the syllables are AABB (多多少少, 齬齬齖齖). */
+const aabb = (s: string[]) => s.length === 4 && s[0] === s[1] && s[2] === s[3] && s[1] !== s[2];
+
 /**
  * The 調值 each syllable of a run (syllables read together, as written) takes by 前字變調, or
  * undefined where it keeps its tone. `variety` is one place (sandhiPlaces); three like syllables
@@ -535,7 +538,8 @@ export function sandhi(dialect: DialectId, variety: string, syllables: string[])
         i++;
         continue;
       }
-      if (syllables[i] === syllables[i + 1] && !a.checked) {
+      // AA's rule is the book's for AA words (冷冷, 苦苦, 紅紅); AABB (齬齬齖齖) reads by the general rules.
+      if (syllables[i] === syllables[i + 1] && !a.checked && !aabb(syllables)) {
         out[i] = "55";
         continue;
       }

@@ -745,17 +745,25 @@ export function setupPrint() {
   document.addEventListener("click", (ev) => {
     const b = (ev.target as Element).closest<HTMLButtonElement>("button.print-list");
     if (!b) return;
-    // The iPhone's and iPad's apps from the home screen cannot print: the page opened in Safari's
-    // sheet (a new window there) with ?print, ready to print (printReady).
-    if ((navigator as Navigator & { standalone?: boolean }).standalone) {
+    // The iPhone's and iPad's apps from the home screen cannot print, nor in-app browsers: the page
+    // opened in Safari with ?print, ready to print (printReady). A new window (window.open) of a home
+    // screen app's page stays in the app.
+    const standalone = (navigator as Navigator & { standalone?: boolean }).standalone;
+    if (standalone || IN_APP.test(navigator.userAgent)) {
       const url = new URL(location.href);
       url.searchParams.set("print", "1");
       void navigator.clipboard?.writeText(url.href).catch(() => undefined);
-      if (!window.open(url.href, "_blank")) alert("主畫面的 App 不能列印。這頁的網址已複製，請到 Safari 貼上網址開啟，再按列印。");
-      return;
-    }
-    if (IN_APP.test(navigator.userAgent)) {
-      alert("這個 App 內建的瀏覽器不能列印。請先「用瀏覽器開啟」這一頁（Safari、Chrome 等），再按列印。");
+      const help = standalone
+        ? "主畫面的 App 不能列印。這頁的網址已複製，請到 Safari 貼上網址開啟，再按列印。"
+        : "這個 App 內建的瀏覽器不能列印。請先「用瀏覽器開啟」這一頁（Safari、Chrome 等），再按列印。";
+      if (!isIos()) {
+        alert(help);
+        return;
+      }
+      // iOS 17 and later open x-safari-https: links in Safari; where Safari has not come up (the page
+      // still in view a moment later), how to go on.
+      location.href = `x-safari-${url.href}`;
+      setTimeout(() => document.visibilityState === "visible" && alert(help), 1500);
       return;
     }
     // Ready (the examples loaded on an earlier tap): print now, within this tap.
@@ -822,6 +830,8 @@ let printReady: (() => void) | undefined;
 
 /** In-app browsers (LINE, Facebook, Instagram, WeChat, Android WebViews), which cannot print. */
 const IN_APP = /\bLine\/|FBAN|FBAV|Instagram|MicroMessenger|; wv\)/;
+/** iPhones and iPads (an iPad as a Mac with a touch screen). */
+const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 /** How long a tap lets a page print afterwards, a little under the shortest browser's (ms). */
 const TAP_LASTS = 800;
 

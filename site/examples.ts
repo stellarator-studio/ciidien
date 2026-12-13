@@ -232,6 +232,12 @@ export function examplesHtml(examples: ExampleRow[], d: number, hanzi: string[],
   return `<ul class="${cls}"${attrs}>${items.join("")}</ul>`;
 }
 
+/** The lines example `x` is shown in, in dialect `d` (exampleBodyHtml): one for each way its places read it, else its text. */
+function linesIn(x: SiteExample, d: number): string[] {
+  const splits = x[5]?.find((a) => a[0] === d)?.[3] || undefined;
+  return placeLines(x[2], dialectId(d) as DialectId, splits)?.map((l) => l.text) ?? [x[2]];
+}
+
 /** Time spent segmenting examples before giving the page a turn (ms). */
 const SLICE = 8;
 
@@ -266,11 +272,20 @@ export async function examplesUsing(
       if (!alive()) return undefined;
       slice = performance.now();
     }
-    const ds = dialectsOfBits(x[1]);
-    const at = analyze(x[2], lexiconFor(new Set(ds))).flatMap((t) =>
-      t.kind === "word" && t.words.some((w) => w.id === id) ? [{ t, in: ds.filter((d) => linkedWord(t, d, x[0], x[2], x[3]) === id) }] : [],
-    ).filter((u) => u.in.length);
-    if (at.length) hits.push({ example: x, inText: at.map(({ t }) => [t.start, t.end]), inTranslation: [], dialects: ds.filter((d) => at.some((u) => u.in.includes(d))) });
+    // As the word pages show it in each dialect (examplesHtml): each place's line, split by the dialect's words
+    // (四縣「䌈（裹）粽仔」: 苗栗 䌈粽仔, 六堆・美濃 裹粽仔; no 粽仔 in them).
+    const inText = new Map<string, [number, number]>();
+    const dialects = dialectsOfBits(x[1]).filter((d) => {
+      let found = false;
+      for (const line of linesIn(x, d)) {
+        const ts = analyze(line, lexiconFor(new Set([d]))).filter((t) => t.kind === "word" && t.words.some((w) => w.id === id) && linkedWord(t, d, x[0], x[2], x[3]) === id);
+        // Marked where the text is shown as it is (exampleHitHtml); a place's line marks its own word.
+        if (line === x[2]) for (const t of ts) inText.set(`${t.start}-${t.end}`, [t.start, t.end]);
+        found ||= ts.length > 0;
+      }
+      return found;
+    });
+    if (dialects.length) hits.push({ example: x, inText: [...inText.values()].sort((a, b) => a[0] - b[0]), inTranslation: [], dialects });
   }
   return hits.sort((a, b) => levelOf(a.example[0]) - levelOf(b.example[0]));
 }
@@ -282,16 +297,16 @@ export async function examplesUsing(
  */
 export function wordUses(examples: SiteExample[], dialects: number): [number, number][][] {
   const counts = Array.from({ length: dialects }, () => new Map<number, number>());
-  for (const [ci, bits, text, translation] of examples) {
-    const ds = dialectsOfBits(bits);
-    const tokens = analyze(text, lexiconFor(new Set(ds)));
-    for (const d of ds) {
+  for (const x of examples) {
+    const [ci, bits, text, translation] = x;
+    for (const d of dialectsOfBits(bits)) {
       const ids = new Set<number>();
-      for (const t of tokens) {
-        if (t.kind !== "word") continue;
-        const id = linkedWord(t, d, ci, text, translation);
-        if (id !== undefined) ids.add(id);
-      }
+      for (const line of linesIn(x, d))
+        for (const t of analyze(line, lexiconFor(new Set([d])))) {
+          if (t.kind !== "word") continue;
+          const id = linkedWord(t, d, ci, text, translation);
+          if (id !== undefined) ids.add(id);
+        }
       for (const id of ids) counts[d]!.set(id, (counts[d]!.get(id) ?? 0) + 1);
     }
   }

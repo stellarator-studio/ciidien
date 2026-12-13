@@ -544,14 +544,18 @@ for (const from of sameWord.keys()) {
   const src = byId.get(from);
   const dst = byId.get(to);
   if (!src || !dst) throw new Error(`same-word.tsv: unknown id ${src ? to : from}`);
-  if (!dst[5].length || src[1] !== dst[1]) throw new Error(`same-word.tsv: ${from} ${src[1]} → ${to} ${dst[1]} must be the same hanzi, into a certified headword`);
+  // A certified headword (of a dialect's list or a local variety's) into another; another wording into any word.
+  const certified = (w: IndexWord) => w[5].length > 0 || varietyCertified.has(w[0]);
+  const srcCertified = certified(src);
+  if ((srcCertified && !certified(dst)) || src[1] !== dst[1])
+    throw new Error(`same-word.tsv: ${from} ${src[1]} → ${to} ${dst[1]} must be the same hanzi, a certified headword into a certified headword`);
   for (const r of src[3]) if (!dst[3].some(([d, p]) => d === r[0] && p === r[1])) dst[3].push(r);
   for (const a of src[4]) if (!dst[4].some(([d, h]) => d === a[0] && h === a[1])) dst[4].push(a);
   dst[6] ??= [];
   dst[7] ??= [];
   // Main reading of each headword dialect there: the first of the dialect in the word's own readings.
   const main = src[5].flatMap((d) => src[3].filter(([x]) => x === d).slice(0, 1));
-  if (src[5].length || varietyCertified.has(from)) (dst[8] ??= []).push([src[2], src[5], src[6] ?? [], main]);
+  if (srcCertified) (dst[8] ??= []).push([src[2], src[5], src[6] ?? [], main]);
   else dst[7].push(src[2]);
   aliases.push([from, to]);
 }
