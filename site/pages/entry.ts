@@ -97,7 +97,7 @@ function mergeForms(lists: SiteForm[][]): SiteForm[] {
  * does. `mains`: whether the base's main forms count (not where they are the word's, under another
  * hanzi it folds in).
  */
-function wordingGroups(cis: number[], d: number, forms: SiteForm[], wordHanzi: string, mains = true, recs?: Recordings): WordingGroup[] {
+function wordingGroups(cis: number[], d: number, forms: SiteForm[], wordHanzi: string, mains = true, recs?: Recordings, of?: number): WordingGroup[] {
   const base = baseVariety(d, forms);
   const ws = new Map<string, { f: SiteForm; tags: Set<string>; plain: boolean }>();
   for (const f of forms) {
@@ -118,7 +118,7 @@ function wordingGroups(cis: number[], d: number, forms: SiteForm[], wordHanzi: s
   return [...groups.values()].map(({ tags, forms: fs }) => ({
     tagged: tags.length > 0,
     items: fs.map((f, i) => {
-      const own = conceptWord(cis, f[0]);
+      const own = conceptWord(cis, f[0], of);
       const body = `${wordLink(own?.[0], f[0], "fh")}${own ? "" : ` ${readingHtml(f, d, recs)}`}`;
       // The tags stay on one line with the group's first wording.
       return `${i ? "" : tags.map(varietyTag).join("")}${body}`;
@@ -208,7 +208,7 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
   // The base's readings: its main forms (another hanzi only for a variant the word folds in) and
   // any synonym written as the word.
   const mains = forms.filter((f) => !f[2] && (!f[3] || f[0] === wordHanzi));
-  const mainHtml = (f: SiteForm) => `${f[0] !== wordHanzi ? `${wordLink(conceptWord(cis, f[0])?.[0], f[0], "fh")} ` : ""}${readingHtml(f, d, recs, "")}`;
+  const mainHtml = (f: SiteForm) => `${f[0] !== wordHanzi ? `${wordLink(conceptWord(cis, f[0], x[0])?.[0], f[0], "fh")} ` : ""}${readingHtml(f, d, recs, "")}`;
   const baseLine = mains.length ? [...new Set(mains.map(mainHtml))].join(SEP) : pinyinHtml(rawPinyin, d);
   const lines = [{ tags: base ? [base] : [], html: baseLine }];
   const varieties = new Map<string, SiteForm[]>();
@@ -224,8 +224,8 @@ function dialectRows(cis: number[], d: number, forms: SiteForm[], rawPinyin: str
     d,
     lines.map((l) => `${shownTags(d, l.tags).map(varietyTag).join("")}${l.html}`),
     `${wordingsHtml([
-      ...wordingGroups(cis, d, forms, wordHanzi, false, recs),
-      ...wordingGroups(cis, d, more.filter((f) => !forms.some((g) => g[0] === f[0])), wordHanzi),
+      ...wordingGroups(cis, d, forms, wordHanzi, false, recs, x[0]),
+      ...wordingGroups(cis, d, more.filter((f) => !forms.some((g) => g[0] === f[0])), wordHanzi, true, undefined, x[0]),
     ])}${variantWordingsHtml(x, d)}${oldWordingsHtml(x, d)}`,
   );
 }
@@ -239,7 +239,7 @@ function alternateRow(cis: number[], d: number, forms: SiteForm[], entryForms: S
   const base = baseVariety(d, entryForms);
   const tag = (v: string) => (v || base ? varietyTag(v || base) : "");
   const html = forms.map((f) => `<span class="form">${tag(f[2])}${readingHtml(f, d, recs)}</span>`).join(SEP);
-  return readingRow(d, [html], wordingsHtml(wordingGroups(cis, d, entryForms, x[1], true, recs)) + variantWordingsHtml(x, d) + oldWordingsHtml(x, d));
+  return readingRow(d, [html], wordingsHtml(wordingGroups(cis, d, entryForms, x[1], true, recs, x[0])) + variantWordingsHtml(x, d) + oldWordingsHtml(x, d));
 }
 
 
@@ -301,7 +301,7 @@ function wordRows(cis: number[], x: IndexWord, details: DetailEntry[][], merged:
     } else if (rest.length || mentioned.has(d)) {
       // Named only in the gloss: no reading, which the site says in red where it would be (as its notes on readings).
       const reading = mentioned.has(d) ? `<span class="annot">${MENTIONED_NOTE}</span>` : `<span class="fp none">—</span>`;
-      rows.push(readingRow(d, [reading], wordingsHtml(wordingGroups(linked, d, rest, x[1]))));
+      rows.push(readingRow(d, [reading], wordingsHtml(wordingGroups(linked, d, rest, x[1], true, undefined, x[0]))));
     }
   });
   return rows.join("");
@@ -375,7 +375,7 @@ function glossHtml(w: IndexWord, cis: number[], details: DetailEntry[][], also: 
   // 「來自「甘」詞條，…」 (meaningAs): the headword linked.
   const ownText = (g: string) =>
     linesHtml(g).replace(/^來自「([^」]+)」詞條/, (all, h: string) => {
-      const x = conceptWord(cis, h);
+      const x = conceptWord(cis, h, w[0]);
       return x ? `來自${quotedLink(x)}詞條` : all;
     });
   const ownItem = (g: string) => {

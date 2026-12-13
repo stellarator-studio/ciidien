@@ -55,6 +55,8 @@ import { annotationHtml, app, chip, foldCard, levelChip, infoTip, levelGroup, lo
 import { plainForPrint, rubySyllable } from "../pinyin.ts";
 import { hanziLength, pinyinAlternatives } from "../../src/notation.ts";
 import { showView } from "../views.ts";
+import { paginate, unpaginate } from "../paginate.ts";
+import contractionsTsv from "../../data/mapping/contractions.tsv?raw";
 
 /**
  * Year chips, newest first, an edition named by its years (113・114): one group of joined
@@ -543,7 +545,7 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
     // The latest list's parts of speech of a meaning, at the right end of its line: on paper only.
     const posHtml = (w?: IndexWord) => {
       const ps = latest ? posIn(ci, d, w) : [];
-      return ps.length ? `<span class="ps">${ps.map(esc).join("・")}</span>` : "";
+      return ps.length ? `<span class="ps">${ps.map((x) => `<span>${esc(x)}</span>`).join("")}</span>` : "";
     };
     const glHtml = `<span class="gl"><span class="gt">${esc(gloss)}</span>${relatedHtml}${posHtml(own)}</span>`;
     // The site's homographs split from the entry (打胎 稻麥含苞): the entry's row lists its meanings, numbered, each with its
@@ -602,6 +604,21 @@ function paperNotes(notes: string[], paper: string[]): string {
 const PRINTER = `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M7 9V3.5h10V9M7 17.5H4.5V9h15v8.5H17M7 14h10v6.5H7z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" /></svg>`;
 
 /**
+ * The words read as a contraction (合音, data/mapping/contractions.tsv) → the hanzi read as one syllable: those its note quotes
+ * (「合滑」合音為 guad), else the whole word (幾下 gia).
+ */
+const CONTRACTED = new Map(
+  contractionsTsv
+    .trim()
+    .split("\n")
+    .slice(1)
+    .map((l) => {
+      const [hanzi, note = ""] = l.split("\t") as [string, string?];
+      return [hanzi, /^「([^」]+)」合音/.exec(note)?.[1] ?? hanzi] as const;
+    }),
+);
+
+/**
  * The ruby of a wording read `pinyin` (its first form), a syllable over each hanzi; 「…」 (「…兜」 …deuˊ, 「緊…緊…」)
  * as it is, over nothing. Undefined where the syllables are not one for each hanzi.
  */
@@ -611,6 +628,14 @@ function rubyHtml(hanzi: string, pinyin: string, d: number, place: string): stri
   const first = pinyinAlternatives(pinyin.replace(/\s*…\s*/g, " … ").trim(), chars.length)[0] ?? "";
   const syllables = first.split(/\s+/).filter(Boolean);
   const han = chars.filter((c) => c !== "…");
+  // A contraction (合音): its syllable over the hanzi read as one (「幾下」 gia, 「第一」 of 「第一尾」 tid).
+  const merged = CONTRACTED.get(hanzi);
+  if (merged && syllables.length === chars.length - [...merged].length + 1) {
+    const at = hanzi.indexOf(merged);
+    const before = [...hanzi.slice(0, at)].length;
+    const rt = (i: number) => rubySyllable(syllables[i]!, dialectId(d) as DialectId, place);
+    return [...[...hanzi.slice(0, at)].map((c, i) => `<ruby>${esc(c)}<rt>${rt(i)}</rt></ruby>`), `<ruby class="merged">${esc(merged)}<rt>${rt(before)}</rt></ruby>`, ...[...hanzi.slice(at + merged.length)].map((c, i) => `<ruby>${esc(c)}<rt>${rt(before + 1 + i)}</rt></ruby>`)].join("");
+  }
   if (syllables.length !== chars.length || hanziLength(han.join("")) !== han.length || chars.some((c, i) => (c === "…") !== (syllables[i] === "…"))) return undefined;
   return chars.map((c, i) => (c === "…" ? "…" : `<ruby>${esc(c)}<rt>${rubySyllable(syllables[i]!, dialectId(d) as DialectId, place)}</rt></ruby>`)).join("");
 }
@@ -683,6 +708,7 @@ export function setupPrint() {
   };
   window.addEventListener("beforeprint", () => {
     sheetTitle();
+    printToc();
     if (app().querySelector(".print-list")) {
       shownTitle ??= document.title;
       document.title = paperTitle = printTitle();
@@ -708,6 +734,7 @@ export function setupPrint() {
     plainForPrint(false);
     titleBack();
     app().querySelectorAll(".wordlist.print-prep").forEach((x) => x.classList.remove("print-prep"));
+    unpaginate(app());
     // The examples filled for paper (no links): filled again as the page has them at the next unfolding.
     app().querySelectorAll<HTMLElement>(".lex[data-plain]").forEach((x) => {
       delete x.dataset.plain;
@@ -718,6 +745,15 @@ export function setupPrint() {
   document.addEventListener("click", (ev) => {
     const b = (ev.target as Element).closest<HTMLButtonElement>("button.print-list");
     if (!b) return;
+    // The iPhone's and iPad's apps from the home screen cannot print: the page opened in Safari's
+    // sheet (a new window there) with ?print, ready to print (printReady).
+    if ((navigator as Navigator & { standalone?: boolean }).standalone) {
+      const url = new URL(location.href);
+      url.searchParams.set("print", "1");
+      void navigator.clipboard?.writeText(url.href).catch(() => undefined);
+      if (!window.open(url.href, "_blank")) alert("主畫面的 App 不能列印。這頁的網址已複製，請到 Safari 貼上網址開啟，再按列印。");
+      return;
+    }
     if (IN_APP.test(navigator.userAgent)) {
       alert("這個 App 內建的瀏覽器不能列印。請先「用瀏覽器開啟」這一頁（Safari、Chrome 等），再按列印。");
       return;
@@ -729,29 +765,60 @@ export function setupPrint() {
       window.print();
       return;
     }
-    // Loading the examples a moment: the button says so. The rows out of view are not laid out on
-    // the screen meanwhile (.print-prep, style.css): the thousands of them unfolded and filled took
-    // seconds of layout before the print's own.
+    prepare(b, false);
+  });
+  // Loading the examples a moment: the button says so. The rows out of view are not laid out on
+  // the screen meanwhile (.print-prep, style.css): the thousands of them unfolded and filled took
+  // seconds of layout before the print's own. Then printing, or (opened to print, or after a long
+  // load on a phone) the button asking for a tap.
+  const prepare = (b: HTMLButtonElement, opened: boolean) => {
     b.disabled = true;
     b.classList.add("busy");
     app().querySelectorAll(".wordlist").forEach((x) => x.classList.add("print-prep"));
     unfold();
     const started = performance.now();
-    void fillExamples(app(), Number(b.dataset.d), true).finally(() => {
-      b.disabled = false;
-      b.classList.remove("busy");
-      // Phone browsers print only from a tap, and a tap counts for a moment only: after a long
-      // load the button asks for another.
-      if (!refold && performance.now() - started > TAP_LASTS) {
-        b.dataset.title = b.title;
-        b.title = "例句載入好了，再按一次列印";
-        b.classList.add("ready");
-      } else {
-        window.print();
-      }
-    });
-  });
+    void fillExamples(app(), Number(b.dataset.d), true)
+      .then(() => {
+        printToc();
+        return paginate(app());
+      })
+      .catch(() => unpaginate(app()))
+      .finally(() => {
+        b.disabled = false;
+        b.classList.remove("busy");
+        // Phone browsers print only from a tap, and a tap counts for a moment only.
+        if (opened || (!refold && performance.now() - started > TAP_LASTS)) {
+          b.dataset.title = b.title;
+          b.title = "例句載入好了，再按一次列印";
+          b.classList.add("ready");
+        } else {
+          window.print();
+        }
+      });
+  };
+  printReady = () => {
+    const b = app().querySelector<HTMLButtonElement>("button.print-list");
+    if (b) prepare(b, true);
+  };
 }
+
+/**
+ * 目錄 on paper, above the categories of a list page: each category linked to it (a link in the PDF too), its sheet
+ * where 列印 laid the sheets out (site/paginate.ts). Once a page.
+ */
+function printToc() {
+  const cards = [...app().querySelectorAll<HTMLDetailsElement>("details.fold-card:has(> ol.wordlist)")];
+  if (cards.length < 2 || app().querySelector(".print-toc")) return;
+  const items = cards.map((card, k) => {
+    card.id ||= `cat-${k + 1}`;
+    const name = card.querySelector("summary h2")?.textContent ?? "";
+    return `<li><a href="#${card.id}" data-card="${k}"><span class="toc-name">${esc(name)}</span><span class="toc-page"></span></a></li>`;
+  });
+  cards[0]!.insertAdjacentHTML("beforebegin", `<div class="print-toc"><h2>目錄</h2><ol>${items.join("")}</ol></div>`);
+}
+
+/** A list page opened with ?print (from an app on the home screen): its examples loaded, 列印 asking for a tap. */
+let printReady: (() => void) | undefined;
 
 /** In-app browsers (LINE, Facebook, Instagram, WeChat, Android WebViews), which cannot print. */
 const IN_APP = /\bLine\/|FBAN|FBAV|Instagram|MicroMessenger|; wv\)/;
@@ -767,6 +834,12 @@ export async function showListView(d: number) {
     .querySelectorAll<HTMLDetailsElement>("details.fold-card")
     .forEach((det) => det.addEventListener("toggle", () => det.open && void fillExamples(det, d)));
   await showView((opened) => Promise.all(opened.map((det) => fillExamples(det, d))));
+  const u = new URL(location.href);
+  if (u.searchParams.has("print")) {
+    u.searchParams.delete("print");
+    history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+    printReady?.();
+  }
 }
 
 /**

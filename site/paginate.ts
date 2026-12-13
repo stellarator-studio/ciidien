@@ -1,0 +1,203 @@
+/**
+ * A list page's sheets for printing, laid out here rather than by the browser: each category's entries in two columns,
+ * a sheet's left column filled before its right, the last sheet of a category balanced; a category of 8 entries or
+ * more on a new sheet after another such, a shorter one kept whole. Laid out so, the 目錄 can give each category's
+ * sheet, and Safari prints the two columns as Chrome does (it printed CSS columns over sheets in one).
+ *
+ * The entries are measured in a hidden frame of the sheet's width with the print styles (style.css @media print) on,
+ * then copied into the sheets (.sheets, shown in print in place of the categories, which stay as they are).
+ */
+
+/** CSS px in a millimetre. */
+const MM = 96 / 25.4;
+/** The page area of an A4 sheet (style.css @page: margins 17mm 14mm 16mm). */
+const PAGE_W = (210 - 14 * 2) * MM;
+const PAGE_H = (297 - 17 - 16) * MM;
+/** The gap between the two columns (style.css .seg-cols). */
+const GAP = 7 * MM;
+/** The share of a sheet's height filled: room for the browser's rounding, so no sheet runs over to another. */
+const FILL = 0.975;
+/** A category of this many entries or more starts a new sheet after another such (style.css .fold-card). */
+const LONG = 8;
+
+/** A category's part on one sheet: its band (where it starts) and the entries of each column, by number. */
+interface Part {
+  card: number;
+  band: boolean;
+  left: number[];
+  right: number[];
+}
+
+/** Every style rule in force on paper, as the screen's: @media print as @media all, @media screen and @page left out. */
+function paperCss(): string {
+  const out: string[] = [];
+  const walk = (rules: CSSRuleList) => {
+    for (const r of rules) {
+      if (r instanceof CSSMediaRule) {
+        const m = r.media.mediaText;
+        if (/\bprint\b/.test(m) && !/\bscreen\b/.test(m)) out.push(`@media all {${[...r.cssRules].map((x) => x.cssText).join("\n")}}`);
+        else if (!/\bscreen\b/.test(m) || /\bprint\b/.test(m)) out.push(r.cssText);
+      } else if (!(r instanceof CSSPageRule)) out.push(r.cssText);
+    }
+  };
+  for (const s of document.styleSheets) {
+    try {
+      walk(s.cssRules);
+    } catch {
+      // a style sheet of another site's: not readable, and not this site's layout
+    }
+  }
+  return out.join("\n");
+}
+
+/** Measures of a list page on paper: the height above its first category, and each category's band and entries. */
+interface Measures {
+  top: number;
+  band: number[];
+  gap: number[];
+  rows: number[][];
+}
+
+/** The page `root` (its categories unfolded) measured on paper, in a hidden frame of the sheet's width. */
+async function measure(root: HTMLElement, cards: HTMLElement[]): Promise<Measures> {
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.cssText = `position:fixed;left:-20000px;top:0;width:${PAGE_W}px;height:${PAGE_H}px;border:0;visibility:hidden`;
+  document.body.append(frame);
+  try {
+    const doc = frame.contentDocument!;
+    const html = document.documentElement;
+    doc.open();
+    doc.write(
+      `<!DOCTYPE html><html class="${html.className}" lang="${html.lang}"><head><base href="${document.baseURI}"><style>${paperCss()}</style></head><body><main id="app">${root.innerHTML}</main></body></html>`,
+    );
+    doc.close();
+    await doc.fonts.ready;
+    const copies = cards.map((c) => doc.getElementById(c.id)!);
+    const width = copies[0]!.getBoundingClientRect().width;
+    const col = (width - GAP) / 2;
+    // Each category's entries in one column of a sheet's column's width, to measure one by one.
+    doc.head.insertAdjacentHTML("beforeend", `<style>.fold-card > .wordlist { column-count: auto !important; width: ${col}px; }</style>`);
+    const y = (x: Element) => x.getBoundingClientRect().top;
+    const after = (x: Element) => parseFloat(doc.defaultView!.getComputedStyle(x).marginBottom) || 0;
+    const top = y(copies[0]!) - y(doc.documentElement);
+    const band: number[] = [];
+    const gap: number[] = [];
+    const rows = copies.map((card) => {
+      const summary = card.querySelector(":scope > summary")!;
+      band.push(summary.getBoundingClientRect().height + after(summary));
+      gap.push(after(card));
+      const lis = [...card.querySelectorAll(":scope > ol.wordlist > li")];
+      const tops = lis.map(y);
+      return lis.map((li, i) => (i + 1 < lis.length ? tops[i + 1]! - tops[i]! : li.getBoundingClientRect().height + after(li)));
+    });
+    return { top, band, gap, rows };
+  } finally {
+    frame.remove();
+  }
+}
+
+/** The sheets: each a list of category parts. */
+function layOut(m: Measures): Part[][] {
+  const room = PAGE_H * FILL;
+  const sheets: Part[][] = [[]];
+  let used = m.top;
+  const fresh = () => used === (sheets.length === 1 ? m.top : 0);
+  const next = () => {
+    sheets.push([]);
+    used = 0;
+  };
+  const sum = (hs: number[], from: number, to: number) => hs.slice(from, to).reduce((a, b) => a + b, 0);
+  let lastLong = false;
+  m.rows.forEach((hs, card) => {
+    const long = hs.length >= LONG;
+    if (card > 0 && long && lastLong && !fresh()) next();
+    lastLong = long;
+    let i = 0;
+    let band = true;
+    while (i < hs.length) {
+      const head = band ? m.band[card]! : 0;
+      // The rest balanced in two columns: where it fits, the category ends on this sheet.
+      const total = sum(hs, i, hs.length);
+      let split = i + 1;
+      let tall = Infinity;
+      for (let s = i + 1, left = 0; s <= hs.length; s++) {
+        left += hs[s - 1]!;
+        const h = Math.max(left, total - left);
+        if (h < tall) [tall, split] = [h, s];
+      }
+      if (head + tall <= room - used) {
+        sheets.at(-1)!.push({ card, band, left: range(i, split), right: range(split, hs.length) });
+        used += head + tall + m.gap[card]!;
+        return;
+      }
+      // A short category whole on the next sheet; a long one (or one longer than a sheet) over this one's columns.
+      if (!fresh() && (!long || head + hs[i]! > room - used)) {
+        next();
+        continue;
+      }
+      const fill = (from: number) => {
+        let to = from;
+        let h = 0;
+        while (to < hs.length && h + hs[to]! <= room - used - head) h += hs[to++]!;
+        return to === from && from < hs.length && fresh() ? from + 1 : to;
+      };
+      const mid = fill(i);
+      const end = fill(mid);
+      sheets.at(-1)!.push({ card, band, left: range(i, mid), right: range(mid, end) });
+      i = end;
+      band = false;
+      next();
+    }
+  });
+  if (!sheets.at(-1)!.length) sheets.pop();
+  return sheets;
+}
+
+const range = (from: number, to: number) => Array.from({ length: to - from }, (_, k) => from + k);
+
+/**
+ * Lays the list page `root` out in sheets for printing (its categories unfolded, their examples in), the 目錄 given each
+ * category's sheet. Undone by unpaginate.
+ */
+export async function paginate(root: HTMLElement): Promise<void> {
+  unpaginate(root);
+  const cards = [...root.querySelectorAll<HTMLDetailsElement>("details.fold-card:has(> ol.wordlist)")];
+  if (!cards.length || cards.some((c) => c.parentElement !== cards[0]!.parentElement)) return;
+  cards.forEach((c, k) => (c.id ||= `cat-${k + 1}`));
+  const sheets = layOut(await measure(root, cards));
+  const at = new Map<number, number>();
+  const html = sheets
+    .map((parts, n) => {
+      const body = parts
+        .map((p) => {
+          if (p.band) at.set(p.card, n + 1);
+          const card = cards[p.card]!;
+          const ol = card.querySelector<HTMLElement>(":scope > ol.wordlist")!;
+          const lis = ol.children;
+          const col = (ks: number[]) => `<ol class="${ol.className}">${ks.map((k) => (lis[k] as HTMLElement).outerHTML).join("")}</ol>`;
+          return `<div class="fold-card seg"${p.band ? ` id="sheet-${card.id}"` : ""}>${p.band ? card.querySelector(":scope > summary")!.outerHTML : ""}<div class="seg-cols">${col(p.left)}${col(p.right)}</div></div>`;
+        })
+        .join("");
+      return `<div class="sheet">${body}</div>`;
+    })
+    .join("");
+  cards[0]!.insertAdjacentHTML("beforebegin", `<div class="sheets">${html}</div>`);
+  cards[0]!.parentElement!.classList.add("paged");
+  // The 目錄: each category's sheet, its link to the category's part there.
+  root.querySelectorAll<HTMLAnchorElement>(".print-toc a[data-card]").forEach((a) => {
+    const k = Number(a.dataset.card);
+    a.href = `#sheet-${cards[k]!.id}`;
+    a.querySelector(".toc-page")!.textContent = String(at.get(k) ?? "");
+  });
+}
+
+/** The page as before paginate: the categories printed as CSS columns again, the 目錄 without sheets. */
+export function unpaginate(root: HTMLElement) {
+  root.querySelector(".sheets")?.remove();
+  root.querySelector(".paged")?.classList.remove("paged");
+  root.querySelectorAll<HTMLAnchorElement>(".print-toc a[data-card]").forEach((a) => {
+    a.href = `#cat-${Number(a.dataset.card) + 1}`;
+    a.querySelector(".toc-page")!.textContent = "";
+  });
+}
