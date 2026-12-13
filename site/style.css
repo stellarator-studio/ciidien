@@ -4466,11 +4466,12 @@ button.check.cool {
   .seg-cols > .wordlist {
     margin: 0;
   }
-  /* 目錄 (site/pages/lists.ts printToc): the categories in two columns, each with its sheet at the right. */
+  /* 目錄 (site/pages/lists.ts printToc): the categories in one column, each with its sheet at the right; the first
+     category on the next sheet (site/paginate.ts counts the 目錄's sheets). */
   .print-toc {
     display: block;
-    margin: 0 0 6mm;
-    break-inside: avoid;
+    margin: 0;
+    break-after: page;
   }
   .print-toc h2 {
     margin: 0 0 2mm;
@@ -4483,8 +4484,6 @@ button.check.cool {
     margin: 0;
     padding: 0;
     list-style: none;
-    column-count: 2;
-    column-gap: 7mm;
     font-size: 8.5pt;
   }
   .print-toc a {

@@ -50,8 +50,12 @@ function paperCss(): string {
   return out.join("\n");
 }
 
-/** Measures of a list page on paper: the height above its first category, and each category's band and entries. */
+/**
+ * Measures of a list page on paper: the sheets of its title and 目錄 (which ends its last: style.css .print-toc), else
+ * the height above its first category on the first sheet; each category's band and entries.
+ */
 interface Measures {
+  toc: number;
   top: number;
   band: number[];
   gap: number[];
@@ -76,11 +80,23 @@ async function measure(root: HTMLElement, cards: HTMLElement[]): Promise<Measure
     const copies = cards.map((c) => doc.getElementById(c.id)!);
     const width = copies[0]!.getBoundingClientRect().width;
     const col = (width - GAP) / 2;
-    // Each category's entries in one column of a sheet's column's width, to measure one by one.
     doc.head.insertAdjacentHTML("beforeend", `<style>.fold-card > .wordlist { column-count: auto !important; width: ${col}px; }</style>`);
     const y = (x: Element) => x.getBoundingClientRect().top;
     const after = (x: Element) => parseFloat(doc.defaultView!.getComputedStyle(x).marginBottom) || 0;
-    const top = y(copies[0]!) - y(doc.documentElement);
+    // The 目錄's rows over sheets, as the browser breaks them (a row not split).
+    let top = y(copies[0]!) - y(doc.documentElement);
+    let toc = 0;
+    const tocRows = [...doc.querySelectorAll(".print-toc li")];
+    if (tocRows.length) {
+      let used = y(tocRows[0]!) - y(doc.documentElement);
+      toc = 1;
+      for (const li of tocRows) {
+        const h = li.getBoundingClientRect().height;
+        if (used + h > PAGE_H) [toc, used] = [toc + 1, 0];
+        used += h;
+      }
+      top = 0;
+    }
     const band: number[] = [];
     const gap: number[] = [];
     const rows = copies.map((card) => {
@@ -91,7 +107,7 @@ async function measure(root: HTMLElement, cards: HTMLElement[]): Promise<Measure
       const tops = lis.map(y);
       return lis.map((li, i) => (i + 1 < lis.length ? tops[i + 1]! - tops[i]! : li.getBoundingClientRect().height + after(li)));
     });
-    return { top, band, gap, rows };
+    return { toc, top, band, gap, rows };
   } finally {
     frame.remove();
   }
@@ -154,6 +170,24 @@ function layOut(m: Measures): Part[][] {
   return sheets;
 }
 
+/**
+ * The page zoomed out on paper whose page area is smaller than the sheets laid out for, so each sheet still fits on
+ * one: Safari laid pages out at 1.25 CSS px a point until WebKit's 2026-10 change to 96 px an inch (A4 7% smaller than
+ * Chrome's), and on iPhones and iPads its own margins in place of @page's. A media query sees the page area, in CSS
+ * px unzoomed: each step's rule where the area is narrower or shorter than the sheet at the step above, the last
+ * matching (the smallest) in force. Added after measuring (paperCss would take it as @media all).
+ */
+function fitCss(): string {
+  const rules: string[] = [];
+  for (let k = 99; k >= 60; k--) {
+    const above = (k + 1) / 100;
+    rules.push(
+      `@media print and (max-width: ${(PAGE_W * above - 1).toFixed(1)}px), print and (max-height: ${(PAGE_H * above - 1).toFixed(1)}px) { html { zoom: ${k / 100}; } }`,
+    );
+  }
+  return rules.join("\n");
+}
+
 const range = (from: number, to: number) => Array.from({ length: to - from }, (_, k) => from + k);
 
 /**
@@ -165,13 +199,14 @@ export async function paginate(root: HTMLElement): Promise<void> {
   const cards = [...root.querySelectorAll<HTMLDetailsElement>("details.fold-card:has(> ol.wordlist)")];
   if (!cards.length || cards.some((c) => c.parentElement !== cards[0]!.parentElement)) return;
   cards.forEach((c, k) => (c.id ||= `cat-${k + 1}`));
-  const sheets = layOut(await measure(root, cards));
+  const m = await measure(root, cards);
+  const sheets = layOut(m);
   const at = new Map<number, number>();
   const html = sheets
     .map((parts, n) => {
       const body = parts
         .map((p) => {
-          if (p.band) at.set(p.card, n + 1);
+          if (p.band) at.set(p.card, m.toc + n + 1);
           const card = cards[p.card]!;
           const ol = card.querySelector<HTMLElement>(":scope > ol.wordlist")!;
           const lis = ol.children;
@@ -184,6 +219,7 @@ export async function paginate(root: HTMLElement): Promise<void> {
     .join("");
   cards[0]!.insertAdjacentHTML("beforebegin", `<div class="sheets">${html}</div>`);
   cards[0]!.parentElement!.classList.add("paged");
+  document.head.append(Object.assign(document.createElement("style"), { id: "sheet-fit", textContent: fitCss() }));
   // The 目錄: each category's sheet, its link to the category's part there.
   root.querySelectorAll<HTMLAnchorElement>(".print-toc a[data-card]").forEach((a) => {
     const k = Number(a.dataset.card);
@@ -195,6 +231,7 @@ export async function paginate(root: HTMLElement): Promise<void> {
 /** The page as before paginate: the categories printed as CSS columns again, the 目錄 without sheets. */
 export function unpaginate(root: HTMLElement) {
   root.querySelector(".sheets")?.remove();
+  document.getElementById("sheet-fit")?.remove();
   root.querySelector(".paged")?.classList.remove("paged");
   root.querySelectorAll<HTMLAnchorElement>(".print-toc a[data-card]").forEach((a) => {
     a.href = `#cat-${Number(a.dataset.card) + 1}`;
