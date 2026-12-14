@@ -17,6 +17,7 @@ import { renderSettings } from "./pages/settings.ts";
 import { startSearchIndex } from "./search-client.ts";
 import { renderSearch, setupFilters, setupSearchBox, syncSearchBox } from "./pages/search.ts";
 import { renderChar, renderPhonology } from "./pages/sounds.ts";
+import { renderGroup } from "./pages/group.ts";
 import { setupToneControls } from "./pinyin.ts";
 import { oldAddress, onRender, parseRoute, render, setupNavigation } from "./route.ts";
 import { setupOffline } from "./offline.ts";
@@ -43,6 +44,7 @@ async function renderPage() {
   if (r.page === "hanzi") return r.tab === "unicode" ? renderUnicode() : r.tab === "provisional" ? renderProvisional() : r.tab === "variants" ? renderVariants() : renderHanzi(r.key);
   if (r.page === "phonology") return renderPhonology(r.key);
   if (r.page === "char") return renderChar(r.key ?? "", r.dialect);
+  if (r.page === "group") return renderGroup(r.key);
   document.title = "植碘 ciidien・客語認證詞彙查詢";
   return renderSearch(r.q ?? "", r.lv ?? new Set(), r.examples ?? false);
 }

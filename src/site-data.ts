@@ -97,6 +97,12 @@ export type RelatedWord = [number, string];
 export type SourceAsIs = [number, string, [number, string, string][]];
 
 /**
+ * A 近義詞群 judged by hand (data/mapping/word-groups.tsv): [id, name, words, note?]. Each word stands for its
+ * concept (w[2]); the group page lists every wording of those concepts (site/groups.ts).
+ */
+export type WordGroupRow = [number, string, number[], string?];
+
+/**
  * A homograph of the site's (data/mapping/gloss-overrides.tsv rows with an ID: 槓 of 「兩槓𣛮」, 材 of 1 立方英呎, 打胎 稻麥含苞), a
  * word of its concept (IndexWord, its gloss in SiteIndex.mentionGlosses) with the same code as the list's word written the
  * same, another meaning: [id, rows, its concept, the word it is folded into?], what its page says instead of the concept's
@@ -211,6 +217,8 @@ export interface SiteIndex {
   sourceAsIs?: SourceAsIs[];
   /** the site's homographs (SiteHomograph) */
   siteHomographs?: SiteHomograph[];
+  /** 近義詞群 judged by hand (WordGroupRow) */
+  wordGroups?: WordGroupRow[];
   /** phrases split in a set way, pieces divided by "|" (data/mapping/segmentation.tsv); without "|", a listed word every dialect's text may use */
   cuts: string[];
   /** when homographs mean which of them, in order (data/mapping/homographs.tsv) */

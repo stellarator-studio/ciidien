@@ -294,14 +294,14 @@ export const labelTip = (labelHtml: string, html: string, label: string, fit = f
 /** A note with nothing to sit by (no heading or status line): 「說明」 and its ⓘ, on a line of their own. */
 export const tipLine = (html: string, label = "說明") => `<p class="tip-line">說明${infoTip(html, label)}</p>`;
 
-/** Phones: the bubble is a sheet up from the bottom of the screen (site/style.css), as the word card. */
-const PHONE = matchMedia("(max-width: 40rem)");
+/** Phones: the bubble is a sheet up from the bottom of the screen (site/style.css), as the word card. Asked when placing one (not when loaded: tests load this file with no window). */
+let phone: MediaQueryList | undefined;
 
 /** The bubble of tip `t` under its button (over it near the bottom), kept inside the window; on phones, a sheet. */
 function placeTip(t: HTMLElement) {
   const b = t.querySelector<HTMLElement>(".tip-btn")!.getBoundingClientRect();
   const body = t.querySelector<HTMLElement>(".tip-body")!;
-  if (PHONE.matches) return body.removeAttribute("style");
+  if ((phone ??= matchMedia("(max-width: 40rem)")).matches) return body.removeAttribute("style");
   let w = Math.min(352, window.innerWidth - 16);
   if (t.classList.contains("tip-fit")) {
     body.style.width = "max-content";

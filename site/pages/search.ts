@@ -1,6 +1,6 @@
 /** The search page (/?q=…), and the search box and filters in the header that drive it. */
 import { pushTo } from "../../src/collections.ts";
-import type { ExtraWord, SiteExample } from "../../src/site-data.ts";
+import type { ExtraWord, IndexWord, SiteExample } from "../../src/site-data.ts";
 import {
   certified,
   dialectId,
@@ -24,6 +24,7 @@ import {
   UNLEVELED_NAME,
   UNLEVELED_TITLE,
   variantsOf,
+  wordsByHanzi,
   wordsById,
 } from "../data.ts";
 import { dialectsOfBits, searchExamples, type ExampleHit } from "../example-search.ts";
@@ -41,6 +42,9 @@ import { $, app, chip, levelBadge, levelChip, levelGroup, loadFailed, placeButto
 import { comingBack, savedShown, saveView, showView, viewShown } from "../views.ts";
 import { renderHome } from "./home.ts";
 import { showCharCard } from "./sounds.ts";
+import { groupCardHtml } from "./group.ts";
+import { groupsFor } from "../groups.ts";
+import { loadHomophones } from "../homophones.ts";
 
 /** Results drawn per batch; the next batch is drawn when the list's end scrolls into view. */
 const RESULT_BATCH = 50;
@@ -177,6 +181,9 @@ function filterLabel(ds: Set<number>, lv: Set<number>, vm: Map<number, Set<numbe
 /** Whether `hanzi` is a variant writing (異寫) of word `id`. */
 const isVariant = (id: number, hanzi: string | undefined) => (variantsOf.get(id) ?? []).some(([, , , h]) => h === hanzi);
 
+/** A word as a result of the search (the 詞群 pages list theirs so too). */
+export const wordItemHtml = (w: IndexWord, ds: Set<number>, vm: Map<number, Set<number>>) => resultHtml({ word: w, level: 0, score: 0, via: "headword" }, ds, vm);
+
 /** A result: the word, its levels and parts of speech or how it was found, its readings and gloss. */
 function resultHtml({ word: w, via, old, rewritten }: Hit, ds: Set<number>, vm: Map<number, Set<number>>): string {
   const levels = levelsIn(w, new Set());
@@ -281,6 +288,7 @@ export function renderSearch(typed: string, lv: Set<number>, examples: boolean) 
     app().innerHTML = `
       <p id="status" class="status" aria-live="polite"></p>
       <nav id="search-tabs" class="page-tabs search-tabs" aria-label="搜尋範圍"></nav>
+      <div id="groupcard"></div>
       <div id="charcard"></div>
       <div id="home" class="home"></div>
       <ol id="results" class="results"></ol>`;
@@ -308,11 +316,14 @@ export function renderSearch(typed: string, lv: Set<number>, examples: boolean) 
   if (!q.trim()) {
     status.textContent = `${idx.year} 年度客語能力認證詞彙・${idx.concepts.length} 個詞義、${idx.words.length} 個詞・目前範圍：${scope}`;
     $("#charcard").innerHTML = "";
+    $("#groupcard").innerHTML = "";
     renderHome($("#home"), ds, lv, scope, (w) => resultHtml({ word: w, level: 0, score: 0, via: "headword" }, ds, vm));
     drawInBatches(list, [], arriving);
     return shown();
   }
   $("#home").innerHTML = "";
+  $("#groupcard").innerHTML = examples ? "" : groupCardHtml(groupsFor(q.trim()));
+  if (!examples) void showSoundGroups(q.trim());
   if (examples) {
     $("#charcard").innerHTML = "";
     return void renderExampleResults(q, lv, ds, scope, asFixed, arriving, shown);
@@ -339,6 +350,19 @@ export function renderSearch(typed: string, lv: Set<number>, examples: boolean) 
     if (!arriving || !comingBack()) return shown();
     void card.then(() => here() === addr && shown());
   });
+}
+
+/**
+ * The card of groups again with the 同音詞群 (homophones.json loaded first): of the words written as the
+ * query, or of the reading it is. Only when there are some, and the query still shown.
+ */
+async function showSoundGroups(q: string) {
+  if (!wordsByHanzi().has(q) && !/^[a-z][a-z ˊˇˋ^+]*$/i.test(q)) return;
+  const addr = here();
+  const sounds = await loadHomophones().catch(() => undefined);
+  if (!sounds || here() !== addr) return;
+  const groups = groupsFor(q, sounds);
+  if (groups.some((g) => g.kind === "sound")) $("#groupcard").innerHTML = groupCardHtml(groups);
 }
 
 /** The example sentences having the query (site/example-search.ts), examples.json loaded first. */

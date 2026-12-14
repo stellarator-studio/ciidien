@@ -78,6 +78,7 @@ import type {
   RelatedWord,
   SourceAsIs,
   SiteHomograph,
+  WordGroupRow,
   SiteHomographRow,
   HomographRow,
   SiteIndex,
@@ -1062,6 +1063,28 @@ const homographs = readTsv("data/mapping/homographs.tsv").map((r): HomographRow 
   return row;
 });
 
+// 近義詞群 judged by hand (data/mapping/word-groups.tsv): each word one of a concept, the IDs as they are now.
+const wordGroups: WordGroupRow[] = readTsv("data/mapping/word-groups.tsv").map((r): WordGroupRow => {
+  const id = Number(r.id);
+  const name = (r.name ?? "").trim();
+  if (!Number.isInteger(id) || id < 1) throw new Error(`word-groups.tsv: id ${r.id} is no number`);
+  if (!name) throw new Error(`word-groups.tsv: group ${id} has no name`);
+  const now = new Map(aliases);
+  const ids = (r.words ?? "").split(/\s+/).filter(Boolean).map((x) => {
+    let w = Number(x);
+    for (let i = 0; i < 5 && now.has(w); i++) w = now.get(w)!;
+    w = sameWord.has(w) ? finalTarget(w) : w;
+    if (!byId.has(w)) throw new Error(`word-groups.tsv: group ${id}: ${x} is no word`);
+    return w;
+  });
+  const cis = new Set(ids.map((w) => byId.get(w)![2]));
+  if (cis.size < 2) throw new Error(`word-groups.tsv: group ${id} has fewer than two meanings`);
+  const row: WordGroupRow = [id, name, [...new Set(ids)]];
+  if (r.note) row[3] = r.note;
+  return row;
+});
+if (new Set(wordGroups.map(([id]) => id)).size !== wordGroups.length) throw new Error("word-groups.tsv: an id twice");
+
 const index: SiteIndex = {
   year: Number(year),
   built,
@@ -1086,6 +1109,7 @@ const index: SiteIndex = {
   conceptNotes,
   sourceAsIs,
   siteHomographs,
+  wordGroups,
   cuts,
   homographs,
   errataYears,

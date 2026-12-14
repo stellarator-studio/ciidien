@@ -51,6 +51,7 @@ import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { timelineHtml } from "../timeline.ts";
 import { showView } from "../views.ts";
 import { hanziLength, pinyinAlternatives } from "../../src/notation.ts";
+import { familyHtml, familyLines, wordFamily } from "../family.ts";
 import { clipsOf, exampleReadings, playButton, recordingsOf, type Recordings } from "../audio.ts";
 import { drawInBatches, exampleHitHtml } from "./search.ts";
 import { charLinks } from "./sounds.ts";
@@ -425,20 +426,19 @@ function notesLinked(n: GlossNote, ci: number, d: number, self?: number): string
 
 /**
  * 相關詞: the related words the glosses of the word's concepts name in its dialects (上想: 下想), and the words whose glosses
- * name it (好: 毋好), each once, linked.
+ * name it (好: 毋好), each once (relatedHtml: linked).
  */
-function relatedHtml(w: IndexWord, cis: number[]): string {
+function relatedIds(w: IndexWord, cis: number[]): number[] {
   const ids: number[] = [];
   for (const ci of cis) {
     const mine = new Set(dialectsOf(w).filter((d) => roleIn(w, ci).heads.includes(d) || !certified(w)));
     for (const [d, id] of relatedByConcept.get(ci) ?? []) if (mine.has(d) || !mine.size) ids.push(id);
   }
   for (const [ci, d] of relatedOf.get(w[0]) ?? []) ids.push(...(wordsByConcept.get(ci) ?? []).filter((x) => roleIn(x, ci).heads.includes(d)).map((x) => x[0]));
-  return [...new Set(ids)]
-    .filter((id) => id !== w[0])
-    .map((id) => `<a href="${BASE}w/${id}">${esc(hanziOfId(id) ?? String(id))}</a>`)
-    .join("、");
+  return [...new Set(ids)].filter((id) => id !== w[0]);
 }
+
+const relatedHtml = (w: IndexWord, cis: number[]) => relatedIds(w, cis).map((id) => `<a href="${BASE}w/${id}">${esc(hanziOfId(id) ?? String(id))}</a>`).join("、");
 
 /** 同形詞: the other words written the same, each with its level and meaning (鼻 鼻子, 聞、嗅, 鼻涕). */
 function sameFormHtml(w: IndexWord): string {
@@ -899,6 +899,7 @@ export async function renderEntry(id: number, at?: number) {
       <section><h2>華語詞義</h2>${glossHtml(w, cis, details, also, alsoDetails)}</section>
       ${entryExamplesHtml(w, cis, details, at)}
       <section><h2>各腔對照</h2>${groups}</section>
+      ${familyHtml(w[1], wordFamily(w, [...cis, ...also], relatedIds(w, cis)))}
       <section class="source"><h2>資料來源</h2>${sources}${past.scope ? `<p class="hist-scope">${esc(past.scope)}</p>` : ""}</section>
       <p class="id">ID：${id}</p>
     </article>`;
@@ -906,6 +907,8 @@ export async function renderEntry(id: number, at?: number) {
   markReachedFrom(at);
   const sec = app().querySelector<HTMLElement>(".ex-sec");
   if (sec) wireExampleTabs(sec);
+  const fam = app().querySelector<HTMLElement>(".family .fam");
+  if (fam) familyLines(fam);
   await showView();
   void showOtherExamples(w, cis, at);
 }
