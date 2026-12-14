@@ -3877,6 +3877,59 @@ button.cnt.outside,
   }
 }
 
+/* 學習's 音韻 (placeSoundsHtml): one place's sounds, a row each with its example hanzi. */
+.psnd h2 .cnt-n {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.matrix.one {
+  font-size: 0.95rem;
+}
+.matrix.one col.tv {
+  width: 4.2em;
+}
+.matrix.one col.n {
+  width: 3.2em;
+}
+.matrix.one thead th {
+  text-align: left;
+}
+.matrix.one thead th.num,
+.matrix.one td.num {
+  text-align: right;
+}
+.matrix.one td.tv {
+  text-align: left;
+}
+.matrix.one td.sxs {
+  text-align: left;
+  white-space: normal;
+  padding-left: 0.4rem;
+}
+.matrix.one .none {
+  color: var(--muted);
+}
+/* An example: the hanzi, its reading small after it. */
+.sxe {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2rem;
+  margin-right: 0.9rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.sxe .sxc {
+  font-size: 1.1rem;
+}
+.sxe .fp {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.psnd .sandhi-graph {
+  margin-top: 0.4rem;
+}
+
 /* ---------------------------------------------------------------- home (site/pages/home.ts) */
 
 .home h2 {

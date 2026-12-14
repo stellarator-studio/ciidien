@@ -1,11 +1,12 @@
 /**
  * The 學習 page (/learn): the latest year's words of one place, a dialect or one of its local
- * varieties (四縣 苗栗・六堆・美濃, 饒平 新竹・卓蘭・平鎮), chosen once and kept. Two tabs:
+ * varieties (四縣 苗栗・六堆・美濃, 饒平 新竹・卓蘭・平鎮), chosen once and kept. Its tabs (今日詞彙 besides):
  *
  *   詞彙  its whole list by level, as the 詞表 page draws it (examples, ▶ reading an entry through,
  *         with how often it was listened to through), each entry with a ✓ and how often it was checked;
  *         in 推薦學習順序 (LEARN_UNITS, code order within each), by category in code order (order=code),
  *         or by how many of the dialect's examples use it (order=uses)
+ *   發音  the place's initials, finals and tones with example hanzi, and its 連讀變調 (site/sounds.ts placeSoundsHtml)
  *   進度  how many entries of each level were listened to or checked, and a heatmap of the days
  *
  * What is done is kept in the browser (site/learn-log.ts), per place; so is the page as last left
@@ -34,10 +35,12 @@ import {
   type LearnView,
 } from "../learn-log.ts";
 import { here, learnHref, navigate, type LearnOrder, type LearnTab } from "../route.ts";
-import { app, chip, infoTip, labelTip, levelGroup, placeChips } from "../ui.ts";
+import { placeSoundsHtml } from "../sounds.ts";
+import { app, chip, infoTip, labelTip, levelGroup, loadFailed, placeChips } from "../ui.ts";
 import { showView } from "../views.ts";
 import { listItems, printButton, printNote, showListView } from "./lists.ts";
 import { checkButton, drawDaily, keysByLevel, LEARN_UNITS, markLearned } from "./learn-daily.ts";
+import { loadChars } from "./sounds.ts";
 
 /** The place shown, its address, and the keys of its entries by level: for redrawing the counts after an action. */
 let shown: { place: string; href: string; keys: Map<number, string[]>; level: number } | undefined;
@@ -200,6 +203,7 @@ function pickerHtml(): string {
 export async function renderLearn(d: number | undefined, v: number, level: number, tab: LearnTab = "daily", order: LearnOrder = "units") {
   const byUses = order === "uses";
   const progress = tab === "progress";
+  const sounds = tab === "sounds";
   if (d === undefined) {
     const view = savedView();
     if (view) {
@@ -232,9 +236,10 @@ export async function renderLearn(d: number | undefined, v: number, level: numbe
     learnHref(d, v, level, "words", order),
     "詞彙",
     tab === "words",
-  )}${chip(learnHref(d, v, level, "progress", order), "進度", progress)}</nav>`;
+  )}${chip(learnHref(d, v, level, "sounds", order), "發音", sounds)}${chip(learnHref(d, v, level, "progress", order), "進度", progress)}</nav>`;
   let body: string;
   if (progress) body = progressHtml(d, v, place, keys, order);
+  else if (sounds) body = `<div class="snd-box"><p class="status">載入中…</p></div>`;
   else if (tab === "daily") body = `<div class="daily-box"></div>`;
   else {
     const log = loadLog();
@@ -266,8 +271,9 @@ export async function renderLearn(d: number | undefined, v: number, level: numbe
       ${sections.join("") || `<p class="status">沒有這份詞表。</p>`}`;
   }
   // Where and which level, seldom changed: behind a button by the title, with 學習模式.
-  const levelChips = progress
-    ? ""
+  const levelChips =
+    progress || sounds
+      ? ""
     : `<p class="filter-label">級別${tab === "daily" ? "（今日詞彙的新詞從這一級挑）" : ""}</p><nav class="chips small lv-row" aria-label="級別">${levelGroup(
         levels.map((l) => chip(learnHref(d, v, l, tab, order), LEVEL_SHORT[l]!, l === level, idx.levels[l])),
       )}</nav>`;
@@ -276,7 +282,7 @@ export async function renderLearn(d: number | undefined, v: number, level: numbe
       ${levelChips}
       <p class="filter-label lp-play">錄音</p><div class="set-plays">${playChoicesHtml()}</div>
     </div>`;
-  app().innerHTML = `<article class="lists learn${progress ? " progress" : tab === "daily" ? " daily" : ""}" data-place="${esc(place)}" data-learn-place="${esc(place)}" data-lv="${level}">
+  app().innerHTML = `<article class="lists learn${progress ? " progress" : tab === "daily" ? " daily" : sounds ? " sounds" : ""}" data-place="${esc(place)}" data-learn-place="${esc(place)}" data-lv="${level}">
       <div class="learn-title"><h1><span class="ln">${esc(idx.levels[level] ?? "")}${esc(name)}</span></h1><div class="learn-tools">${learnModeSwitch()}<button type="button" class="learn-set" aria-expanded="false" aria-controls="learn-panel" title="腔調、地方、級別、錄音" aria-label="腔調、地方、級別、錄音">${BOOK}</button></div></div>
       ${panel}
       <section class="lsum" aria-label="學習進度">${summaryHtml(place, keys, level)}</section>
@@ -299,6 +305,21 @@ export async function renderLearn(d: number | undefined, v: number, level: numbe
         clearPlace(place);
         navigate(learnHref(d, v, level, "progress", order), true);
       });
+    await showView();
+    return keepView();
+  }
+  if (sounds) {
+    const at = here();
+    const box = app().querySelector<HTMLElement>(".snd-box")!;
+    try {
+      const chars = await loadChars();
+      if (here() !== at) return;
+      const { html, ready } = placeSoundsHtml(chars, d, v);
+      box.innerHTML = html;
+      ready(box);
+    } catch {
+      if (here() === at) box.innerHTML = `<p class="status">${loadFailed("讀音資料")}</p>`;
+    }
     await showView();
     return keepView();
   }

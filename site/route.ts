@@ -12,7 +12,7 @@ export interface Route {
   /** group page: "<f|s|n>/<key>" (undefined = the list of groups); char page: the hanzi; hanzi page: the hanzi whose changes it lists (undefined = all); phonology page: its part (initials, finals, tones) */
   key?: string;
   /** hanzi page (用字): its tab (undefined = 歷年用字); learn page: its tab (undefined = 詞彙) */
-  tab?: "unicode" | "provisional" | "variants" | "progress" | "daily" | "words";
+  tab?: "unicode" | "provisional" | "variants" | "progress" | "daily" | "words" | "sounds";
   /** errata page: year (undefined = the latest with errata); lists and changes pages: year (undefined = the latest) */
   year?: number;
   /** search page: the query, and whether to search the example sentences instead of the words */
@@ -37,8 +37,9 @@ export interface Route {
  * and code as the lists have them (order=code), by how many examples use them (order=uses).
  */
 export type LearnOrder = "units" | "code" | "uses";
-/** The 學習 page's tabs: 今日詞彙 (the first, no tab=), 詞彙 (tab=words), 進度 (tab=progress). */
-export type LearnTab = "words" | "daily" | "progress";
+/** The 學習 page's tabs: 今日詞彙 (the first, no tab=), 詞彙 (tab=words), 發音 (tab=sounds), 進度 (tab=progress). */
+export type LearnTab = "words" | "daily" | "sounds" | "progress";
+const LEARN_TABS: LearnTab[] = ["words", "daily", "sounds", "progress"];
 
 /** Level in URLs: the digit, or "n" for UNLEVELED. */
 const lvParam = (l: number) => (l === UNLEVELED ? "n" : String(l));
@@ -115,7 +116,7 @@ function parseAddress(): Route {
       dialect: learn[1] ? Number(learn[1]) : undefined,
       variety: Number(learn[2] ?? 0),
       level: lv && /^\d$/.test(lv) ? Number(lv) : 0,
-      tab: params.get("tab") === "progress" ? "progress" : params.get("tab") === "words" ? "words" : "daily",
+      tab: LEARN_TABS.find((t) => t === params.get("tab")) ?? "daily",
       order: params.get("order") === "uses" ? "uses" : params.get("order") === "code" ? "code" : "units",
     };
   }
