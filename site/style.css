@@ -4611,7 +4611,9 @@ button.check.cool {
   display: none;
 }
 .print-toc,
-.sheets {
+.sheets,
+.pg-head,
+.pg-foot {
   display: none;
 }
 
@@ -4748,6 +4750,52 @@ button.check.cool {
   }
   .sheet:last-child {
     break-after: auto;
+  }
+  /* WebKit draws no @page margin boxes: the page's title and number in the page itself, over and under each sheet
+     (site/paginate.ts HEAD, FOOT: 8mm + 4mm, 4mm + 4mm), as the margin boxes above look. */
+  .pg-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 4mm;
+    box-sizing: border-box;
+    height: 8mm;
+    margin: 0 0 4mm;
+    padding-bottom: 1.5mm;
+    border-bottom: 0.6pt solid var(--p-rule);
+    font-family: "Noto Sans TC", "Noto Sans CJK TC", "Source Han Sans TC", sans-serif;
+    font-size: 8pt;
+    line-height: 1.2;
+  }
+  .pg-title {
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .pg-site {
+    color: #5d6b63;
+    white-space: nowrap;
+  }
+  .pg-site::before {
+    content: url("./logo-print.svg") "\2009";
+  }
+  .pg-foot {
+    display: block;
+    box-sizing: border-box;
+    height: 4mm;
+    margin: 4mm 0 0;
+    text-align: center;
+    font-family: "Noto Sans TC", "Noto Sans CJK TC", "Source Han Sans TC", sans-serif;
+    font-size: 7.5pt;
+    line-height: 1.2;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+  /* The first page's number under a one-page 目錄, made as tall as the page: the page ends after it. */
+  .print-toc:has(+ .pg-foot.front) {
+    break-after: auto;
+  }
+  .pg-foot.front {
+    break-after: page;
   }
   .seg-cols {
     display: grid;

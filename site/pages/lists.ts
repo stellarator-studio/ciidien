@@ -795,7 +795,7 @@ export function setupPrint() {
     void fillExamples(app(), Number(b.dataset.d), true)
       .then(() => {
         printToc();
-        return paginate(app());
+        return paginate(app(), printTitle());
       })
       .catch(() => unpaginate(app()))
       .finally(() => {
