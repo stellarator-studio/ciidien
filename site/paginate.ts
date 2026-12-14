@@ -195,7 +195,7 @@ function layOut(m: Measures): Part[][] {
  * type 0.76 times Chrome's; 125% 頁面縮放 made up for it), while its media queries see the area before that (iOS
  * about 702 px across: v0.8.1's rules on them never zoomed in). So the width the page is laid out to is read from
  * a container query on <main>, and the area's height from it by the media query's aspect ratio (the same at any
- * scale); the page as wide as the sheets were measured at (their lines break there), zoomed by the largest step
+ * scale); the page as wide as the sheets were measured at (their lines break there) and centred, zoomed by the largest step
  * whose page (the sheet with its title over it and its number under it, SHEET_H) the width and height both hold
  * with room to spare. A rule each step and bucket of aspect ratios
  * (MAX_ASPECTS), the buckets from the loosest to the tightest and the steps rising in each, so the last matching,
@@ -214,7 +214,7 @@ function fitCss(): string {
       `@media print and (max-width: ${(PAGE_W * above - 1).toFixed(1)}px), print and (max-height: ${(PAGE_H * above - 1).toFixed(1)}px) { html { zoom: ${k / 100}; } }`,
     );
   }
-  const webkit = [`@media print { main { container: sheet-page / inline-size; } main > article { width: ${PAGE_W.toFixed(1)}px; } }`];
+  const webkit = [`@media print { main { container: sheet-page / inline-size; } main > article { width: ${PAGE_W.toFixed(1)}px; margin-inline: auto; } }`];
   for (const exact of [...MAX_ASPECTS].reverse()) {
     // The area at most `a` as wide as high: at least width / a high (a rounded up, a sheet's own then matching).
     const a = Math.ceil(exact * 1000) / 1000;
