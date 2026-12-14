@@ -175,37 +175,61 @@ function layOut(m: Measures): Part[][] {
 }
 
 /**
- * The page zoomed out on paper whose page area is smaller than the sheets laid out for, so each sheet still fits on
- * one: Safari laid pages out at 1.25 CSS px a point until WebKit's 2026-10 change to 96 px an inch (A4 7% smaller than
- * Chrome's), and on iPhones and iPads its own margins in place of @page's. A media query sees the page area, in CSS
- * px unzoomed: each step's rule where the area is narrower or shorter than the sheet at the step above, the last
- * matching (the smallest) in force. Added after measuring (paperCss would take it as @media all).
+ * Each sheet fitted to the page area it is printed on: the page zoomed out where the area is smaller than the
+ * sheets were laid out for, in, where larger. Added after measuring (paperCss would take its @media print as all).
  *
- * In WebKit, also zoomed in where the page area is larger, as far as both its width and height allow (the last
- * matching, the largest, in force), the page as wide as the sheets were measured at so its lines break there: iOS
- * (Safari and Chrome, both WebKit) laid A4 out some 1.27 times as many CSS px as Chrome, then shrank it to the paper,
- * so the sheets filled 70% of each page, their type 0.76 times Chrome's. Not in Chrome: its media queries see the
- * whole paper, margins and all (A4 794 px across for a page area of 688), and these would zoom the page past its area.
- * WebKit's are taken to see the area it lays out (iOS: about 877 px); not tried in WebKit here.
+ * WebKit (Safari, and every browser on iPhones and iPads): it lays a page out larger than its area and shrinks it to
+ * the paper after (iOS: A4 some 877 x 1270 CSS px for Chrome's 688 x 998; the sheets filled 70% of each page, their
+ * type 0.76 times Chrome's; 125% 頁面縮放 made up for it), while its media queries see the area before that (iOS
+ * about 702 px across: v0.8.1's rules on them never zoomed in). So the width the page is laid out to is read from
+ * a container query on <main>, and the area's height from it by the media query's aspect ratio (the same at any
+ * scale); the page as wide as the sheets were measured at (their lines break there), zoomed by the largest step
+ * whose sheet the width and height both hold with room to spare. A rule each step and bucket of aspect ratios
+ * (MAX_ASPECTS), the buckets from the loosest to the tightest and the steps rising in each, so the last matching,
+ * in force, is the largest step the tightest bucket allows.
+ *
+ * Elsewhere: Safari laid pages out at 1.25 CSS px a point until WebKit's 2026-10 change to 96 px an inch; these
+ * rules on the media queries zoom out where the area is narrower or shorter, the last matching (the smallest) in
+ * force. Chrome's media queries see the whole paper, margins and all (A4 794 x 1122), so they hardly ever match
+ * there; its A4 and Letter print without zoom, as laid out.
  */
 function fitCss(): string {
-  const rules: string[] = [];
+  const out: string[] = [];
   for (let k = 99; k >= 60; k--) {
     const above = (k + 1) / 100;
-    rules.push(
+    out.push(
       `@media print and (max-width: ${(PAGE_W * above - 1).toFixed(1)}px), print and (max-height: ${(PAGE_H * above - 1).toFixed(1)}px) { html { zoom: ${k / 100}; } }`,
     );
   }
-  const larger: string[] = [`@media print { main { width: ${PAGE_W.toFixed(1)}px; } }`];
-  // A step's rule where the area holds the sheet at the step above: a little room, as FILL leaves.
-  for (let k = 101; k <= 200; k++) {
-    const above = (k + 1) / 100;
-    larger.push(`@media print and (min-width: ${(PAGE_W * above).toFixed(1)}px) and (min-height: ${(PAGE_H * above).toFixed(1)}px) { html { zoom: ${k / 100}; } }`);
+  const webkit = [`@media print { main { container: sheet-page / inline-size; } main > article { width: ${PAGE_W.toFixed(1)}px; } }`];
+  for (const exact of [...MAX_ASPECTS].reverse()) {
+    // The area at most `a` as wide as high: at least width / a high (a rounded up, a sheet's own then matching).
+    const a = Math.ceil(exact * 1000) / 1000;
+    const steps: string[] = [];
+    for (let k = ZOOM_FROM; k <= ZOOM_TO; k += ZOOM_STEP) {
+      const width = Math.max(PAGE_W, PAGE_H * a) * (k + ZOOM_ROOM) / 100;
+      steps.push(`@container sheet-page (min-width: ${width.toFixed(1)}px) { main > article { zoom: ${k / 100}; } }`);
+    }
+    webkit.push(`@media print and (max-aspect-ratio: ${Math.round(a * 1000)} / 1000) {\n${steps.join("\n")}\n}`);
   }
   // Only WebKit knows the font keyword (style.css uses it so too).
-  rules.push(`@supports (font: -apple-system-body) {\n${larger.join("\n")}\n}`);
-  return rules.join("\n");
+  return `@supports not (font: -apple-system-body) {\n${out.join("\n")}\n}\n@supports (font: -apple-system-body) {\n${webkit.join("\n")}\n}`;
 }
+
+/** Zoom steps on WebKit, in per cent, and the room left over a step (of the sheet's size). */
+const ZOOM_FROM = 60;
+const ZOOM_TO = 160;
+const ZOOM_STEP = 2;
+const ZOOM_ROOM = 2;
+/**
+ * Buckets of the page area's width to its height (portrait A4's area 0.69, Letter's 0.76), on to landscape: the first,
+ * a sheet's own, for any area narrower, which its width alone bounds.
+ */
+const MAX_ASPECTS = [
+  PAGE_W / PAGE_H,
+  ...Array.from({ length: 16 }, (_, i) => 0.7 + i * 0.02),
+  ...Array.from({ length: 12 }, (_, i) => 1.05 + i * 0.05),
+];
 
 const range = (from: number, to: number) => Array.from({ length: to - from }, (_, k) => from + k);
 
