@@ -1,3 +1,5 @@
+import { esc } from "./html.ts";
+
 /**
  * A list page's sheets for printing, laid out here rather than by the browser: each category's entries in two columns,
  * a sheet's left column filled before its right, the last sheet of a category balanced; a category of 8 entries or
@@ -6,6 +8,9 @@
  *
  * The entries are measured in a hidden frame of the sheet's width with the print styles (style.css @media print) on,
  * then copied into the sheets (.sheets, shown in print in place of the categories, which stay as they are).
+ *
+ * In WebKit (Safari, and every browser on iPhones and iPads), which draws no @page margin boxes, each page also has its
+ * title and number (the margin boxes' in Chrome, style.css @page) in it: over and under the sheet, of fixed height.
  */
 
 /** CSS px in a millimetre. */
@@ -17,6 +22,9 @@ const PAGE_H = (297 - 17 - 16) * MM;
 const GAP = 7 * MM;
 /** The share of a sheet's height filled: room for the browser's rounding, so no sheet runs over to another. */
 const FILL = 0.975;
+/** WebKit: the page's title over each sheet and its number under it, with their gaps (style.css .pg-head, .pg-foot). */
+const HEAD = 12 * MM;
+const FOOT = 8 * MM;
 /** A category of this many entries or more starts a new sheet after another such (style.css .fold-card). */
 const LONG = 8;
 
@@ -57,6 +65,8 @@ function paperCss(): string {
 interface Measures {
   toc: number;
   top: number;
+  /** where the 目錄 starts, from the top (0 = none) */
+  tocTop: number;
   band: number[];
   gap: number[];
   rows: number[][];
@@ -90,6 +100,8 @@ async function measure(root: HTMLElement, cards: HTMLElement[]): Promise<Measure
     // The 目錄's rows over sheets, as the browser breaks them (a row not split).
     let top = y(copies[0]!) - y(doc.documentElement);
     let toc = 0;
+    const tocEl = doc.querySelector(".print-toc");
+    const tocTop = tocEl ? y(tocEl) - y(doc.documentElement) : 0;
     const tocRows = [...doc.querySelectorAll(".print-toc li")];
     if (tocRows.length) {
       let used = y(tocRows[0]!) - y(doc.documentElement);
@@ -111,7 +123,7 @@ async function measure(root: HTMLElement, cards: HTMLElement[]): Promise<Measure
       const tops = lis.map(y);
       return lis.map((li, i) => (i + 1 < lis.length ? tops[i + 1]! - tops[i]! : li.getBoundingClientRect().height + after(li)));
     });
-    return { toc, top, band, gap, rows };
+    return { toc, top, tocTop, band, gap, rows };
   } finally {
     frame.remove();
   }
@@ -184,7 +196,8 @@ function layOut(m: Measures): Part[][] {
  * about 702 px across: v0.8.1's rules on them never zoomed in). So the width the page is laid out to is read from
  * a container query on <main>, and the area's height from it by the media query's aspect ratio (the same at any
  * scale); the page as wide as the sheets were measured at (their lines break there), zoomed by the largest step
- * whose sheet the width and height both hold with room to spare. A rule each step and bucket of aspect ratios
+ * whose page (the sheet with its title over it and its number under it, SHEET_H) the width and height both hold
+ * with room to spare. A rule each step and bucket of aspect ratios
  * (MAX_ASPECTS), the buckets from the loosest to the tightest and the steps rising in each, so the last matching,
  * in force, is the largest step the tightest bucket allows.
  *
@@ -207,7 +220,7 @@ function fitCss(): string {
     const a = Math.ceil(exact * 1000) / 1000;
     const steps: string[] = [];
     for (let k = ZOOM_FROM; k <= ZOOM_TO; k += ZOOM_STEP) {
-      const width = Math.max(PAGE_W, PAGE_H * a) * (k + ZOOM_ROOM) / 100;
+      const width = Math.max(PAGE_W, SHEET_H * a) * (k + ZOOM_ROOM) / 100;
       steps.push(`@container sheet-page (min-width: ${width.toFixed(1)}px) { main > article { zoom: ${k / 100}; } }`);
     }
     webkit.push(`@media print and (max-aspect-ratio: ${Math.round(a * 1000)} / 1000) {\n${steps.join("\n")}\n}`);
@@ -216,6 +229,10 @@ function fitCss(): string {
   return `@supports not (font: -apple-system-body) {\n${out.join("\n")}\n}\n@supports (font: -apple-system-body) {\n${webkit.join("\n")}\n}`;
 }
 
+/** A page on WebKit: the sheet with the title over it and the number under it. */
+const SHEET_H = HEAD + PAGE_H + FOOT;
+/** Whether the browser is WebKit, which alone knows the font keyword (fitCss, style.css). */
+const isWebKit = () => CSS.supports("font", "-apple-system-body");
 /** Zoom steps on WebKit, in per cent, and the room left over a step (of the sheet's size). */
 const ZOOM_FROM = 60;
 const ZOOM_TO = 160;
@@ -226,7 +243,7 @@ const ZOOM_ROOM = 2;
  * a sheet's own, for any area narrower, which its width alone bounds.
  */
 const MAX_ASPECTS = [
-  PAGE_W / PAGE_H,
+  PAGE_W / SHEET_H,
   ...Array.from({ length: 16 }, (_, i) => 0.7 + i * 0.02),
   ...Array.from({ length: 12 }, (_, i) => 1.05 + i * 0.05),
 ];
@@ -237,7 +254,7 @@ const range = (from: number, to: number) => Array.from({ length: to - from }, (_
  * Lays the list page `root` out in sheets for printing (its categories unfolded, their examples in), the 目錄 given each
  * category's sheet. Undone by unpaginate.
  */
-export async function paginate(root: HTMLElement): Promise<void> {
+export async function paginate(root: HTMLElement, title: string): Promise<void> {
   unpaginate(root);
   const cards = [...root.querySelectorAll<HTMLDetailsElement>("details.fold-card:has(> ol.wordlist)")];
   if (!cards.length || cards.some((c) => c.parentElement !== cards[0]!.parentElement)) return;
@@ -245,6 +262,10 @@ export async function paginate(root: HTMLElement): Promise<void> {
   const m = await measure(root, cards);
   const sheets = layOut(m);
   const at = new Map<number, number>();
+  const webkit = isWebKit();
+  const pages = (m.toc || 0) + sheets.length;
+  const head = `<div class="pg-head"><span class="pg-title">${esc(title)}</span><span class="pg-site">植碘 ciidien</span></div>`;
+  const foot = (n: number) => `<div class="pg-foot">${n} / ${pages}</div>`;
   const html = sheets
     .map((parts, n) => {
       const body = parts
@@ -257,10 +278,22 @@ export async function paginate(root: HTMLElement): Promise<void> {
           return `<div class="fold-card seg"${p.band ? ` id="sheet-${card.id}"` : ""}>${p.band ? card.querySelector(":scope > summary")!.outerHTML : ""}<div class="seg-cols">${col(p.left)}${col(p.right)}</div></div>`;
         })
         .join("");
-      return `<div class="sheet">${body}</div>`;
+      if (!webkit) return `<div class="sheet">${body}</div>`;
+      // The first sheet on the first page, under the title (no 目錄): no title of its own, as tall as the page leaves.
+      const first = n === 0 && !m.toc;
+      return `<div class="sheet">${first ? "" : head}<div class="sheet-body" style="height:${(PAGE_H * FILL - (first ? m.top : 0)).toFixed(1)}px">${body}</div>${foot(m.toc + n + 1)}</div>`;
     })
     .join("");
   cards[0]!.insertAdjacentHTML("beforebegin", `<div class="sheets">${html}</div>`);
+  if (webkit) {
+    // The first page's title, over the page's; its number under the 目錄 when that is one page, as tall as the page.
+    root.querySelector("article")?.insertAdjacentHTML("afterbegin", head.replace(`class="pg-head"`, `class="pg-head front"`));
+    const toc = root.querySelector<HTMLElement>(".print-toc");
+    if (toc && m.toc === 1) {
+      toc.style.minHeight = `${(PAGE_H * FILL - m.tocTop).toFixed(1)}px`;
+      toc.insertAdjacentHTML("afterend", foot(1).replace(`class="pg-foot"`, `class="pg-foot front"`));
+    }
+  }
   cards[0]!.parentElement!.classList.add("paged");
   document.head.append(Object.assign(document.createElement("style"), { id: "sheet-fit", textContent: fitCss() }));
   // The 目錄: each category's sheet, its link to the category's part there.
@@ -274,6 +307,8 @@ export async function paginate(root: HTMLElement): Promise<void> {
 /** The page as before paginate: the categories printed as CSS columns again, the 目錄 without sheets. */
 export function unpaginate(root: HTMLElement) {
   root.querySelector(".sheets")?.remove();
+  root.querySelectorAll(".pg-head.front, .pg-foot.front").forEach((x) => x.remove());
+  root.querySelector<HTMLElement>(".print-toc")?.style.removeProperty("min-height");
   document.getElementById("sheet-fit")?.remove();
   root.querySelector(".paged")?.classList.remove("paged");
   root.querySelectorAll<HTMLAnchorElement>(".print-toc a[data-card]").forEach((a) => {
