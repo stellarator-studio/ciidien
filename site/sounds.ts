@@ -12,6 +12,7 @@
 import { getOr, pushTo } from "../src/collections.ts";
 import type { DialectId } from "../src/model.ts";
 import {
+  COLUMNS,
   finalGroups,
   finalRow,
   FINAL_NOTES,
@@ -452,28 +453,36 @@ function tonesInText(sys: ToneSystem, text: string): string {
   return html.replace(/ *([＋→]) */g, " $1 ").replace(/ +(?=[、，；。）])|(?<=[、，；。（：]) +/g, "").trim();
 }
 
+/** The diagram, rules and examples of the rules `id` (SANDHI_RULES); `tip`: their intro and source behind an ⓘ, else as paragraphs. */
+function sandhiPanelBody(id: string, tip = true): string {
+  const r = SANDHI_RULES[id]!;
+  const sys = toneSystem(r.dialect, r.variety);
+  const name = `${idx.dialects.find((x) => x.id === r.dialect)!.name}${r.variety ?? ""}`;
+  const ex = ([h, p]: Example) => `<div class="sx"><span class="sxh">${esc(h)}</span>${pinyinSpan(p, r.dialect, r.variety)}</div>`;
+  const ruleList = (items: string[]) => `<ul class="rules">${items.join("")}</ul>`;
+  const rule = (text: string, examples: string[]) => `<li><p class="rule">${tonesInText(sys, text)}</p><div class="rex">${examples.join("")}</div></li>`;
+  const unruled = (r.unruled ?? []).map((u) =>
+    rule(
+      u.text,
+      u.examples.map(([h, a, b]) => `<div class="sx"><span class="sxh">${esc(h)}</span><span class="fp">${esc(a)}<span class="to">→</span>${esc(b)}</span></div>`),
+    ),
+  );
+  const intro = r.intro ? `<p>${tonesInText(sys, r.intro)}</p>` : "";
+  const source = r.source ? `<p${tip ? "" : ` class="status"`}>資料來源：<a href="${esc(r.source.url)}">${esc(r.source.text)}</a></p>` : "";
+  const about = tip ? (intro || source) && tipLine(intro + source, `${name}變調的說明`) : intro + source;
+  return `${about}${sandhiGraphSvg(id, name, r.dialect, r.variety)}${ruleList(r.rules.map((x) => rule(x.text, x.examples.map(ex))))}${
+    unruled.length ? `<h3>網站不計算的變調</h3>${ruleList(unruled)}` : ""
+  }`;
+}
+
+/** The rules of 連讀變調 of a dialect or local variety (SANDHI_RULES), if the site has them: 六堆 and 美濃 have none. */
+const sandhiIdOf = (dialect: DialectId, variety: string) =>
+  Object.keys(SANDHI_RULES).find((id) => SANDHI_RULES[id]!.dialect === dialect && (SANDHI_RULES[id]!.variety ?? "") === variety);
+
 /** The diagram and rules of each dialect or place they are known for, under its button: 饒平's places a group, as the other place buttons. */
 function sandhiRules(): string {
   const ids = Object.keys(SANDHI_RULES);
-  const ex = (r: SandhiPart, [h, p]: Example) => `<div class="sx"><span class="sxh">${esc(h)}</span>${pinyinSpan(p, r.dialect, r.variety)}</div>`;
-  const ruleList = (items: string[]) => `<ul class="rules">${items.join("")}</ul>`;
-  const rule = (sys: ToneSystem, text: string, examples: string[]) => `<li><p class="rule">${tonesInText(sys, text)}</p><div class="rex">${examples.join("")}</div></li>`;
-  const panel = (id: string, i: number) => {
-    const r = SANDHI_RULES[id]!;
-    const sys = toneSystem(r.dialect, r.variety);
-    const name = `${idx.dialects.find((x) => x.id === r.dialect)!.name}${r.variety ?? ""}`;
-    const unruled = (r.unruled ?? []).map((u) =>
-      rule(
-        sys,
-        u.text,
-        u.examples.map(([h, a, b]) => `<div class="sx"><span class="sxh">${esc(h)}</span><span class="fp">${esc(a)}<span class="to">→</span>${esc(b)}</span></div>`),
-      ),
-    );
-    const about = [r.intro && `<p>${tonesInText(sys, r.intro)}</p>`, r.source && `<p>資料來源：<a href="${esc(r.source.url)}">${esc(r.source.text)}</a></p>`].filter(Boolean).join("");
-    return `<div data-panel="${id}"${i ? " hidden" : ""}>${about ? tipLine(about, `${name}變調的說明`) : ""}${sandhiGraphSvg(id, name, r.dialect, r.variety)}${ruleList(
-      r.rules.map((x) => rule(sys, x.text, x.examples.map((e) => ex(r, e)))),
-    )}${unruled.length ? `<h3>網站不計算的變調</h3>${ruleList(unruled)}` : ""}</div>`;
-  };
+  const panel = (id: string, i: number) => `<div data-panel="${id}"${i ? " hidden" : ""}>${sandhiPanelBody(id)}</div>`;
   const button = (id: string, name: string, title = "") =>
     `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === ids[0]}"${title ? ` title="${esc(title)}"` : ""}>${esc(name)}</button>`;
   const buttons = idx.dialects.map((x, d) => {
@@ -654,6 +663,133 @@ export function phonologyHtml(chars: SiteChars, part: PhonologyPart): { html: st
         }),
       );
       draw();
+    },
+  };
+}
+
+// ------------------------------------------------------------ one place's sounds (the 學習 page's 發音)
+
+/** Example hanzi of a sound shown in its row: those used in most words first. */
+const EXAMPLES = 4;
+
+/** The dialects a note of the book names (「詔安腔」, 「南四縣腔」); none: about all. */
+const namedIn = (note: string) => [...note.matchAll(/(南四縣|四縣|海陸|大埔|饒平|詔安)腔/g)].map((m) => m[1]!);
+
+/** A note of the book about the sounds of place `p`: one naming no dialect, or naming it (六堆 and 美濃 are 四縣 and 南四縣). */
+function noteFor(p: Place, note: string): boolean {
+  const named = namedIn(note);
+  const mine = p.column === "south" ? ["南四縣", "四縣"] : [COLUMNS.find((c) => c.id === p.column)!.name];
+  return !named.length || named.some((n) => mine.includes(n));
+}
+
+/**
+ * The 音韻 of place (d, v) for learning it: its initials, finals and tones as the book gives them
+ * (and those its lists read beyond the book, marked 表外), each with the hanzi read so in most words
+ * and how many hanzi; then its 連讀變調. The counts open their hanzi under the row, as on 音韻.
+ */
+export function placeSoundsHtml(chars: SiteChars, d: number, v: number): { html: string; ready: (root: HTMLElement) => void } {
+  const { places, ix } = soundIndex(chars);
+  const pi = places.findIndex((p) => p.d === d && p.v === v);
+  const p = places[pi]!;
+  const readings = placeReadings(chars, p);
+  // The hanzi of a sound in most words first, each with its reading of most words.
+  const examples = (key: string) => {
+    const m = ix.get(`${pi}|${key}`);
+    if (!m) return "";
+    return [...m]
+      .map(([c, rs]) => {
+        const mine = (readings.get(c) ?? []).filter(([r]) => rs.has(r)).sort((a, b) => b[1].length - a[1].length);
+        return { c, r: mine[0]?.[0] ?? [...rs][0]!, n: mine.reduce((s, [, ids]) => s + ids.length, 0) };
+      })
+      .sort((a, b) => b.n - a.n || a.c.localeCompare(b.c, "zh-Hant"))
+      .slice(0, EXAMPLES)
+      .map(({ c, r }) => `<a class="sxe" href="${charHref(c)}"><span class="sxc">${esc(c)}</span>${pinyinSpan(r, p.dialect, p.variety)}</a>`)
+      .join("");
+  };
+  const note = (label: string, text?: string) => (text && noteFor(p, text) ? infoTip(esc(text), `${label} 的說明`) : "");
+  type Row = { key: string; th: string; label: string; outside?: boolean };
+  const row = ({ key, th, label, outside }: Row, more = "") =>
+    `<tr${outside ? ` class="outside"` : ""}><th scope="row">${th}</th>${more}<td class="sxs">${examples(key) || "—"}</td><td class="num">${
+      count(ix, `${pi}|${key}`) ? countButton(ix, `${pi}|${key}`, `${p.name}・${label}`, outside) : `<span class="none">0</span>`
+    }</td></tr>`;
+  const table = (corner: string, groups: { title?: string; rows: Row[] }[], cols = 3, more?: (r: Row) => string) =>
+    `<div class="snd-wrap"><table class="matrix sounds one"><colgroup><col class="sp">${cols > 3 ? `<col class="tv">` : ""}<col><col class="n"></colgroup><thead><tr><th class="corner" scope="col">${corner}</th>${
+      cols > 3 ? `<th scope="col">調值</th>` : ""
+    }<th scope="col">例字</th><th scope="col" class="num">字數</th></tr></thead><tbody>${groups
+      .filter((g) => g.rows.length)
+      .map((g) => `${g.title ? `<tr class="group"><th scope="rowgroup" colspan="${cols}">${esc(g.title)}</th></tr>` : ""}${g.rows.map((r) => row(r, more?.(r))).join("")}`)
+      .join("")}</tbody></table></div>`;
+  // A row of the book the place has (but those it has only by another spelling with no hanzi), or one its lists read.
+  const has = (r: SoundRow | undefined, key: string) => (r && hasSound(r, p.column) && !(r.under && !count(ix, `${pi}|${key}`))) || count(ix, `${pi}|${key}`) > 0;
+  const outsideOf = (prefix: string, label: (s: string) => string): Row[] =>
+    outsideRows(ix, prefix, label)
+      .filter((r) => count(ix, `${pi}|${r.key}`))
+      .map((r) => ({ ...r, outside: true }));
+
+  // 聲母: 詔安 writes v as bb.
+  const initials: Row[] = INITIALS.filter((r) => has(r, `i${r.no}`)).map((r) => {
+    const spell = r.spellIn?.[p.column] ?? r.spell;
+    return { key: `i${r.no}`, th: `${esc(spell)}${r.ipa ? `<span class="alt"> [${esc(r.ipa)}]</span>` : ""}${note(spell, INITIAL_ROW_NOTES.get(r.spell))}`, label: spell };
+  });
+  // 韻母 by how they end, then the syllabic consonants.
+  const finalGroupsHere = finalRows(ix).map((g) => ({
+    title: g.title,
+    rows: g.rows.filter((r) => has(r.row, r.key)).map((r) => ({ key: r.key, th: r.th, label: r.label, outside: !r.row || !hasSound(r.row, p.column) })),
+  }));
+  const syllabic: Row[] = SYLLABIC.filter((r) => has(r, `y${r.no}`)).map((r) => ({ key: `y${r.no}`, th: esc(r.spell), label: r.spell }));
+  const finalNotes = finalRowNotes([...finalGroupsHere.flatMap((g) => g.rows.map((r) => r.label)), ...syllabic.map((r) => r.label)]);
+  const withNotes = (rows: Row[]) =>
+    rows.map((r) => ({ ...r, th: `${r.th}${r.outside && !r.th.includes("badge out") ? OUT_BADGE : ""}${note(r.label, finalNotes.get(r.label))}` }));
+  // 聲調: the place's, in the book's order, then marks its lists have beyond them.
+  const tones: Row[] = p.tones.tones.map((t, i) => ({ key: `t${i}`, th: `${esc(t.name)}${t.notes.length ? noteButton(`${p.name}・${t.name} ${toneText(t)}`, t.notes) : ""}`, label: `${t.name} ${toneText(t)}` }));
+  const toneOutside = [...ix.keys()]
+    .filter((k) => k.startsWith(`${pi}|tx:`))
+    .map((k) => {
+      const mark = k.slice(k.indexOf(":") + 1);
+      return { key: k.slice(k.indexOf("|") + 1), th: `${esc(mark)}${OUT_BADGE}`, label: mark, outside: true };
+    });
+  const toneValue = (r: Row) => {
+    const t = /^t\d+$/.test(r.key) ? p.tones.tones[Number(r.key.slice(1))] : undefined;
+    return `<td class="tv">${t ? `<span class="tone">${rhyme(t.checked)}${esc(t.mark)} ${toneValueHtml(p.tones, t.value, t.checked)}</span>` : "—"}</td>`;
+  };
+
+  // 六堆 and 美濃: the book gives no rules of their own; they go by 四縣's.
+  const own = sandhiIdOf(p.dialect, p.variety);
+  const sandhi = own ?? sandhiIdOf(p.dialect, "");
+  const html = `<section class="psnd">
+      <p class="status">依${esc(BOOK)}整理${p.v ? `；${esc(p.short)}詞表沒有另外標音的詞，照${esc(varietyName(d, idx.varieties[d]?.[v]?.fallback ?? 0))}的讀音算` : ""}。例字是 ${idx.year} 年度${esc(p.name)}詞表裡讀這個音、用在最多詞裡的字，點字看它的各種讀法；字數點選後在下方列出全部的字。${infoTip(
+        `標著<span class="badge out">表外</span>的，是詞表裡有、書中這一腔卻沒有的音。`,
+        "表外的說明",
+      )}</p>
+      <h2>聲母 <span class="cnt-n">${initials.length}</span></h2>
+      ${table("聲母", [{ rows: initials }, { title: "表外", rows: outsideOf("ix:", (s) => s || "ø") }])}
+      <h2>韻母 <span class="cnt-n">${finalGroupsHere.reduce((n, g) => n + g.rows.filter((r) => !r.outside).length, 0) + syllabic.length}</span></h2>
+      ${table("韻母", [...finalGroupsHere.map((g) => ({ title: g.title, rows: withNotes(g.rows) })), { title: "成音節輔音", rows: withNotes(syllabic) }])}
+      <h2>聲調 <span class="cnt-n">${tones.length}</span>${infoTip(
+        `<p>v 表舒聲韻音節，vd 表入聲韻音節（-b、-d、-g 結尾）；高平調（55）及高促調（5）的調型省略不標。${p.tones.underline ? "入聲調值下加底線，表調值之短促。" : ""}</p>`,
+        "聲調的說明",
+      )}</h2>
+      ${table("調類", [{ rows: tones }, { title: "表外", rows: toneOutside }], 4, toneValue)}
+      <h2>連讀變調${infoTip(
+        `<p>讀音標示選「變調」後（頁首寫著「調型」或「調值」的按鈕，手機在底部搜尋框右邊的圓鈕裡；也可在「設定」頁改），全站的讀音依這些規則標出前字變調（→ 變調後）。</p><p>圖中圓圈是前字的聲調，箭頭從本調指向變調後的聲調，線旁的小字是後字的聲調，後字是其中之一才這樣變。沒有箭頭出去的聲調，和沒有列出的後字，都不變調。虛線圈是這一腔單字調沒有的調值。</p>`,
+        "連讀變調的說明",
+      )}</h2>
+      ${
+        sandhi
+          ? `${
+              own
+                ? ""
+                : `<p>${esc(p.short)}和${esc(dialectName(d))}用同樣的連讀變調規則（書中沒有另列），下面是${esc(dialectName(d))}的規則和例詞。網站的${esc(p.short)}讀音目前不標變調。</p>`
+            }${sandhiPanelBody(sandhi, false)}`
+          : `<p class="status">書中沒有${esc(p.short)}的連讀變調規則，網站不計算${esc(p.short)}讀音的變調。</p>`
+      }
+      <p class="status">各腔對照、聲調對應見<a href="${phonologyHref()}">音韻</a>頁。</p>
+    </section>`;
+  return {
+    html,
+    ready: (root) => {
+      const box = root.querySelector<HTMLElement>("section.psnd");
+      if (box) setupCounts(box, (key) => ix.get(key));
     },
   };
 }
