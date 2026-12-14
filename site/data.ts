@@ -24,6 +24,8 @@ export const DOWNLOAD_PAGE = "https://elearning.hakka.gov.tw/hakka/mooc/download
 export let idx: SiteIndex;
 export const wordsById = new Map<number, IndexWord>();
 export const wordsByConcept = new Map<number, IndexWord[]>();
+/** concept index → the words of other concepts that are another wording there too (IndexWord's also in) */
+export const wordsAlsoIn = new Map<number, IndexWord[]>();
 /** the words this site adds (SiteIndex.extraWords), by ID */
 export const extraWords = new Map<number, ExtraWord>();
 export const RELATED_NAME = "相關詞";
@@ -205,7 +207,10 @@ export function useIndex(index: SiteIndex) {
   for (const w of idx.words) {
     wordsById.set(w[0], w);
     for (const ci of conceptsOf(w)) pushTo(wordsByConcept, ci, w);
-    for (const ci of w[7] ?? []) foldedInto.set(`${ci}|${w[1]}`, w);
+    for (const ci of w[7] ?? []) {
+      foldedInto.set(`${ci}|${w[1]}`, w);
+      pushTo(wordsAlsoIn, ci, w);
+    }
   }
   for (const r of idx.oldHanzi) pushTo(oldHanzi, r[0], r);
   for (const [id, g] of idx.mentionGlosses) mentionGlosses.set(id, g);

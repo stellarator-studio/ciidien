@@ -711,6 +711,248 @@ button[aria-selected="true"],
   margin: 1.4rem 0 0.4rem;
 }
 
+/* 詞群圖 (site/family.ts): the word on the left, its kinds in a column, their words wrapping to the right;
+   the lines an SVG under them. Folded by its heading. */
+.family > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.family > summary::-webkit-details-marker {
+  display: none;
+}
+.family > summary h2::before {
+  content: "▶";
+  display: inline-block;
+  margin-right: 0.3rem;
+  font-size: 0.7em;
+  transition: transform 0.15s;
+}
+.family[open] > summary h2::before {
+  transform: rotate(90deg);
+}
+.fam {
+  /* one height for every row of words and every label, one gap between rows (the lines' ends line up) */
+  --fam-row: 1.8rem;
+  --fam-gap: 0.4rem;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 1.6rem;
+  padding: 0.2rem 0;
+}
+.fam-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.fam-lines path {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+.fam-lines .fam-trunk {
+  stroke: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+.fam-root span {
+  position: relative;
+  display: block;
+  max-width: 4.6em;
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.6rem;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+}
+.fam-groups {
+  display: grid;
+  gap: calc(var(--fam-gap) * 2);
+}
+.fam-group {
+  display: grid;
+  grid-template-columns: 5.2em 1fr;
+  align-items: start;
+  column-gap: 1.8rem;
+}
+.fam-label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: var(--fam-row);
+  padding: 0 0.3rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.fam-tip .tip {
+  margin: 0;
+  line-height: inherit;
+}
+.fam-label.fam-tip {
+  padding: 0 0.15rem;
+}
+.fam-tip .tip-lab .tip-btn {
+  gap: 0.08rem;
+  padding: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.fam-i {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.fam-tip .tip.open .tip-btn,
+.fam-tip .tip-btn:hover {
+  color: var(--accent);
+}
+a.fam-label:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.fam-kins {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fam-gap) 0.35rem;
+}
+.fam-kin,
+.fam-more {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--fam-row);
+  gap: 0.3rem;
+  padding: 0 0.5rem;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--card);
+  color: var(--fg, inherit);
+  font-size: 0.95rem;
+  line-height: 1.6;
+  text-decoration: none;
+}
+.fam-kin[hidden] {
+  display: none;
+}
+.fam-kin:hover {
+  border-color: var(--accent);
+}
+.fam-note {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.fam-more {
+  color: var(--muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+@media (max-width: 40rem) {
+  .fam {
+    column-gap: 1rem;
+  }
+  .fam-root span {
+    max-width: 2.8em;
+    padding: 0.3rem 0.4rem;
+    font-size: 1rem;
+  }
+  .fam-group {
+    grid-template-columns: 4.9em 1fr;
+    column-gap: 1.1rem;
+  }
+}
+
+/* 詞群 (site/pages/group.ts): the card above the search results, a group's links, its page. */
+.groupcard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.45rem;
+  margin: 0.3rem 0 0.7rem;
+}
+.gc-head,
+.gc-more {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.wg {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.15rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: inherit;
+  font-size: 0.95rem;
+  text-decoration: none;
+}
+.wg small {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+.wg:hover,
+.wg-hz:hover {
+  border-color: var(--accent);
+}
+.group-page .crumb {
+  margin: 0;
+  font-size: 0.85rem;
+}
+.group-page h1 {
+  margin-bottom: 0.2rem;
+}
+.group-page .wg-sub,
+.group-page .wg-note {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.wg-part h2 {
+  margin: 1.4rem 0 0.2rem;
+  font-size: 1.05rem;
+}
+.wg-part .wg-code {
+  margin-left: 0.4rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: normal;
+}
+.wg-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.wg-rd {
+  padding: 0.15rem 0.5rem;
+  color: var(--muted);
+}
+.wg-hz {
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--card);
+  color: inherit;
+  text-decoration: none;
+}
+.groups-index h3 {
+  margin: 1rem 0 0.4rem;
+  font-size: 0.95rem;
+}
+
 /* 其他例句 (site/pages/entry.ts): folded under the dialect's examples, the heading the summary. */
 .other-ex {
   margin-top: 0.6rem;
@@ -1223,12 +1465,10 @@ a.fh {
 .releases ul {
   margin: 0.3rem 0 0.4rem;
 }
-/* The versions inside 更早的版本, set in under it; the last one without its line. */
-.releases .rel-older > details {
-  margin-left: 1rem;
-}
-.releases .rel-older > details:last-child {
-  border-bottom: none;
+/* After the newest versions: where the earlier ones are (CHANGELOG.md). */
+.releases .rel-more {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
 }
 
 .offline-act {

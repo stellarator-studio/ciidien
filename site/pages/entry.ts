@@ -51,6 +51,7 @@ import { SUPPLEMENT, UNLEVELED } from "../search.ts";
 import { timelineHtml } from "../timeline.ts";
 import { showView } from "../views.ts";
 import { hanziLength, pinyinAlternatives } from "../../src/notation.ts";
+import { familyHtml, familyLines, wordFamily } from "../family.ts";
 import { clipsOf, exampleReadings, playButton, recordingsOf, type Recordings } from "../audio.ts";
 import { drawInBatches, exampleHitHtml } from "./search.ts";
 import { charLinks } from "./sounds.ts";
@@ -425,20 +426,19 @@ function notesLinked(n: GlossNote, ci: number, d: number, self?: number): string
 
 /**
  * 相關詞: the related words the glosses of the word's concepts name in its dialects (上想: 下想), and the words whose glosses
- * name it (好: 毋好), each once, linked.
+ * name it (好: 毋好), each once (relatedHtml: linked).
  */
-function relatedHtml(w: IndexWord, cis: number[]): string {
+function relatedIds(w: IndexWord, cis: number[]): number[] {
   const ids: number[] = [];
   for (const ci of cis) {
     const mine = new Set(dialectsOf(w).filter((d) => roleIn(w, ci).heads.includes(d) || !certified(w)));
     for (const [d, id] of relatedByConcept.get(ci) ?? []) if (mine.has(d) || !mine.size) ids.push(id);
   }
   for (const [ci, d] of relatedOf.get(w[0]) ?? []) ids.push(...(wordsByConcept.get(ci) ?? []).filter((x) => roleIn(x, ci).heads.includes(d)).map((x) => x[0]));
-  return [...new Set(ids)]
-    .filter((id) => id !== w[0])
-    .map((id) => `<a href="${BASE}w/${id}">${esc(hanziOfId(id) ?? String(id))}</a>`)
-    .join("、");
+  return [...new Set(ids)].filter((id) => id !== w[0]);
 }
+
+const relatedHtml = (w: IndexWord, cis: number[]) => relatedIds(w, cis).map((id) => `<a href="${BASE}w/${id}">${esc(hanziOfId(id) ?? String(id))}</a>`).join("、");
 
 /** 同形詞: the other words written the same, each with its level and meaning (鼻 鼻子, 聞、嗅, 鼻涕). */
 function sameFormHtml(w: IndexWord): string {
@@ -518,6 +518,27 @@ function usesWording(text: string, hanzi: string, forms: SiteForm[]): boolean {
  * they use none of its wordings as such (竵竵: 面竵過去). A dialect with none left has its tab disabled. The tab
  * open first: dialect `at` (the page reached from its example), else one chosen in the filter.
  */
+/** The example panels of the entry page entryExamplesHtml left empty, by dialect: drawn when their tab is first shown. */
+let pendingPanels = new Map<number, () => string>();
+
+/** The entry page's example tabs: switched on a click, a panel left empty drawn when its tab is first shown. */
+function wireExampleTabs(sec: HTMLElement) {
+  const pending = pendingPanels;
+  sec.addEventListener("tab", () => {
+    const d = Number(sec.dataset.cur);
+    const html = pending.get(d);
+    const empty = sec.querySelector(`ul.examples[data-panel="${d}"]`);
+    if (!html || !empty) return;
+    pending.delete(d);
+    empty.insertAdjacentHTML("afterend", html());
+    empty.remove();
+  });
+  sec.querySelector(".tabs")!.addEventListener("click", (ev) => {
+    const b = (ev.target as Element).closest<HTMLButtonElement>("button[data-tab]");
+    if (b) selectExampleTab(sec, Number(b.dataset.tab));
+  });
+}
+
 function entryExamplesHtml(w: IndexWord, cis: number[], details: DetailEntry[][], at?: number): string {
   const examples = new Map<number, ExampleRow[]>();
   details.forEach((detail, k) => {
@@ -541,8 +562,15 @@ function entryExamplesHtml(w: IndexWord, cis: number[], details: DetailEntry[][]
     (at !== undefined && exDialects.includes(at) ? at : undefined) ??
     exDialects.find((d) => ds.has(d) && mine.includes(d)) ?? exDialects.find((d) => mine.includes(d)) ?? exDialects[0];
   const tabs = tabDialects.map((d) => exampleTab(d, exDialects.includes(d), d === firstTab)).join("");
+  // Only the tab shown first is segmented now; the others when first shown (wireExampleTabs): each dialect has a lexicon of its own.
+  pendingPanels = new Map();
   const panels = exDialects
-    .map((d) => examplesHtml(examples.get(d)!, d, [w[1]], [w[0]], "examples", ` data-panel="${d}"${d === firstTab ? "" : " hidden"}`))
+    .map((d) => {
+      const panel = (hidden: boolean) => examplesHtml(examples.get(d)!, d, [w[1]], [w[0]], "examples", ` data-panel="${d}"${hidden ? " hidden" : ""}`);
+      if (d === firstTab) return panel(false);
+      pendingPanels.set(d, () => panel(false));
+      return `<ul class="examples" data-panel="${d}" hidden></ul>`;
+    })
     .join("");
   // 其他例句 (showOtherExamples): the tab's dialect's, under its examples. With no examples of its
   // own the section shows only when the word has some there.
@@ -565,38 +593,42 @@ function selectExampleTab(sec: HTMLElement, d: number) {
 }
 
 /**
- * The examples using a word of no list (本站補充, 相關詞), as a word's 例句 are: a tab for each dialect
- * of `ds`, each listing the examples of the dialect with the word marked, read as there (drawn when its
- * tab is first shown, wireUsesSection); open first, as a word's (entryExamplesHtml): dialect `at`, else one chosen in
- * the filter. Empty without any.
+ * The examples using a word of no list (本站補充, 相關詞): other words' examples, so as a word's 其他例句 are
+ * (showOtherExamples), folded under a tab for each dialect of `ds` having some, their count beside the heading,
+ * drawn when open (wireUsesSection). The tab first shown as a word's (entryExamplesHtml): dialect `at`, else one
+ * chosen in the filter. Empty without any.
  */
-function usesSection(hits: ExampleUse[], ds: number[], at?: number): string {
+function usesSection(hits: ExampleUse[], ds: number[], hanzi: string, at?: number): string {
   const has = (d: number) => hits.some((h) => h.dialects.includes(d));
   const shown = ds.filter(has);
   if (!shown.length) return "";
   const chosen = selectedDialects();
   const first = (at !== undefined && shown.includes(at) ? at : undefined) ?? shown.find((d) => chosen.has(d)) ?? shown[0]!;
   const tabs = ds.map((d) => exampleTab(d, has(d), d === first)).join("");
-  const panels = shown.map((d) => `<ul class="examples" data-panel="${d}"${d === first ? "" : " hidden"}></ul>`).join("");
-  return `<section class="ex-sec" data-cur="${first}"><h2>例句</h2><div class="tabs" role="tablist">${tabs}</div>${panels}</section>`;
+  return `<section class="ex-sec" data-cur="${first}"><h2>例句</h2><div class="tabs" role="tablist">${tabs}</div>
+    <p class="note">「${esc(hanzi)}」不是詞表上的詞，沒有自己的例句。</p>
+    <details class="other-ex"${at !== undefined ? " open" : ""}><summary><h3>其他例句${infoTip(`其他詞的例句裡用到「${esc(hanzi)}」的句子，依級別排列。`, "其他例句的說明")}</h3><span class="count"></span></summary>
+    <ul class="examples other-list"></ul></details></section>`;
 }
 
-/** usesSection's tabs: each dialect's examples drawn when it is shown. */
+/** usesSection's tabs: the shown dialect's examples, drawn when the fold is open. */
 function wireUsesSection(hits: ExampleUse[], id: number) {
   const sec = app().querySelector<HTMLElement>(".ex-sec");
   if (!sec) return;
+  const box = sec.querySelector<HTMLDetailsElement>(".other-ex")!;
+  const list = box.querySelector<HTMLElement>("ul")!;
   const draw = () => {
     const d = Number(sec.dataset.cur);
-    const list = sec.querySelector<HTMLElement>(`ul[data-panel="${d}"]`);
-    if (!list || list.dataset.drawn) return;
-    list.dataset.drawn = "1";
-    drawInBatches(list, hits.filter((h) => h.dialects.includes(d)).map((h) => () => exampleHitHtml(h, [id], d)), false);
+    const hs = hits.filter((h) => h.dialects.includes(d));
+    box.querySelector(".count")!.textContent = `${hs.length} 句`;
+    if (box.open) drawInBatches(list, hs.map((h) => () => exampleHitHtml(h, [id], d)), false);
   };
   sec.querySelector(".tabs")!.addEventListener("click", (ev) => {
     const b = (ev.target as Element).closest<HTMLButtonElement>("button[data-tab]");
     if (b) selectExampleTab(sec, Number(b.dataset.tab));
   });
   sec.addEventListener("tab", draw);
+  box.addEventListener("toggle", () => box.open && draw());
   draw();
 }
 
@@ -654,7 +686,7 @@ async function renderExtraEntry([id, hanzi, ds, others = [], note]: ExtraWord, a
         ${note ? `<p class="annot">${esc(note)}</p>` : ""}
         ${factsHtml([["單字", charLinks(hanzi)]])}
       </header>
-      ${usesSection(hits, ds, at) || `<section><h2>例句</h2><p class="status">沒有例句</p></section>`}
+      ${usesSection(hits, ds, hanzi, at) || `<section><h2>例句</h2><p class="status">沒有例句</p></section>`}
       ${comparison}
       <section class="source"><h2>資料來源</h2><p class="status">本站補充，客委會的詞表沒有這個詞。例句的出處標在各句下方。</p></section>
       <p class="id">ID：${id}</p>
@@ -723,7 +755,7 @@ async function renderRelatedEntry(id: number, hanzi: string, at?: number) {
         ])}
       </header>
       <section><h2>華語詞義</h2><ul class="glosses">${items.join("")}</ul></section>
-      ${usesSection(found, ds, at)}
+      ${usesSection(found, ds, hanzi, at)}
       ${unlistedComparisonHtml(ds.map((d) => [d, true, ""]))}
       <section class="source"><h2>資料來源</h2>${sources}</section>
       <p class="id">ID：${id}</p>
@@ -867,16 +899,16 @@ export async function renderEntry(id: number, at?: number) {
       <section><h2>華語詞義</h2>${glossHtml(w, cis, details, also, alsoDetails)}</section>
       ${entryExamplesHtml(w, cis, details, at)}
       <section><h2>各腔對照</h2>${groups}</section>
+      ${familyHtml(w[1], wordFamily(w, [...cis, ...also], relatedIds(w, cis)))}
       <section class="source"><h2>資料來源</h2>${sources}${past.scope ? `<p class="hist-scope">${esc(past.scope)}</p>` : ""}</section>
       <p class="id">ID：${id}</p>
     </article>`;
 
   markReachedFrom(at);
   const sec = app().querySelector<HTMLElement>(".ex-sec");
-  sec?.querySelector(".tabs")!.addEventListener("click", (ev) => {
-    const b = (ev.target as Element).closest<HTMLButtonElement>("button[data-tab]");
-    if (b) selectExampleTab(sec, Number(b.dataset.tab));
-  });
+  if (sec) wireExampleTabs(sec);
+  const fam = app().querySelector<HTMLElement>(".family .fam");
+  if (fam) familyLines(fam);
   await showView();
   void showOtherExamples(w, cis, at);
 }

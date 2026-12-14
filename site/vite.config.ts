@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
+import { parseChangelog, RECENT_RELEASES } from "./changelog.ts";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string; homepage: string };
 
@@ -16,6 +17,8 @@ function commit(): string {
 }
 
 const COMMIT = commit();
+/** 關於's 更新紀錄: the newest releases of CHANGELOG.md (site/changelog.ts). */
+const RELEASES = parseChangelog(readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8")).slice(0, RECENT_RELEASES);
 /** This build, different for every build: the site compares it with version.json to see a newer one deployed. */
 const BUILD = `${pkg.version}-${COMMIT || "local"}-${Date.now().toString(36)}`;
 
@@ -27,6 +30,7 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(pkg.version),
     __APP_COMMIT__: JSON.stringify(COMMIT),
     __APP_BUILD__: JSON.stringify(BUILD),
+    __RELEASES__: JSON.stringify(RELEASES),
   },
   plugins: [
     {

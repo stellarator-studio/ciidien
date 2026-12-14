@@ -7,9 +7,9 @@ import { BASE, ROUTE_CHANGE } from "./html.ts";
 import { UNLEVELED } from "./search.ts";
 
 export interface Route {
-  page: "search" | "entry" | "about" | "lists" | "list" | "analyze" | "errata" | "changes" | "hanzi" | "phonology" | "char" | "learn" | "settings";
+  page: "search" | "entry" | "about" | "lists" | "list" | "analyze" | "errata" | "changes" | "hanzi" | "phonology" | "char" | "learn" | "settings" | "group";
   id?: number;
-  /** char page: the hanzi; hanzi page: the hanzi whose changes it lists (undefined = all); phonology page: its part (initials, finals, tones) */
+  /** group page: "<f|s|n>/<key>" (undefined = the list of groups); char page: the hanzi; hanzi page: the hanzi whose changes it lists (undefined = all); phonology page: its part (initials, finals, tones) */
   key?: string;
   /** hanzi page (用字): its tab (undefined = 歷年用字); learn page: its tab (undefined = 詞彙) */
   tab?: "unicode" | "provisional" | "variants" | "progress" | "daily" | "words";
@@ -92,6 +92,17 @@ function parseAddress(): Route {
     // ?d=<dialect>: the dialect's tab (all: 全部), as last chosen there, so coming back opens it again
     const d = params.get("d");
     return { page: "char", key: c, dialect: d === "all" ? -1 : d !== null && /^\d$/.test(d) ? Number(d) : undefined };
+  }
+  if (path === "/g") return { page: "group" };
+  const group = path.match(/^\/g\/([a-z])\/(.+)$/);
+  if (group) {
+    let k = group[2]!;
+    try {
+      k = decodeURIComponent(k);
+    } catch {
+      // as typed
+    }
+    return { page: "group", key: `${group[1]}/${k}` };
   }
   const lists = yearPage(path, "lists");
   if (lists !== null) return { page: "lists", year: lists };

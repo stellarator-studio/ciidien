@@ -556,8 +556,15 @@ export function listItems(p: YearListsData, level: number, d: number, v: number,
     let body = `${glHtml}${notesHtml}${ex}`;
     if (main) {
       const at = `${v ? ` data-place="${esc(varietyName(d, v))}"` : ""}${varietyName(d, v) ? ` data-at="${esc(varietyName(d, v))}"` : ""}`;
-      const senses: [IndexWord, string, string][] = [[wordsById.get(main[5])!, main[4], gloss], ...splits.map((w): [IndexWord, string, string] => [w, readingIn(w, d), homographGloss(w, ci)])];
-      const allReads = [...new Set([...heads, ...syns].map((r) => `${r[3]}\u0001${r[4]}`).concat(splits.map((w) => `${w[1]}\u0001${readingIn(w, d)}`)))].join("\u0002");
+      // A homograph keeps only the dialect's base reading: one read as the base headword is, in a local variety's
+      // list, read as that variety reads the headword (平鎮 條 tiauˋ, not 四縣-style tiau); one of its own (材 caiˇ) as it is.
+      const mainBase = base?.[3] === main[3] ? base[4] : readingIn(wordsById.get(main[5])!, d);
+      const readingHere = (w: IndexWord) => {
+        const r = readingIn(w, d);
+        return v && r === mainBase ? main[4] : r;
+      };
+      const senses: [IndexWord, string, string][] = [[wordsById.get(main[5])!, main[4], gloss], ...splits.map((w): [IndexWord, string, string] => [w, readingHere(w), homographGloss(w, ci)])];
+      const allReads = [...new Set([...heads, ...syns].map((r) => `${r[3]}\u0001${r[4]}`).concat(splits.map((w) => `${w[1]}\u0001${readingHere(w)}`)))].join("\u0002");
       const html = senses
         .map(([w, pinyin, g], i) => {
           const n = `<a class="sn" href="${wordHref(w[0], d)}" title="${esc(`${w[1]}（${g}）的詞條`)}">${i + 1}</a>`;
