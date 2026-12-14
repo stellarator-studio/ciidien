@@ -180,6 +180,13 @@ function layOut(m: Measures): Part[][] {
  * Chrome's), and on iPhones and iPads its own margins in place of @page's. A media query sees the page area, in CSS
  * px unzoomed: each step's rule where the area is narrower or shorter than the sheet at the step above, the last
  * matching (the smallest) in force. Added after measuring (paperCss would take it as @media all).
+ *
+ * In WebKit, also zoomed in where the page area is larger, as far as both its width and height allow (the last
+ * matching, the largest, in force), the page as wide as the sheets were measured at so its lines break there: iOS
+ * (Safari and Chrome, both WebKit) laid A4 out some 1.27 times as many CSS px as Chrome, then shrank it to the paper,
+ * so the sheets filled 70% of each page, their type 0.76 times Chrome's. Not in Chrome: its media queries see the
+ * whole paper, margins and all (A4 794 px across for a page area of 688), and these would zoom the page past its area.
+ * WebKit's are taken to see the area it lays out (iOS: about 877 px); not tried in WebKit here.
  */
 function fitCss(): string {
   const rules: string[] = [];
@@ -189,6 +196,14 @@ function fitCss(): string {
       `@media print and (max-width: ${(PAGE_W * above - 1).toFixed(1)}px), print and (max-height: ${(PAGE_H * above - 1).toFixed(1)}px) { html { zoom: ${k / 100}; } }`,
     );
   }
+  const larger: string[] = [`@media print { main { width: ${PAGE_W.toFixed(1)}px; } }`];
+  // A step's rule where the area holds the sheet at the step above: a little room, as FILL leaves.
+  for (let k = 101; k <= 200; k++) {
+    const above = (k + 1) / 100;
+    larger.push(`@media print and (min-width: ${(PAGE_W * above).toFixed(1)}px) and (min-height: ${(PAGE_H * above).toFixed(1)}px) { html { zoom: ${k / 100}; } }`);
+  }
+  // Only WebKit knows the font keyword (style.css uses it so too).
+  rules.push(`@supports (font: -apple-system-body) {\n${larger.join("\n")}\n}`);
   return rules.join("\n");
 }
 
