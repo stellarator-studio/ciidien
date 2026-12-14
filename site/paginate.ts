@@ -220,7 +220,7 @@ function fitCss(): string {
     const a = Math.ceil(exact * 1000) / 1000;
     const steps: string[] = [];
     for (let k = ZOOM_FROM; k <= ZOOM_TO; k += ZOOM_STEP) {
-      const width = Math.max(PAGE_W, SHEET_H * a) * (k + ZOOM_ROOM) / 100;
+      const width = Math.max(PAGE_W * (k + ZOOM_ROOM), SHEET_H * a * (k + HEIGHT_ROOM)) / 100;
       steps.push(`@container sheet-page (min-width: ${width.toFixed(1)}px) { main > article { zoom: ${k / 100}; } }`);
     }
     webkit.push(`@media print and (max-aspect-ratio: ${Math.round(a * 1000)} / 1000) {\n${steps.join("\n")}\n}`);
@@ -233,11 +233,18 @@ function fitCss(): string {
 const SHEET_H = HEAD + PAGE_H + FOOT;
 /** Whether the browser is WebKit, which alone knows the font keyword (fitCss, style.css). */
 const isWebKit = () => CSS.supports("font", "-apple-system-body");
-/** Zoom steps on WebKit, in per cent, and the room left over a step (of the sheet's size). */
+/** Zoom steps on WebKit, in per cent, and the room left over a step (of the sheet's width). */
 const ZOOM_FROM = 60;
 const ZOOM_TO = 160;
 const ZOOM_STEP = 2;
 const ZOOM_ROOM = 2;
+/**
+ * The room left over a step's height, larger: the height is only inferred, and Safari's own header and footer (address,
+ * date, 網頁 n/N) seem to take theirs from the area its aspect ratio gives. With 2 (v0.8.3), iPhone 13 Pro Max's pages
+ * on A4 (zoom about 1.20) ran some mm over, each sheet's number on a page of its own (12-14 screenshots); 10, about
+ * 1.12 there, leaves some 6%.
+ */
+const HEIGHT_ROOM = 10;
 /**
  * Buckets of the page area's width to its height (portrait A4's area 0.69, Letter's 0.76), on to landscape: the first,
  * a sheet's own, for any area narrower, which its width alone bounds.
