@@ -593,38 +593,42 @@ function selectExampleTab(sec: HTMLElement, d: number) {
 }
 
 /**
- * The examples using a word of no list (本站補充, 相關詞), as a word's 例句 are: a tab for each dialect
- * of `ds`, each listing the examples of the dialect with the word marked, read as there (drawn when its
- * tab is first shown, wireUsesSection); open first, as a word's (entryExamplesHtml): dialect `at`, else one chosen in
- * the filter. Empty without any.
+ * The examples using a word of no list (本站補充, 相關詞): other words' examples, so as a word's 其他例句 are
+ * (showOtherExamples), folded under a tab for each dialect of `ds` having some, their count beside the heading,
+ * drawn when open (wireUsesSection). The tab first shown as a word's (entryExamplesHtml): dialect `at`, else one
+ * chosen in the filter. Empty without any.
  */
-function usesSection(hits: ExampleUse[], ds: number[], at?: number): string {
+function usesSection(hits: ExampleUse[], ds: number[], hanzi: string, at?: number): string {
   const has = (d: number) => hits.some((h) => h.dialects.includes(d));
   const shown = ds.filter(has);
   if (!shown.length) return "";
   const chosen = selectedDialects();
   const first = (at !== undefined && shown.includes(at) ? at : undefined) ?? shown.find((d) => chosen.has(d)) ?? shown[0]!;
   const tabs = ds.map((d) => exampleTab(d, has(d), d === first)).join("");
-  const panels = shown.map((d) => `<ul class="examples" data-panel="${d}"${d === first ? "" : " hidden"}></ul>`).join("");
-  return `<section class="ex-sec" data-cur="${first}"><h2>例句</h2><div class="tabs" role="tablist">${tabs}</div>${panels}</section>`;
+  return `<section class="ex-sec" data-cur="${first}"><h2>例句</h2><div class="tabs" role="tablist">${tabs}</div>
+    <p class="note">「${esc(hanzi)}」不是詞表上的詞，沒有自己的例句。</p>
+    <details class="other-ex"${at !== undefined ? " open" : ""}><summary><h3>其他例句${infoTip(`其他詞的例句裡用到「${esc(hanzi)}」的句子，依級別排列。`, "其他例句的說明")}</h3><span class="count"></span></summary>
+    <ul class="examples other-list"></ul></details></section>`;
 }
 
-/** usesSection's tabs: each dialect's examples drawn when it is shown. */
+/** usesSection's tabs: the shown dialect's examples, drawn when the fold is open. */
 function wireUsesSection(hits: ExampleUse[], id: number) {
   const sec = app().querySelector<HTMLElement>(".ex-sec");
   if (!sec) return;
+  const box = sec.querySelector<HTMLDetailsElement>(".other-ex")!;
+  const list = box.querySelector<HTMLElement>("ul")!;
   const draw = () => {
     const d = Number(sec.dataset.cur);
-    const list = sec.querySelector<HTMLElement>(`ul[data-panel="${d}"]`);
-    if (!list || list.dataset.drawn) return;
-    list.dataset.drawn = "1";
-    drawInBatches(list, hits.filter((h) => h.dialects.includes(d)).map((h) => () => exampleHitHtml(h, [id], d)), false);
+    const hs = hits.filter((h) => h.dialects.includes(d));
+    box.querySelector(".count")!.textContent = `${hs.length} 句`;
+    if (box.open) drawInBatches(list, hs.map((h) => () => exampleHitHtml(h, [id], d)), false);
   };
   sec.querySelector(".tabs")!.addEventListener("click", (ev) => {
     const b = (ev.target as Element).closest<HTMLButtonElement>("button[data-tab]");
     if (b) selectExampleTab(sec, Number(b.dataset.tab));
   });
   sec.addEventListener("tab", draw);
+  box.addEventListener("toggle", () => box.open && draw());
   draw();
 }
 
@@ -682,7 +686,7 @@ async function renderExtraEntry([id, hanzi, ds, others = [], note]: ExtraWord, a
         ${note ? `<p class="annot">${esc(note)}</p>` : ""}
         ${factsHtml([["單字", charLinks(hanzi)]])}
       </header>
-      ${usesSection(hits, ds, at) || `<section><h2>例句</h2><p class="status">沒有例句</p></section>`}
+      ${usesSection(hits, ds, hanzi, at) || `<section><h2>例句</h2><p class="status">沒有例句</p></section>`}
       ${comparison}
       <section class="source"><h2>資料來源</h2><p class="status">本站補充，客委會的詞表沒有這個詞。例句的出處標在各句下方。</p></section>
       <p class="id">ID：${id}</p>
@@ -751,7 +755,7 @@ async function renderRelatedEntry(id: number, hanzi: string, at?: number) {
         ])}
       </header>
       <section><h2>華語詞義</h2><ul class="glosses">${items.join("")}</ul></section>
-      ${usesSection(found, ds, at)}
+      ${usesSection(found, ds, hanzi, at)}
       ${unlistedComparisonHtml(ds.map((d) => [d, true, ""]))}
       <section class="source"><h2>資料來源</h2>${sources}</section>
       <p class="id">ID：${id}</p>
